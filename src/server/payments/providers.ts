@@ -103,6 +103,8 @@ export interface Provider {
   logo: string;
   /** the name drawn as a picture, wide, for where there is room (same folders); dark ink, to sit on white */
   wordmark?: string;
+  /** the same in light ink, to sit on a dark ground (the member site) */
+  wordmarkOnDark?: string;
   /** it signs callbacks with a webhook secret of its own, which staff type in beside the API keys */
   webhookSecret?: boolean;
   isSandboxKey(apiKey: string): boolean;

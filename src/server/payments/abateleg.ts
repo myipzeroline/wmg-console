@@ -179,6 +179,7 @@ export const abateleg: Provider = {
   label: "zerogatepayKH",
   logo: "zerogatepay.webp",
   wordmark: "zerogatepay-wordmark.webp",
+  wordmarkOnDark: "zerogatepay-wordmark-on-dark.webp",
   webhookSecret: true,
 
   // No sandbox keys: a test install has its own address (ABATELEG_API_URL).
