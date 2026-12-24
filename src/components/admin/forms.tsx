@@ -917,7 +917,8 @@ export function SettingsForm({
             </Check>
           )}
         </div>
-        <p className="mt-4 text-xs text-ink-3">{st.accountsMoved}</p>
+        <p className="mt-4 text-xs text-ink-3">{st.depositRangeNote}</p>
+        <p className="mt-1 text-xs text-ink-3">{st.accountsMoved}</p>
       </section>
 
       <section className="rounded-card border border-line bg-surface p-5">

@@ -29,7 +29,8 @@ export type GatewayError = "provider" | "name" | "mode" | "key" | "keyMode" | "s
 export const CALLBACK_TOKEN_RULE = /^[A-Za-z0-9_-]{20,64}$/;
 
 const credential = (v: string) => v.length >= 16 && v.length <= 300 && !/\s/.test(v);
-const baht = (n: number) => Number.isInteger(n) && n >= 0 && n <= 10_000_000;
+/** A limit in dollars: 0 (none) or a positive amount in whole cents ("0.10"), at most ten million. */
+const baht = (n: number) => Number.isFinite(n) && n >= 0 && n <= 10_000_000 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
 
 /** The first thing wrong with the form, or null. `existing` says which secrets are already stored. */
 export function gatewayInputProblem(input: GatewayInput, existing: { hasKey: boolean; hasSecret: boolean; hasWebhookSecret?: boolean } | null): GatewayError | null {

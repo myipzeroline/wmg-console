@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import { Suspense } from "react";
 import { MoneyToolbar } from "@/components/admin/money-toolbar";
 import { Pager } from "@/components/admin/pager";
@@ -29,6 +30,12 @@ async function Body({ searchParams }: Pick<PageProps<"/[lang]/withdrawals">, "se
   const f = d.filter;
   return (
     <>
+      {d.stalled && (
+        <p role="alert" className="mb-4 flex items-center gap-3 rounded-card bg-danger-soft px-4 py-3 text-sm text-danger">
+          <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+          {t.admin.dashboard.stalled}
+        </p>
+      )}
       <MoneyToolbar
         basePath="/withdrawals"
         filter={f}

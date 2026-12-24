@@ -1,6 +1,8 @@
 import "server-only";
+import { closeEnough, paidAmount } from "@/server/payments/rules";
+import { formatBaht } from "@/core/rules/money";
 import { SITE_CURRENCY } from "@/lib/credits";
-import { q, q1, run } from "@/server/db";
+import { q, q1, run, tolerateMissingColumn } from "@/server/db";
 import { gatewayById, type Gateway } from "@/server/payments/gateways";
 import { providerOf, type Payin } from "@/server/payments/providers";
 import { approveDeposit } from "./finance";
@@ -33,7 +35,9 @@ export function nextDepositStep(deposit: { status: string; amount: number }, pay
   if (payin.state === "paid") {
     // Approved deposits are never credited twice; a staff rejection stands.
     if (!open && deposit.status !== "expired") return "note";
-    return payin.amount === deposit.amount && payin.currency === SITE_CURRENCY ? "credit" : "mismatch";
+    // Credited with what the member paid: a gateway that keeps open amounts unique moves them by a few cents.
+    const paid = paidAmount(payin);
+    return payin.currency === SITE_CURRENCY && (paid === deposit.amount || closeEnough(deposit.amount, paid)) ? "credit" : "mismatch";
   }
   if (payin.state === "open") return "note";
   return open ? "close" : "note";
@@ -66,6 +70,19 @@ async function apply(d: GatewayDeposit, payin: Payin, now: number): Promise<stri
   const step = nextDepositStep(d, payin);
   let result: string = step;
   if (step === "credit") {
+    // The deposit is what the member paid (the QR's amount, the bank's word on what arrived), not what they typed,
+    // which stays beside it with the QR's amount, only to be shown (migration 41).
+    const paid = paidAmount(payin);
+    await tolerateMissingColumn(
+      () =>
+        run(
+          "UPDATE deposits SET requested_amount = COALESCE(requested_amount, amount), pay_amount = COALESCE(pay_amount, ?) WHERE id = ?",
+          payin.payAmount ?? null,
+          d.id,
+        ),
+      undefined,
+    );
+    if (paid !== d.amount) await run("UPDATE deposits SET amount = ? WHERE id = ? AND status IN ('awaiting','pending','expired')", paid, d.id);
     const r = await approveDeposit(d.id, null, now, null, { gateway: true });
     // The main balance is what the games play with (AMB seamless wallet): credited is playable.
     result = r.ok ? "credited" : `not credited: ${r.error}`;
@@ -75,6 +92,13 @@ async function apply(d: GatewayDeposit, payin: Payin, now: number): Promise<stri
   } else if (step === "mismatch") {
     result = `held: gateway says ${payin.amount} ${payin.currency}, deposit is ${d.amount} ${SITE_CURRENCY}`;
     console.warn(`[payments] deposit ${d.id} ${result}`);
+    // Paid, but not what was asked: staff decide. It joins the deposits to check (the menu's count, the alerts).
+    const paidText = paidAmount(payin) >= 0 ? `${formatBaht(paidAmount(payin))} ${payin.currency || "?"}` : payin.currency || "?";
+    await run(
+      "UPDATE deposits SET status = 'pending', note = ? WHERE id = ? AND status = 'awaiting'",
+      `ชำระแล้วแต่ยอดไม่ตรง: ระบบชำระเงินแจ้ง ${paidText}`.slice(0, 255),
+      d.id,
+    );
   }
   const expires = payin.expiresAt ?? 0;
   await run(

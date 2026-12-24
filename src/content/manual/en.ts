@@ -262,6 +262,7 @@ export const manual: Manual = {
           what: "Every game provider on the site: members play with their main balance directly, and every bet and payout arrives through a signed callback. The page shows the connection, the callback URL to set in the game system's back office, every provider, bets by category, play per day, and amounts not fully taken back.",
           steps: [
             "Press “Sync games” to copy the providers and games from the game system (the system also does it daily).",
+            "A provider whose game list the game system refuses to send (asked twice) is “Closed automatically”: it leaves the site, with the reason and time in its state column, and reopens by itself once a later sync reads its games. One that only gave no answer keeps its state. Pick the “Sync failed” state to see them all.",
             "Tick providers and press “Turn on selected” or “Turn off selected”, or use each provider's switch, and choose the tab members see it in.",
             "Add logos and icons one by one, or press “Upload several logos” and name each file after the provider's code, such as PGSOFT.png.",
             "Press a provider's “Bet limit” cell to set its limit: live casinos take one of the provider's limit groups; the sports products that support it (such as Sbobet, Saba Sport and Ufabet+) take amounts in credits. Leave it empty for the provider's default.",

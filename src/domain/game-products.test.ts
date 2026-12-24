@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { ambUsername, categoryOf, categoryOfType, defaultCategory, defaultSort, isProductId, productName, searchKey, userIdOf } from "./game-products";
+import { describe, expect, test } from "vitest";
+import { ambUsername, categoryOf, categoryOfType, defaultCategory, defaultSort, isProductId, productName, searchKey, userIdOf, closesOnFailure } from "./game-products";
 
 test("products fall into the lobby's tabs", () => {
   expect(defaultCategory("PGSOFT")).toBe("slot");
@@ -58,4 +58,14 @@ test("a member's game username maps back to exactly that member", () => {
   expect(userIdOf("gz", "gz000000")).toBeNull();
   expect(userIdOf("gz", "gz12a")).toBeNull();
   expect(userIdOf("gz", 42)).toBeNull();
+});
+
+describe("closing a provider whose games can't be read", () => {
+  test("only when AMB answered with an error, and while most providers synced", () => {
+    expect(closesOnFailure("answer", 26, 128)).toBe(true);
+    expect(closesOnFailure("unreachable", 1, 128)).toBe(false);
+    expect(closesOnFailure("refused", 1, 128)).toBe(false);
+    expect(closesOnFailure(null, 1, 128)).toBe(false);
+    expect(closesOnFailure("answer", 64, 128)).toBe(false);
+  });
 });

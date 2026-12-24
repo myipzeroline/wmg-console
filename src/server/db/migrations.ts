@@ -1061,6 +1061,26 @@ export const MIGRATIONS: Migration[] = [
       "ALTER TABLE transactions MODIFY COLUMN wallet ENUM('balance','cashback','affiliate','held') COLLATE utf8mb4_unicode_ci NOT NULL",
     ],
   },
+  {
+    // A provider whose games the last catalog sync could not read (services/game-sync.ts): what went wrong and
+    // when. One AMB answered with an error is closed to members (available = 0) until a sync reads its games.
+    version: 40,
+    name: "game products: the last sync failure",
+    statements: [
+      "ALTER TABLE game_products ADD COLUMN IF NOT EXISTS sync_error VARCHAR(160) NULL",
+      "ALTER TABLE game_products ADD COLUMN IF NOT EXISTS sync_failed_at BIGINT NULL",
+    ],
+  },
+  {
+    // A QR deposit's three amounts: what the member typed (shown only, never counted), what the QR asked them to
+    // pay (a gateway keeps open amounts unique by a few cents), and `amount`, what is credited: what arrived.
+    version: 41,
+    name: "deposits: the amount typed and the amount the QR asked",
+    statements: [
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS requested_amount BIGINT NULL AFTER amount",
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS pay_amount BIGINT NULL AFTER requested_amount",
+    ],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

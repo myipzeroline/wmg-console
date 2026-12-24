@@ -81,6 +81,8 @@ export const ops: typeof th = {
       },
       unmatched: "No deposit yet",
       requested: "Asked",
+      typed: "Typed",
+      toPay: "To pay",
       received: "Came in",
       bonus: "Bonus",
       sandbox: "Test",

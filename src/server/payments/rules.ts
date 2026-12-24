@@ -5,6 +5,8 @@
  * Shared verbatim between the back office and the member site (src/server/payments/): change both together.
  */
 
+import { unitsOfCents } from "@/lib/credits";
+
 /** abateleg: ABA KHQR payments matched from the banks' Telegram notifications (ZeroGatePay, Thai banks only, left). */
 export const PROVIDER_IDS = ["abateleg"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -45,4 +47,20 @@ export function parseTesters(text: string): string[] | null {
     if (!out.includes(phone)) out.push(phone);
   }
   return out.length > MAX_TESTERS ? null : out;
+}
+
+/**
+ * What a member pays (or paid) through a gateway, in satang: what arrived, once the bank says; else what the QR
+ * asks (a gateway that makes each request's amount unique asks a few cents less than the member typed); else the
+ * amount asked. -1 when the gateway said none.
+ */
+export const paidAmount = (p: { amount: number; payAmount?: number | null; received?: number | null }) => p.received ?? p.payAmount ?? p.amount;
+
+/**
+ * Whether the gateway's amount may stand for the deposit's: a gateway moves an amount by a few cents to make it
+ * unique, never by more than 5 cents or 5% of it. Anything else is for staff to look at.
+ */
+export function closeEnough(asked: number, paid: number): boolean {
+  if (!Number.isInteger(asked) || !Number.isInteger(paid) || asked <= 0 || paid <= 0) return false;
+  return Math.abs(asked - paid) <= Math.max(unitsOfCents(5), Math.floor(asked * 0.05));
 }

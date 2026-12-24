@@ -1309,14 +1309,27 @@ export async function syncGamesAction(): Promise<ActionResult> {
   try {
     const r = await runSync();
     if (!r.ran) return { ok: false, error: g.e.games.syncBusy };
-    const { products, games, failed, refusedIp } = r.value;
-    await audit(g.viewer.id, "games.sync", "games", { products, games, failed: failed.length, ids: failed.slice(0, SYNC_NAMED) }, Date.now(), g.ip);
+    const { products, games, failed, closed, refusedIp } = r.value;
+    await audit(
+      g.viewer.id,
+      "games.sync",
+      "games",
+      { products, games, failed: failed.length, ids: failed.slice(0, SYNC_NAMED), closed: closed.slice(0, SYNC_NAMED) },
+      Date.now(),
+      g.ip,
+    );
     if (failed.length === 0) return done(fmt(g.e.games.synced, { products, games }));
     // AMB answers only from the addresses on the agent's list: say which one to add.
     if (refusedIp) return { ok: false, error: fmt(g.e.games.ipRefused, { ip: refusedIp, products, games }) };
-    const rest = failed.length - SYNC_NAMED;
-    const names = failed.slice(0, SYNC_NAMED).join(", ") + (rest > 0 ? ` ${fmt(g.e.games.syncMore, { n: rest })}` : "");
-    return done(fmt(g.e.games.syncedSome, { products, games, failed: names }));
+    const named = (ids: string[]) => {
+      const rest = ids.length - SYNC_NAMED;
+      return ids.slice(0, SYNC_NAMED).join(", ") + (rest > 0 ? ` ${fmt(g.e.games.syncMore, { n: rest })}` : "");
+    };
+    // Closed: AMB refused to list their games (they reopen once a sync reads them); the rest gave no answer.
+    const waiting = failed.filter((id) => !closed.includes(id));
+    if (closed.length === 0) return done(fmt(g.e.games.syncedSome, { products, games, failed: named(failed) }));
+    const message = fmt(g.e.games.syncedClosed, { products, games, n: closed.length, closed: named(closed) });
+    return done(waiting.length ? `${message} · ${fmt(g.e.games.syncedRetry, { failed: named(waiting) })}` : message);
   } catch (error) {
     console.error("[games] manual sync failed:", error instanceof Error ? error.message : error);
     return { ok: false, error: g.e.games.syncFailed };

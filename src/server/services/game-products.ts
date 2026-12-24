@@ -33,6 +33,9 @@ export interface GameProductRow {
   icon: string | null;
   bet_limit: number | null;
   bet_limit_custom: string | null;
+  /** migration 40: what went wrong when the last sync could not read its games, and when */
+  sync_error?: string | null;
+  sync_failed_at?: number | null;
 }
 
 export type GamePicture = "logo" | "icon";
@@ -44,7 +47,8 @@ export function listGameProducts(): Promise<GameProductRow[] | null> {
       tolerateMissingColumn(
         () =>
           q<GameProductRow>(
-            `SELECT product_id, name, grp, category, sort, enabled, available, games, synced_at, logo, icon, bet_limit, bet_limit_custom
+            `SELECT product_id, name, grp, category, sort, enabled, available, games, synced_at, logo, icon, bet_limit, bet_limit_custom,
+                    sync_error, sync_failed_at
              FROM game_products ORDER BY sort, name`,
           ),
         null,
@@ -69,6 +73,8 @@ export function adminProduct(r: GameProductRow): AdminProduct {
     icon: r.icon,
     betLimitKind: betLimitKind(r.product_id, r.grp),
     betLimit: readBetLimit(r.bet_limit, r.bet_limit_custom),
+    syncError: r.sync_error ?? null,
+    syncFailedAt: r.sync_failed_at === null || r.sync_failed_at === undefined ? null : Number(r.sync_failed_at),
   };
 }
 

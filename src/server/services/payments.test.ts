@@ -42,6 +42,15 @@ describe("what a payin does to its deposit", () => {
     expect(nextDepositStep(deposit("awaiting"), payin({ status: "processing", state: "open" }))).toBe("note");
   });
 
+  test("a member is credited what they paid: the QR's few cents less (abateleg), or what the bank says arrived", () => {
+    // Asked $1.00, the QR asked $0.99 and $0.99 arrived: credited as $0.99 (apply() stores that amount first).
+    expect(nextDepositStep(deposit("awaiting", 1_000), payin({ amount: 1_000, payAmount: 990, received: 990 }))).toBe("credit");
+    expect(nextDepositStep(deposit("awaiting", 990), payin({ amount: 1_000, payAmount: 990, received: 990 }))).toBe("credit");
+    // More than a few cents (5 cents or 5%) away: staff look at it.
+    expect(nextDepositStep(deposit("awaiting", 1_000), payin({ amount: 1_000, payAmount: 990, received: 500 }))).toBe("mismatch");
+    expect(nextDepositStep(deposit("awaiting", 100_000), payin({ amount: 100_000, received: 90_000 }))).toBe("mismatch");
+  });
+
   test("a paid payin for another amount or currency is held for staff", () => {
     expect(nextDepositStep(deposit("awaiting", 1_100_00), payin({ amount: 1_000_00 }))).toBe("mismatch");
     expect(nextDepositStep(deposit("awaiting"), payin({ currency: "KHR" }))).toBe("mismatch");

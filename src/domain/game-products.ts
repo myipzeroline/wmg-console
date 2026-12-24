@@ -212,3 +212,12 @@ export function userIdOf(prefix: string, username: unknown): number | null {
   const id = Number(rest);
   return Number.isSafeInteger(id) && id > 0 && ambUsername(prefix, id) === lower ? id : null;
 }
+
+/**
+ * Whether a catalog sync closes a provider whose games could not be read, even on a second try: only when AMB itself
+ * answered with an error (not when no answer came, nor when it refused this server's address), and only while most
+ * providers did sync (when half or more fail, the trouble is AMB's or ours, not theirs). A closed provider leaves
+ * the member site's lobby until a sync reads its games again.
+ */
+export const closesOnFailure = (kind: "unreachable" | "refused" | "answer" | null, failed: number, total: number) =>
+  kind === "answer" && failed * 2 < total;

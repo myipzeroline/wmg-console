@@ -82,6 +82,8 @@ export const ops = {
       },
       unmatched: "ยังไม่ผูกรายการฝาก",
       requested: "ขอ",
+      typed: "ลูกค้าใส่",
+      toPay: "ให้โอน",
       received: "เข้าจริง",
       bonus: "โบนัส",
       sandbox: "ทดสอบ",

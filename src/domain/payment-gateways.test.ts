@@ -46,4 +46,11 @@ describe("gateway form", () => {
     expect(gatewayInputProblem({ ...live, apiSecret: "has space in it 0123" }, null)).toBe("secret");
     expect(gatewayInputProblem({ ...live, minBaht: 100, maxBaht: 10 }, null)).toBe("limits");
   });
+
+  test("limits are dollars in whole cents: 0.10 is fine, a fraction of a cent is not", () => {
+    expect(gatewayInputProblem({ ...live, minBaht: 0.1, maxBaht: 10_000 }, null)).toBeNull();
+    expect(gatewayInputProblem({ ...live, minBaht: 0.29, maxBaht: 0 }, null)).toBeNull();
+    expect(gatewayInputProblem({ ...live, minBaht: 0.105, maxBaht: 0 }, null)).toBe("limits");
+    expect(gatewayInputProblem({ ...live, minBaht: -1, maxBaht: 0 }, null)).toBe("limits");
+  });
 });

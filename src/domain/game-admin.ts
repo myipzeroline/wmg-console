@@ -21,13 +21,16 @@ export interface AdminProduct {
   /** how its games take a bet limit (group, amounts), or null when AMB takes none for it */
   betLimitKind: BetLimitKind | null;
   betLimit: BetLimitSetting;
+  /** what went wrong when the last sync could not read its games, and when; null once they were read */
+  syncError: string | null;
+  syncFailedAt: number | null;
 }
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 export const MAX_BULK_FILES = 150;
 export const MAX_BULK_PRODUCTS = 500;
 
-export const STATUS_FILTERS = ["on", "off", "nologo", "noicon", "limited", "unavailable"] as const;
+export const STATUS_FILTERS = ["on", "off", "nologo", "noicon", "limited", "syncfail", "unavailable"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export interface ProductFilter {
   query: string;
@@ -42,6 +45,7 @@ const HAS_STATUS: Record<StatusFilter, (p: AdminProduct) => boolean> = {
   nologo: (p) => !p.logo,
   noicon: (p) => !p.icon,
   limited: (p) => hasBetLimit(p.betLimit),
+  syncfail: (p) => p.syncError !== null,
   unavailable: (p) => !p.available,
 };
 

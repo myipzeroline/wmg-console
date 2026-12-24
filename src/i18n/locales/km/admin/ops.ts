@@ -80,6 +80,8 @@ export const ops: typeof th = {
       },
       unmatched: "មិនទាន់ភ្ជាប់ការដាក់ប្រាក់",
       requested: "ស្នើ",
+      typed: "អតិថិជនបញ្ចូល",
+      toPay: "ត្រូវផ្ទេរ",
       received: "ចូលពិត",
       bonus: "ប្រាក់រង្វាន់",
       sandbox: "សាកល្បង",

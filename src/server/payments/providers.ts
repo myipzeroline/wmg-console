@@ -27,6 +27,13 @@ export type Payin = {
   state: PayinState;
   /** what the member asked to deposit, in satang; -1 when the gateway did not say */
   amount: number;
+  /**
+   * what the QR asks the member to pay, when the gateway asks a few cents less than `amount` so no two open requests
+   * match (abateleg's pay_amount); null when it asks `amount` itself
+   */
+  payAmount?: number | null;
+  /** what actually arrived, once paid (abateleg: its bank transaction's amount); null before, or when it did not say */
+  received?: number | null;
   currency: string;
   /** https only, else null */
   payUrl: string | null;

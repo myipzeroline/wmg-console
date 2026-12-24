@@ -118,7 +118,14 @@ function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: Deposi
       <Td align="right">
         <Figures
           rows={[
-            { label: dp.requested, value: <Money satang={r.amount} />, strong: true },
+            // A QR deposit: what the member typed (shown only), what the QR asked, and, if it differs, what arrived
+            ...(r.typed !== null ? [{ label: dp.typed, value: <Money satang={r.typed} /> }] : []),
+            ...(r.toPay !== null
+              ? [
+                  { label: dp.toPay, value: <Money satang={r.toPay} />, strong: true },
+                  ...(r.amount !== r.toPay ? [{ label: dp.received, value: <Money satang={r.amount} /> }] : []),
+                ]
+              : [{ label: dp.requested, value: <Money satang={r.amount} />, strong: true }]),
             ...(r.received !== null ? [{ label: dp.received, value: <Money satang={r.received} /> }] : []),
             ...(r.bonus > 0 ? [{ label: dp.bonus, value: <Money satang={r.bonus} /> }] : []),
           ]}

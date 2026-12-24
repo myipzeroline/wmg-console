@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { filterProducts, NO_FILTER, STATUS_FILTERS, type AdminProduct, type ProductFilter, type StatusFilter } from "@/domain/game-admin";
 import { CATEGORIES, type Category } from "@/domain/game-products";
 import { useI18n } from "@/i18n/client";
-import { fmt } from "@/i18n/format";
+import { fmt, formatStamp } from "@/i18n/format";
 import { setGameProductsAction } from "@/server/actions/admin";
 
 /** Names listed in the confirmation before the rest is only counted. */
@@ -80,6 +80,7 @@ export function GameTable({ products }: { products: AdminProduct[] }) {
     nologo: ga.statusNoLogo,
     noicon: ga.statusNoIcon,
     limited: ga.statusLimited,
+    syncfail: ga.statusSyncFail,
     unavailable: ga.notOffered,
   };
 
@@ -201,7 +202,21 @@ export function GameTable({ products }: { products: AdminProduct[] }) {
                   p.games.toLocaleString("en-US")
                 )}
               </Td>
-              <Td>{p.available ? <GameSwitch product={p} /> : <Badge tone="outline">{ga.notOffered}</Badge>}</Td>
+              <Td>
+                {p.available ? (
+                  <GameSwitch product={p} />
+                ) : p.syncError ? (
+                  // Closed by a sync that could not read its games: it reopens by itself once one does
+                  <Badge tone="warning">{ga.autoClosed}</Badge>
+                ) : (
+                  <Badge tone="outline">{ga.notOffered}</Badge>
+                )}
+                {p.syncError && p.syncFailedAt ? (
+                  <span title={p.syncError} className="mt-1 block max-w-56 text-xs text-ink-3">
+                    {fmt(p.available ? ga.lastSyncFailed : ga.autoClosedHint, { time: formatStamp(p.syncFailedAt) })}
+                  </span>
+                ) : null}
+              </Td>
             </tr>
           ))}
         </tbody>

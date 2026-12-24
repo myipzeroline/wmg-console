@@ -456,6 +456,8 @@ export const errors: typeof th = {
     notReady: "Games aren't ready yet: update the database first (npm run db -- migrate).",
     synced: "Synced {products} providers, {games} games",
     syncedSome: "Synced {products} providers, {games} games (failed: {failed})",
+    syncedClosed: "Synced {products} providers, {games} games · closed {n} whose game lists could not be read (they reopen once a sync reads them): {closed}",
+    syncedRetry: "No answer yet, left as they were and tried again next time: {failed}",
     syncFailed: "Sync failed. Check the game system connection settings.",
     ipRefused: "The game system refused this server's address ({ip}), so the game lists could not be read. Add it to the agent's IP list in the game system's back office, then sync again ({products} providers, {games} games so far).",
     syncBusy: "A sync is already running. Please wait.",

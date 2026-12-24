@@ -52,6 +52,8 @@ describe("abateleg (ABA KHQR, matched from Telegram)", () => {
       status: "pending",
       state: "open",
       amount: 12_500, // $12.50 = 125 credits at 10 credits per dollar
+      payAmount: 12_490, // the QR asks a cent less, so no two open requests match
+      received: null,
       currency: "USD",
       payUrl: "https://abax.chokprathan.com/pay/Q2x1",
       expiresAt: Date.parse("2026-12-01T06:30:00.000Z"),
@@ -63,6 +65,11 @@ describe("abateleg (ABA KHQR, matched from Telegram)", () => {
     expect(toPayin({ id: "x", status: "pending", amount: "12.505" })?.amount).toBe(-1);
     expect(toPayin({ id: "x", status: "pending", pay_url: "http://insecure" })?.payUrl).toBeNull();
     expect(toPayin({ status: "paid" })).toBeNull();
+  });
+
+  test("a paid payment says what arrived: its bank transaction's amount", () => {
+    const p = toPayin({ id: "Q2x1", status: "paid", currency: "USD", amount: "1.00", pay_amount: "0.99", adjustment: "-0.01", transaction: { amount: "0.99", currency: "USD" } });
+    expect([p?.amount, p?.payAmount, p?.received, p?.state]).toEqual([1_000, 990, 990, "paid"]);
   });
 
   test("knows its statuses, and its two webhook events", () => {

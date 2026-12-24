@@ -72,11 +72,20 @@ export function ambCallbackUrl(site: string | undefined): string | null {
   }
 }
 
+/**
+ * How a call went wrong: "unreachable", no answer came (a timeout, the network); "refused", AMB would not answer
+ * this server (its address is not on the agent's list); "answer", AMB answered with an error code of its own.
+ */
+export type AmbFailure = "unreachable" | "refused" | "answer";
+
 export class AmbError extends Error {
   constructor(
     message: string,
     /** this server's address, when AMB refused it ("Invalid IP"): it must be on the agent's IP list */
     readonly refusedIp: string | null = null,
+    readonly kind: AmbFailure = refusedIp ? "refused" : "answer",
+    /** AMB's own error code, when it answered with one */
+    readonly code: number | null = null,
   ) {
     super(message);
     this.name = "AmbError";
@@ -111,7 +120,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
       cache: "no-store",
     });
   } catch (error) {
-    throw new AmbError(`AMB ${path.split("?")[0]} unreachable: ${error instanceof Error ? error.name : "error"}`);
+    throw new AmbError(`AMB ${path.split("?")[0]} unreachable: ${error instanceof Error ? error.name : "error"}`, null, "unreachable");
   }
   const json = (await res.json().catch(() => null)) as { code?: number; data?: unknown; reqId?: unknown } | null;
   // Only the status codes, the request id (AMB support asks for it) and a refused address go into the
@@ -119,7 +128,13 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   if (!res.ok || !json || json.code !== 0) {
     const id = typeof json?.reqId === "string" && /^[A-Za-z0-9-]{1,64}$/.test(json.reqId) && !json.reqId.includes(c.key) ? `, reqId ${json.reqId}` : "";
     const ip = refusedIpOf(json, c.key);
-    throw new AmbError(`AMB ${path.split("?")[0]} failed: HTTP ${res.status}, code ${json?.code ?? "-"}${id}${ip ? `, IP ${ip} not on the agent's list` : ""}`, ip);
+    throw new AmbError(
+      `AMB ${path.split("?")[0]} failed: HTTP ${res.status}, code ${json?.code ?? "-"}${id}${ip ? `, IP ${ip} not on the agent's list` : ""}`,
+      ip,
+      // An answer without AMB's own code (a proxy's error page, a 5xx) is no answer from AMB at all.
+      ip ? "refused" : typeof json?.code === "number" ? "answer" : "unreachable",
+      typeof json?.code === "number" ? json.code : null,
+    );
   }
   return json.data as T;
 }

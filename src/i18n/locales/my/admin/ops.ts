@@ -80,6 +80,8 @@ export const ops: typeof th = {
       },
       unmatched: "ငွေသွင်းမှုနှင့် မချိတ်ရသေး",
       requested: "တောင်းဆို",
+      typed: "ဖောက်သည် ထည့်သည်",
+      toPay: "လွှဲရမည်",
       received: "တကယ်ဝင်",
       bonus: "ဘောနပ်",
       sandbox: "စမ်းသပ်",

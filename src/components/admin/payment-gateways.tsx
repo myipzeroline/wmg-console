@@ -38,6 +38,8 @@ function useRun() {
 }
 
 const digits = (text: string) => Math.round(Number(text.replace(/\D/g, "")) || 0);
+/** Dollars typed in a limit field, to the cent ("0.10" stays 0.1); anything else counts as no limit. */
+const dollars = (text: string) => Math.round((Number(text.replace(/[^\d.]/g, "")) || 0) * 100) / 100;
 
 /** Add (gateway null) or edit a payment gateway. Keys are write-only: blank keeps what is stored. */
 export function GatewayForm({
@@ -72,6 +74,8 @@ export function GatewayForm({
     active: gateway?.active ?? false,
     sort: gateway?.sort ?? 0,
   });
+  // What staff type in the limit fields, as typed ("0." on the way to "0.10"); v keeps the dollars it makes.
+  const [limitText, setLimitText] = useState({ min: String(v.minBaht), max: String(v.maxBaht) });
   const label = (id: string) => providers.find((x) => x.id === id)?.label ?? id;
   const chosen = providers.find((x) => x.id === v.provider);
   const limit = (n: number) => (n > 0 ? n.toLocaleString("en-US") : p.noLimit);
@@ -233,11 +237,27 @@ export function GatewayForm({
       )}
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-ink-3">{p.minBaht}</span>
-        <input value={String(v.minBaht)} onChange={(e) => setV({ ...v, minBaht: digits(e.target.value) })} inputMode="numeric" className={`${box} tnum`} />
+        <input
+          value={limitText.min}
+          onChange={(e) => {
+            setLimitText({ ...limitText, min: e.target.value });
+            setV({ ...v, minBaht: dollars(e.target.value) });
+          }}
+          inputMode="decimal"
+          className={`${box} tnum`}
+        />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-ink-3">{p.maxBaht}</span>
-        <input value={String(v.maxBaht)} onChange={(e) => setV({ ...v, maxBaht: digits(e.target.value) })} inputMode="numeric" className={`${box} tnum`} />
+        <input
+          value={limitText.max}
+          onChange={(e) => {
+            setLimitText({ ...limitText, max: e.target.value });
+            setV({ ...v, maxBaht: dollars(e.target.value) });
+          }}
+          inputMode="decimal"
+          className={`${box} tnum`}
+        />
       </label>
       {chosen && (
         <p className="-mt-1 text-xs text-ink-3 sm:col-span-2">

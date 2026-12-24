@@ -1,4 +1,5 @@
 import "server-only";
+import { jobsStalled } from "@/server/stats/summary";
 import { io } from "next/cache";
 import { maskAccount } from "@/domain/banks";
 import type { Identity } from "@/domain/blocklist";
@@ -51,6 +52,9 @@ type DepositRow = {
   bonus: number | null;
   promotion_id: number | null;
   status: "awaiting" | "pending" | "approved" | "rejected" | "expired";
+  /** migration 41: what the member typed (shown only) and what the QR asked them to pay */
+  requested_amount: number | null;
+  pay_amount: number | null;
   /** migration 39: credited to the member's held credit (credit guard), and when they topped it up */
   held_at: number | null;
   released_at: number | null;
@@ -117,7 +121,7 @@ export async function getDepositsPage(params: Params) {
     dIds.length
       ? q<DepositRow>(
           `SELECT d.id, d.ref, d.user_id, d.amount, d.bonus, d.promotion_id, d.status, d.method, d.slip, d.note, d.created_at, d.reviewed_at, d.reviewed_by,
-             d.held_at, d.released_at,
+             d.held_at, d.released_at, d.requested_amount, d.pay_amount,
              d.gateway_txn_id, d.gateway_status, g.name AS g_name, g.mode AS g_mode, g.provider AS g_provider, g.logo AS g_logo,
              a.bank_code AS a_bank, a.account_no AS a_no, a.account_name AS a_name, COALESCE(e.username, e.name) AS reviewer,
              u.name, u.phone, u.bank_code AS u_bank, u.bank_account AS u_account, u.bank_name AS u_bank_name,
@@ -153,6 +157,10 @@ export async function getDepositsPage(params: Params) {
       /** how the money came in: a QR payment, matched from the bank's LINE message, or checked by staff */
       channel: gateway ? ("qr" as const) : d.n_id !== null ? ("line" as const) : ("bank" as const),
       amount: Number(d.amount),
+      /** what the member typed, when it differs from the deposit (never counted) */
+      typed: d.requested_amount !== null && Number(d.requested_amount) !== Number(d.amount) ? Number(d.requested_amount) : null,
+      /** what the QR asked them to pay (null: a bank transfer, or a gateway that asks the amount itself) */
+      toPay: d.pay_amount === null ? null : Number(d.pay_amount),
       bonus: Number(d.bonus ?? 0),
       promo: d.promotion_id !== null,
       /** credited to held credit while the member was under a condition (credit guard): still waiting, or topped up */
@@ -189,6 +197,8 @@ export async function getDepositsPage(params: Params) {
   }
   return {
     serverNow: now,
+    /** the background jobs (crediting paid QR deposits among them) have not run in 5 minutes */
+    stalled: await jobsStalled(now),
     filter,
     toCheck,
     older: keys.length > filter.per,
@@ -283,6 +293,8 @@ export async function getWithdrawalsPage(params: Params) {
   const byId = new Map(rows.map((w) => [Number(w.id), w]));
   return {
     serverNow: now,
+    /** the background jobs have not run in 5 minutes */
+    stalled: await jobsStalled(now),
     filter,
     toPay,
     older: keys.length > filter.per,

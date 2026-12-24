@@ -67,8 +67,11 @@ function centsOf(v: unknown): number | null {
 export function toPayin(raw: unknown): Payin | null {
   const r = record(raw);
   if (!r || typeof r.id !== "string" || !r.id || typeof r.status !== "string") return null;
-  // What the member asked to deposit; the QR asks for pay_amount, a few cents less so no two open requests match.
+  // What the member asked to deposit; the QR asks for pay_amount, a few cents less so no two open requests match,
+  // and what the bank says arrived is the paid payment's transaction amount.
   const cents = centsOf(r.amount);
+  const pay = centsOf(r.pay_amount);
+  const got = centsOf(record(r.transaction)?.amount);
   const expires = typeof r.expires_at === "string" ? Date.parse(r.expires_at) : NaN;
   return {
     txnId: r.id,
@@ -76,6 +79,8 @@ export function toPayin(raw: unknown): Payin | null {
     status: r.status,
     state: payinStateOf(r.status),
     amount: cents === null ? -1 : unitsOfCents(cents),
+    payAmount: pay === null ? null : unitsOfCents(pay),
+    received: got === null ? null : unitsOfCents(got),
     currency: typeof r.currency === "string" ? r.currency : "",
     payUrl: typeof r.pay_url === "string" && r.pay_url.startsWith("https://") ? r.pay_url : null,
     expiresAt: Number.isFinite(expires) ? expires : null,
@@ -187,7 +192,8 @@ export const abateleg: Provider = {
 
   amountOk: (amount) => isWholeCents(amount) && amount > 0,
 
-  limits: { min: unitsOfCents(100), max: unitsOfCents(1_000_000) },
+  // What KHQR itself takes (any whole cent); the site's own deposit range, from the settings page, narrows it.
+  limits: { min: unitsOfCents(1), max: unitsOfCents(1_000_000) },
 
   // A KHQR pays from any bank on Bakong: every member's bank can use it.
   platformOf: (bankCode) => (bankCode ? "KHQR" : null),

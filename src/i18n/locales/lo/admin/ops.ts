@@ -80,6 +80,8 @@ export const ops: typeof th = {
       },
       unmatched: "ຍັງບໍ່ຜູກລາຍການຝາກ",
       requested: "ຂໍ",
+      typed: "ລູກຄ້າໃສ່",
+      toPay: "ໃຫ້ໂອນ",
       received: "ເຂົ້າແທ້",
       bonus: "ໂບນັດ",
       sandbox: "ທົດສອບ",
