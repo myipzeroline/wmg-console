@@ -396,9 +396,22 @@ export async function withdrawalsWaiting(): Promise<number> {
 }
 
 /** What waits for finance staff: the menu's counts, the 15-second check's, the lists' tabs'. */
-export async function pendingCounts(): Promise<{ deposits: number; withdrawals: number }> {
-  const [deposits, withdrawals] = await Promise.all([depositsWaiting(), withdrawalsWaiting()]);
-  return { deposits, withdrawals };
+/** Deposits still waiting for the member's money (a QR not paid yet, a transfer not made), until they run out of time. */
+export async function depositsAwaiting(now = Date.now()): Promise<number> {
+  const r = await q1<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM deposits d JOIN users u ON u.id = d.user_id WHERE d.status = 'awaiting' AND d.expires_at > ? AND u.is_simulated = 0",
+    now,
+  );
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * The menu's counts: deposits still open (waiting for the member's money, and to check) and withdrawals waiting to
+ * be paid. Finished, refused and expired ones are never counted.
+ */
+export async function pendingCounts(now = Date.now()): Promise<{ deposits: number; withdrawals: number }> {
+  const [toCheck, awaiting, withdrawals] = await Promise.all([depositsWaiting(), depositsAwaiting(now), withdrawalsWaiting()]);
+  return { deposits: toCheck + awaiting, withdrawals };
 }
 
 export async function depositsForUser(userId: number, limit = 20) {

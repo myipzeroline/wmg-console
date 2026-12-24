@@ -20,7 +20,7 @@ import { q, tolerateMissingTable } from "@/server/db";
 import { activeGateways } from "@/server/payments/gateways";
 import { blockedAmong } from "@/server/services/blocklist";
 import { payoutAccounts } from "@/server/services/banks";
-import { depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
+import { depositsAwaiting, depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
 import { can } from "@/server/services/employee-auth";
 import { payoutGateways } from "@/server/services/payouts";
 import { requireEmployee } from "@/server/session";
@@ -97,7 +97,7 @@ export async function getDepositsPage(params: Params) {
   await io();
   const now = Date.now();
   // What waits, counted as the menu counts it.
-  const toCheck = await depositsWaiting();
+  const [toCheck, awaiting] = await Promise.all([depositsWaiting(), depositsAwaiting(now)]);
   const filter = parseMoneyList(params, DEPOSIT_VIEWS, toCheck > 0 ? "review" : "all", now);
   const w = depositWhere(filter);
   const keys = await pageOf(
@@ -201,6 +201,8 @@ export async function getDepositsPage(params: Params) {
     stalled: await jobsStalled(now),
     filter,
     toCheck,
+    /** still waiting for the member's money (a QR not paid yet), before they run out of time */
+    awaiting,
     older: keys.length > filter.per,
     rows,
     can: { deposit: can(viewer, "finance.deposit"), members: can(viewer, "members.view") },

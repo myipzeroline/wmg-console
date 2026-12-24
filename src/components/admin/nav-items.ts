@@ -97,7 +97,8 @@ export type Item = {
 /** A main menu: its icon, and the pages under it (just one: the main menu is that page's link). */
 export type Section = { key: SectionKey; icon: LucideIcon; items: Item[] };
 /**
- * What waits: deposits not finished (to check, and money in from LINE no deposit took), withdrawals not paid,
+ * What waits: deposits not finished (waiting for the member's money, to check, and money in from LINE no deposit
+ * took), withdrawals not paid,
  * game money not fully taken back, and Pussy888 / 918Kiss moves the game has not confirmed for a while.
  * Finished, refused and expired ones are never counted (services/finance.ts, pendingCounts).
  */

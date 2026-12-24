@@ -35,15 +35,16 @@ const notice = (status: string, depositId: number | null, kind = "incoming") =>
 describe.skipIf(!hasTestDb)("what the menu counts as not finished, on MariaDB", () => {
   beforeEach(resetDb);
 
-  test("deposits to check and money in from LINE no deposit took; withdrawals not paid, a payout still out included", async () => {
+  test("deposits waiting for the member's money or to check, and money in from LINE no deposit took; withdrawals not paid, a payout still out included", async () => {
     const a = await member("0812222201");
     const sim = await member("0812222202", true);
-    const before = await pendingCounts();
+    const before = await pendingCounts(now);
     await deposit(a, "pending");
     await deposit(a, "pending");
     await deposit(a, "approved");
     await deposit(a, "rejected");
-    await deposit(a, "awaiting"); // a QR the member has not paid yet: nothing for staff to do
+    await deposit(a, "awaiting"); // a QR the member has not paid yet: counted while it is still open
+    await run("INSERT INTO deposits (user_id, amount, status, created_at, expires_at) VALUES (?, 100_00, 'awaiting', ?, ?)", a, now - 7_200_000, now - 3_600_000); // ran out of time
     await deposit(sim, "pending"); // simulated members are left out of the lists, so out of the count
     await notice("review", null); // money in that waits to be matched or closed
     await notice("review", 1); // already a deposit's
@@ -55,8 +56,8 @@ describe.skipIf(!hasTestDb)("what the menu counts as not finished, on MariaDB", 
     await withdrawal(a, "rejected");
     await withdrawal(sim, "pending");
     // (the member tables may hold other tests' rows: compare with the count before)
-    const after = await pendingCounts();
-    expect(after.deposits - before.deposits).toBe(3);
+    const after = await pendingCounts(now);
+    expect(after.deposits - before.deposits).toBe(4);
     expect(after.withdrawals - before.withdrawals).toBe(2);
   });
 });

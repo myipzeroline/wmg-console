@@ -39,7 +39,7 @@ async function Body({ searchParams }: Pick<PageProps<"/[lang]/deposits">, "searc
       <MoneyToolbar
         basePath="/deposits"
         filter={f}
-        views={DEPOSIT_VIEWS.map((id) => ({ id, label: dp.views[id], count: id === "review" ? d.toCheck : undefined }))}
+        views={DEPOSIT_VIEWS.map((id) => ({ id, label: dp.views[id], count: id === "review" ? d.toCheck : id === "awaiting" ? d.awaiting : undefined }))}
         search={dp.search}
         words={{ search: m.search, clear: m.clear, perPage: m.perPage, views: dp.title }}
         note={f.view === "review" ? dp.reviewHint : null}
