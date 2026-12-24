@@ -1,14 +1,12 @@
-import Link from "next/link";
-import { CardEmpty, DashCard, Headline, MatchShare, Outcomes } from "@/components/admin/outcome-cards";
+import { CardEmpty, DashCard, Headline, Outcomes } from "@/components/admin/outcome-cards";
 import { formatBaht } from "@/core/rules/money";
 import { shareLabel } from "@/domain/flow";
 import type { Locale } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries";
 import { fmt, formatNumber } from "@/i18n/format";
-import { cn } from "@/lib/cn";
 import type { DashboardData } from "@/server/data/dashboard";
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 /** "4 นาที", "1 ชม. 5 นาที" */
 function duration(ms: number, fl: Dict["admin"]["dashboard"]["flow"]) {
@@ -17,26 +15,21 @@ function duration(ms: number, fl: Dict["admin"]["dashboard"]["flow"]) {
 }
 
 /**
- * Where the money moved, as three equal cards: how deposits came in, how much of the money the banks
- * reported was matched, and what became of withdrawals (QR requests and gateway payouts have their own
- * Payment Gateway section). Each card keeps its English name beside the title, the way the figure is known.
+ * Where the money moved, as two equal cards: how deposits came in (KHQR by abateleg, or added by staff) and
+ * what became of withdrawals (gateway requests have their own Payment Gateway section). Each card keeps its
+ * English name beside the title, the way the figure is known.
  */
 export function FlowGrid({ d, t, lang }: { d: DashboardData; t: Dict; lang: Locale }) {
   const db = t.admin.dashboard;
   const fl = db.flow;
   const items = (n: number) => fmt(db.items, { n: formatNumber(n) });
   const en = (name: string) => (lang === "en" ? undefined : name);
-  const link = "font-semibold text-brand hover:underline";
   const c = d.channels!;
   const w = d.withdrawals!;
-  const line = d.line;
   const deposits = c.qr.sum + c.line.sum + c.staff.sum;
   const outs = w.paid.n + w.waiting.n + w.rejected.n;
-  const yes = line ? { n: line.auto.n + line.staff.n, sum: line.auto.sum + line.staff.sum } : null;
-  const no = line ? { n: line.review.n + line.closed.n, sum: line.review.sum + line.closed.sum } : null;
   return (
-    // Three across on wide screens; on two columns the last card takes the whole row.
-    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:[&>*:last-child]:col-span-2 xl:grid-cols-3 xl:[&>*:last-child]:col-span-1">
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
       <DashCard
         title={fl.channels}
         en={en("Deposits")}
@@ -53,49 +46,10 @@ export function FlowGrid({ d, t, lang }: { d: DashboardData; t: Dict; lang: Loca
               columns={1}
               parts={[
                 { key: "qr", label: fl.qr, color: "viz-1", value: c.qr.sum, figure: baht(c.qr.sum), sub: items(c.qr.n) },
-                { key: "line", label: fl.line, color: "viz-3", value: c.line.sum, figure: baht(c.line.sum), sub: items(c.line.n) },
                 { key: "staff", label: fl.staff, color: "viz-4", value: c.staff.sum, figure: baht(c.staff.sum), sub: items(c.staff.n) },
               ]}
             />
           </>
-        )}
-      </DashCard>
-
-      <DashCard
-        title={fl.match}
-        en={en("Match rate")}
-        aside={fl.matchingAside}
-        footer={
-          line ? (
-            <>
-              <span className="tnum">{fmt(fl.matchHow, { auto: formatNumber(line.auto.n), staff: formatNumber(line.staff.n), review: formatNumber(line.review.n) })}</span>
-              <Link href="/deposits?view=unmatched" className={cn(link, "ml-auto")}>
-                {fl.matchLink}
-              </Link>
-            </>
-          ) : undefined
-        }
-      >
-        {!line || !yes || !no ? (
-          <CardEmpty
-            title={fl.matchSetup}
-            hint={
-              <Link href="/banks" className={link}>
-                {fl.matchSetupLink}
-              </Link>
-            }
-          />
-        ) : yes.n + no.n === 0 ? (
-          <CardEmpty title={fl.matchNone} />
-        ) : (
-          <MatchShare
-            rows={[
-              { label: fl.byCount, yes: yes.n, no: no.n },
-              { label: fl.byAmount, yes: yes.sum, no: no.sum },
-            ]}
-            matched={{ label: fl.matched, count: items(yes.n), amount: baht(yes.sum) }}
-            unmatched={{ label: fl.unmatched, count: items(no.n), amount: baht(no.sum) }}
-          />
         )}
       </DashCard>
 

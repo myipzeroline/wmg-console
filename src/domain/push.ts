@@ -22,8 +22,11 @@ export const pushLang = (v: string | null | undefined): PushLang => ((PUSH_LANGS
 /** A member site page in that language: "/wallet" → "/lo/wallet", "/" → "/lo". */
 const localized = (lang: PushLang, path: string) => (lang === "th" ? path : `/${lang}${path === "/" ? "" : path}`);
 
-/** Satang as the member site writes baht: 150000 → "฿1,500", 50050 → "฿500.50". */
-const baht = (satang: number) => `฿${(satang / 100).toLocaleString("en-US", { minimumFractionDigits: satang % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+/** The member site's word for credits, in each language it speaks (its messages' "{amount} เครดิต"). */
+const CREDITS: Record<PushLang, string> = { th: "เครดิต", en: "credits", km: "ក្រេឌីត", lo: "ເຄຣດິດ" };
+/** Stored units (hundredths of a credit) as the member site writes credits: 150000 → "1,500 credits", 50050 → "500.50 credits". */
+const credits = (satang: number, lang: PushLang) =>
+  `${(satang / 100).toLocaleString("en-US", { minimumFractionDigits: satang % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })} ${CREDITS[lang]}`;
 
 type Words = { title: string; body: string; bodyBonus?: string };
 
@@ -67,7 +70,7 @@ const TAG: Record<PushKind, string> = { deposit_ok: "deposit", deposit_no: "depo
 
 export function pushMessage(kind: PushKind, vars: PushVars, lang: PushLang): PushMessage {
   const w = WORDS[kind][lang];
-  const fill = (s: string) => s.replace("{amount}", baht(vars.amount)).replace("{bonus}", baht(vars.bonus ?? 0));
+  const fill = (s: string) => s.replace("{amount}", credits(vars.amount, lang)).replace("{bonus}", credits(vars.bonus ?? 0, lang));
   return { title: fill(w.title), body: fill(vars.bonus && w.bodyBonus ? w.bodyBonus : w.body), url: localized(lang, PAGE[kind]), tag: TAG[kind] };
 }
 

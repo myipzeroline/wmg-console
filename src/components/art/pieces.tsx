@@ -5,7 +5,7 @@
 type P = { className?: string };
 const svg = { "aria-hidden": true, focusable: "false" } as const;
 
-export function Coin({ className, symbol = "฿" }: P & { symbol?: string }) {
+export function Coin({ className, symbol = "$" }: P & { symbol?: string }) {
   return (
     <svg viewBox="0 0 100 104" className={className} {...svg}>
       <circle cx="50" cy="54" r="46" fill="url(#cp-gold-edge)" />
@@ -90,7 +90,7 @@ export function RedEnvelope({ className }: P) {
       <circle cx="50" cy="56" r="16" fill="url(#cp-gold)" />
       <circle cx="50" cy="56" r="11.5" fill="none" stroke="oklch(0.68 0.14 72)" strokeWidth="1.3" />
       <text x="50" y="62.5" textAnchor="middle" fontSize="17" fontWeight="700" fill="oklch(0.55 0.13 66)">
-        ฿
+        $
       </text>
       <rect x="24" y="92" width="52" height="5" rx="2.5" fill="oklch(0.86 0.15 86 / 0.45)" />
       <rect x="32" y="102" width="36" height="4" rx="2" fill="oklch(0.86 0.15 86 / 0.3)" />
@@ -127,7 +127,7 @@ export function PhoneArt({ className, screen = "check" }: P & { screen?: "check"
       <rect x="16" y="28" width="58" height="34" rx="6" fill="url(#cp-violet)" />
       <rect x="22" y="36" width="22" height="4" rx="2" fill="oklch(0.86 0.05 285)" opacity="0.8" />
       <text x="22" y="55" fontSize="11.5" fontWeight="700" fill="oklch(1 0 0)">
-        ฿12,450
+        $12,450
       </text>
       {screen === "check" && (
         <>

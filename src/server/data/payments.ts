@@ -11,6 +11,7 @@ import { can } from "@/server/services/employee-auth";
 import { requireEmployee } from "@/server/session";
 import type { DateRange } from "@/domain/periods";
 import { gatewayFlow, gatewayPayouts, gatewayRequests } from "@/server/stats/flow";
+import { dollarsOfUnits } from "@/lib/credits";
 
 export interface GatewayView {
   id: number;
@@ -29,9 +30,11 @@ export interface GatewayView {
   /** "…1a2b" of the stored API key; null when none can be read */
   keyHint: string | null;
   hasSecret: boolean;
+  hasWebhookSecret: boolean;
   /** the callback token and addresses (full when the member site's address is set, else the paths): only for staff who set gateways up */
   token: string | null;
-  callback: { payin: string; payout: string } | null;
+  /** `payout` is null for a provider that pays nothing out (abateleg takes deposits only) */
+  callback: { payin: string; payout: string | null } | null;
   checkedAt: number | null;
   check: CheckResult | null;
   /** what members see beside QR on the deposit tab */
@@ -69,6 +72,7 @@ type Row = {
   mode: "sandbox" | "live";
   api_key: string | null;
   api_secret: string | null;
+  webhook_secret: string | null;
   callback_token: string;
   testers: string | null;
   min_amount: number;
@@ -100,7 +104,7 @@ export async function getPaymentsPage() {
   const rows = await tolerateMissingTable(
     () =>
       q<Row>(
-        "SELECT id, provider, name, mode, api_key, api_secret, callback_token, testers, min_amount, max_amount, active, sort, checked_at, check_result, logo FROM payment_gateways WHERE archived_at IS NULL ORDER BY sort, id",
+        "SELECT id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, sort, checked_at, check_result, logo FROM payment_gateways WHERE archived_at IS NULL ORDER BY sort, id",
       ),
     [],
   );
@@ -115,15 +119,16 @@ export async function getPaymentsPage() {
       mode: r.mode,
       active: Number(r.active) === 1,
       sort: Number(r.sort),
-      minBaht: Number(r.min_amount) / 100,
-      maxBaht: Number(r.max_amount) / 100,
-      defaultMinBaht: (providerOf(r.provider)?.limits.min ?? 0) / 100,
-      defaultMaxBaht: (providerOf(r.provider)?.limits.max ?? 0) / 100,
+      minBaht: dollarsOfUnits(Number(r.min_amount)),
+      maxBaht: dollarsOfUnits(Number(r.max_amount)),
+      defaultMinBaht: dollarsOfUnits(providerOf(r.provider)?.limits.min ?? 0),
+      defaultMaxBaht: dollarsOfUnits(providerOf(r.provider)?.limits.max ?? 0),
       testers: (r.testers ?? "").split(",").filter(Boolean).join(", "),
       keyHint: key ? `…${key.slice(-4)}` : null,
       hasSecret: openGatewaySecret(r.id, "api_secret", r.api_secret) !== null,
+      hasWebhookSecret: openGatewaySecret(r.id, "webhook_secret", r.webhook_secret) !== null,
       token: manage ? r.callback_token : null,
-      callback: manage ? { payin: `${base}${path("payin")}`, payout: `${base}${path("payout")}` } : null,
+      callback: manage ? { payin: `${base}${path("payin")}`, payout: (providerOf(r.provider)?.payoutLimits.max ?? 0) > 0 ? `${base}${path("payout")}` : null } : null,
       checkedAt: r.checked_at === null ? null : Number(r.checked_at),
       check: readCheck(r.check_result),
       logoSrc: gatewayLogoSrc(r.provider, r.logo),
@@ -162,7 +167,7 @@ export async function getPaymentsPage() {
     https: site?.startsWith("https://") ?? false,
     providers: PROVIDER_IDS.map((id) => {
       const provider = providerOf(id);
-      return { id, label: provider?.label ?? id, min: (provider?.limits.min ?? 0) / 100, max: (provider?.limits.max ?? 0) / 100 };
+      return { id, label: provider?.label ?? id, min: dollarsOfUnits(provider?.limits.min ?? 0), max: dollarsOfUnits(provider?.limits.max ?? 0), webhookSecret: !!provider?.webhookSecret };
     }),
     gateways,
     recent: recent.map(

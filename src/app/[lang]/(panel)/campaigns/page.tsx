@@ -27,7 +27,7 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/[lang]
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 const pct = (part: number, whole: number) => {
   const s = shareOf(part, whole);
   return s === null ? "-" : `${Math.round(s * 100)}%`;

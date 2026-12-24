@@ -46,9 +46,9 @@ export function WelcomeForm({ initial }: { initial: WelcomeSettings }) {
         ))}
       </ol>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Field label={ac.welcomeReward} value={baht(w.reward)} onChange={(v) => setW({ ...w, reward: toSatang(v) })} suffix="฿" />
+        <Field label={ac.welcomeReward} value={baht(w.reward)} onChange={(v) => setW({ ...w, reward: toSatang(v) })} suffix="$" />
         <Field label={ac.turnover} value={String(w.turnoverX)} onChange={(v) => setW({ ...w, turnoverX: int(v) })} suffix="×" />
-        <Field label={ac.welcomeMinDeposit} value={baht(w.minDeposit)} onChange={(v) => setW({ ...w, minDeposit: toSatang(v) })} suffix="฿" />
+        <Field label={ac.welcomeMinDeposit} value={baht(w.minDeposit)} onChange={(v) => setW({ ...w, minDeposit: toSatang(v) })} suffix="$" />
         <Field label={ac.welcomeDays} value={String(w.withinDays)} onChange={(v) => setW({ ...w, withinDays: int(v) })} />
       </div>
       <p className="mt-2 text-xs text-ink-3">{ac.welcomeHint}</p>

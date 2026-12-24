@@ -10,7 +10,7 @@ import { Badge, Card } from "@/components/ui/primitives";
 import { useI18n } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
 import { retryTelegramAction, saveTelegramAction, testTelegramAction } from "@/server/actions/admin";
-import type { TelegramPage } from "@/server/data/bank-notices";
+import type { TelegramPage } from "@/server/data/telegram";
 
 /**
  * Where the staff hear about deposits matched from bank notifications: a Telegram bot (its token typed in

@@ -27,7 +27,7 @@ export default async function ActivityDashboardPage({ searchParams }: PageProps<
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 async function ActivityBody({ searchParams }: { searchParams: PageProps<"/[lang]/dashboard/activities">["searchParams"] }) {
   const sp = await searchParams;

@@ -48,7 +48,7 @@ export function TournamentForm({ initial }: { initial: TournamentSettings }) {
               onChange={(e) => setS({ ...s, prizes: s.prizes.map((x, j) => (j === i ? toSatang(e.target.value) : x)) })}
               className={`${box} tnum w-32 text-right`}
             />
-            <span className="text-xs text-ink-3">฿</span>
+            <span className="text-xs text-ink-3">$</span>
             <Button size="iconSm" variant="ghost" aria-label={fmt(tn.removePlace, { n: i + 1 })} disabled={s.prizes.length <= 1} onClick={() => setS({ ...s, prizes: s.prizes.filter((_, j) => j !== i) })}>
               <Trash2 className="size-4" aria-hidden="true" />
             </Button>
@@ -68,7 +68,7 @@ export function TournamentForm({ initial }: { initial: TournamentSettings }) {
         <span className="tnum text-sm text-ink-2">{fmt(tn.weekCost, { amount: money(total) })}</span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Field label={tn.minBets} value={baht(s.minBets)} onChange={(v) => setS({ ...s, minBets: toSatang(v) })} suffix="฿" />
+        <Field label={tn.minBets} value={baht(s.minBets)} onChange={(v) => setS({ ...s, minBets: toSatang(v) })} suffix="$" />
         <Field label={ac.turnover} value={String(s.turnoverX)} onChange={(v) => setS({ ...s, turnoverX: int(v) })} suffix="×" />
       </div>
       <p className="mt-3 text-xs text-ink-3">{tn.hint}</p>

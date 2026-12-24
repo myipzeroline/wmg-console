@@ -7,7 +7,7 @@ export const reports: typeof th = {
   truncated: " (showing the first 2,000 rows; download the CSV or pick a shorter period to see everything)",
   empty: "No data in this period",
   total: "Total",
-  bahtUnit: "baht",
+  bahtUnit: "USD",
   list: {
     daily: {
       title: "Daily profit and loss",

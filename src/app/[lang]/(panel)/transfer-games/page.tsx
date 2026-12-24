@@ -91,7 +91,7 @@ async function ProductCard({ product: p, lang, syncedAt }: { product: AdminTrans
                     <span className="mt-1 block text-xs font-medium text-warning">{tg.agentLow}</span>
                   ) : p.setting.lowCredit > 0 ? (
                     <span className="mt-1 block text-xs text-ink-3">
-                      {fmt(tg.lowLine, { amount: `฿${formatBaht(p.setting.lowCredit, { decimals: "auto" })}` })}
+                      {fmt(tg.lowLine, { amount: `$${formatBaht(p.setting.lowCredit, { decimals: "auto" })}` })}
                     </span>
                   ) : null}
                 </dd>

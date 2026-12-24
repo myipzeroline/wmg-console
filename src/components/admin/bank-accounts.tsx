@@ -1,10 +1,8 @@
 "use client";
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { BANKS } from "@/domain/banks";
-import { isNoticeSource } from "@/domain/bank-notices";
 import type { BankAccountKind } from "@/domain/bank-accounts";
 import { clockText, MEMBER_GROUPS, NO_RULES, parseAccountRules, type AccountRules, type DepositRules, type MemberGroup } from "@/domain/deposit-accounts";
 import { bahtText, groupRuleText, groupsText, hoursText } from "@/components/admin/bank-rules-text";
@@ -13,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n/client";
-import { fmt, formatNumber } from "@/i18n/format";
+import { fmt } from "@/i18n/format";
 import { bankName, bankShort } from "@/i18n/labels";
 import { changedRows, money, toSatang } from "@/domain/confirm";
 import type { AnyActionResult } from "@/lib/action";
@@ -23,9 +21,9 @@ import {
   moveBankAccountAction,
   saveBankAccountAction,
   saveDepositRulesAction,
-  setBankAutoCreditAction,
   setDepositCapAction,
 } from "@/server/actions/admin";
+import { formatBaht } from "@/core/rules/money";
 
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
@@ -57,15 +55,10 @@ export interface BankAccountView {
   rules?: AccountRules;
   /** recorded balance in satang, shown before → after when adjusting */
   balance?: number;
-  /** the bank's LINE account whose notifications credit deposits to this account */
-  notify?: { source: string; mid: string } | null;
 }
 
-/** The LINE side of the form (bank notices): only the owner binds, from the LINE contacts kept. */
-export type LineBinding = { ready: boolean; canBind: boolean; contacts: { mid: string; name: string }[]; names: Record<string, string> };
-
 /** A daily cap as the form shows it: "100,000", or empty for none. */
-const capInput = (satang: number | null) => (satang === null ? "" : formatNumber(Math.floor(satang / 100)));
+const capInput = (satang: number | null) => (satang === null ? "" : formatBaht(satang, { decimals: "never" }));
 
 /**
  * Add (account null) or edit a website bank account. The balance is not editable here. `rulesReady`: the
@@ -74,12 +67,10 @@ const capInput = (satang: number | null) => (satang === null ? "" : formatNumber
 export function BankAccountForm({
   account,
   onDone,
-  line,
   rulesReady = false,
 }: {
   account: BankAccountView | null;
   onDone?: () => void;
-  line?: LineBinding;
   rulesReady?: boolean;
 }) {
   const { t } = useI18n();
@@ -104,14 +95,6 @@ export function BankAccountForm({
   const [cap, setCap] = useState(capInput(saved.dailyCap));
   const withRules = rulesReady && v.kind === "deposit";
   const capText = (satang: number | null) => (satang === null ? b.noCap : bahtText(satang));
-  const [notifyOn, setNotifyOn] = useState(!!account?.notify);
-  const [notifyMid, setNotifyMid] = useState(account?.notify?.mid ?? line?.contacts[0]?.mid ?? "");
-  // Bank notices read SCB Connect and K PLUS: deposit accounts of those two banks only.
-  const lineFits = v.kind === "deposit" && isNoticeSource(v.bankCode);
-  const contactName = (mid: string) => line?.names[mid] ?? line?.contacts.find((c) => c.mid === mid)?.name ?? mid;
-  const bindingText = (n: { mid: string } | null | undefined) => (n ? contactName(n.mid) : b.lineNotBound);
-  const notify =
-    line?.ready && line.canBind ? (lineFits && notifyOn && notifyMid ? { source: v.bankCode, mid: notifyMid } : { source: null, mid: null }) : undefined;
   return (
     <form
       className="grid grid-cols-1 gap-3 sm:grid-cols-2"
@@ -122,7 +105,7 @@ export function BankAccountForm({
         // Rules the form can tell are wrong go straight to the server, which says what is wrong.
         const rules = rulesInput ? parseAccountRules(rulesInput) : null;
         if (rules && !rules.ok) {
-          run(() => saveBankAccountAction(account?.id ?? null, input, notify), onDone);
+          run(() => saveBankAccountAction(account?.id ?? null, input), onDone);
           return;
         }
         const kindText = (x: BankAccountKind) => (x === "deposit" ? b.deposit : b.withdraw);
@@ -143,9 +126,6 @@ export function BankAccountForm({
                 { label: b.cap, before: account ? capText(before.dailyCap) : "", after: capText(after.dailyCap) },
               ]
             : []),
-          ...(notify
-            ? [{ label: b.lineContact, before: account ? bindingText(account.notify) : "", after: bindingText(notify.mid ? { mid: notify.mid } : null) }]
-            : []),
         ]);
         if (rows.length === 0) {
           toast.info(k.noChanges);
@@ -159,7 +139,7 @@ export function BankAccountForm({
           note: k.saveBankNote,
         });
         if (!answer.ok) return;
-        run(() => saveBankAccountAction(account?.id ?? null, input, notify), onDone);
+        run(() => saveBankAccountAction(account?.id ?? null, input), onDone);
       }}
     >
       <label className="flex flex-col gap-1 text-sm">
@@ -262,48 +242,6 @@ export function BankAccountForm({
         ) : (
           <p className="text-xs text-ink-3 sm:col-span-2">{b.rulesNotReady}</p>
         ))}
-      {line?.ready && v.kind === "deposit" && (
-        <fieldset className="flex flex-col gap-2 rounded-control border border-line p-3 sm:col-span-2">
-          <legend className="px-1 text-sm font-semibold">{b.lineTitle}</legend>
-          <p className="text-xs text-ink-3">{b.lineHint}</p>
-          {!lineFits ? (
-            <p className="text-sm text-ink-2">{b.lineUnsupported}</p>
-          ) : line.canBind ? (
-            <>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={notifyOn} onChange={(e) => setNotifyOn(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />
-                {b.lineOn}
-              </label>
-              {notifyOn &&
-                (line.contacts.length > 0 ? (
-                  <label className="flex flex-col gap-1 text-sm">
-                    <span className="text-xs text-ink-3">{b.lineContact}</span>
-                    <select value={notifyMid} onChange={(e) => setNotifyMid(e.target.value)} className={box}>
-                      {!line.contacts.some((c) => c.mid === notifyMid) && <option value="">{b.lineChoose}</option>}
-                      {line.contacts.map((c) => (
-                        <option key={c.mid} value={c.mid}>
-                          {c.name || c.mid}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-xs text-ink-3">{b.lineContactHint}</span>
-                  </label>
-                ) : (
-                  <p className="text-sm text-warning">
-                    {b.lineNoContacts}{" "}
-                    <Link href="/line" className="font-medium text-brand underline-offset-2 hover:underline">
-                      {b.lineToLine}
-                    </Link>
-                  </p>
-                ))}
-            </>
-          ) : (
-            <p className="text-sm text-ink-2">
-              {bindingText(account?.notify)} · <span className="text-ink-3">{b.lineOwnerOnly}</span>
-            </p>
-          )}
-        </fieldset>
-      )}
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} className="size-4 accent-[var(--color-brand)]" />
         {b.active}
@@ -315,13 +253,13 @@ export function BankAccountForm({
   );
 }
 
-export function AddBankAccount({ line, rulesReady }: { line?: LineBinding; rulesReady?: boolean }) {
+export function AddBankAccount({ rulesReady }: { rulesReady?: boolean }) {
   const b = useI18n().t.admin.content.banks;
   const [open, setOpen] = useState(false);
   return open ? (
     <div className="rounded-card border border-line bg-surface p-5">
       <p className="mb-3 text-sm font-semibold">{b.add}</p>
-      <BankAccountForm account={null} onDone={() => setOpen(false)} line={line} rulesReady={rulesReady} />
+      <BankAccountForm account={null} onDone={() => setOpen(false)} rulesReady={rulesReady} />
     </div>
   ) : (
     <Button size="sm" onClick={() => setOpen(true)} className="self-start">
@@ -330,56 +268,16 @@ export function AddBankAccount({ line, rulesReady }: { line?: LineBinding; rules
   );
 }
 
-/** Turns automatic credit from LINE notices on or off for one deposit account. `blocked` says why it cannot work yet. */
-export function BankAutoSwitch({ id, label, on, blocked }: { id: number; label: string; on: boolean; blocked?: string }) {
-  const { t } = useI18n();
-  const b = t.admin.content.banks;
-  const k = t.admin.shell.confirm;
-  const ask = useConfirm();
-  const { pending, run } = useRun();
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-control border border-line px-3 py-2">
-      <span className="text-sm">
-        <span className="font-medium">{b.autoLabel}</span>
-        <span className={`ml-2 ${on ? "text-success" : "text-ink-3"}`}>{on ? t.common.on : t.common.off}</span>
-        {blocked && <span className="block text-xs text-ink-3">{blocked}</span>}
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={`${b.autoLabel} ${label}`}
-        aria-busy={pending || undefined}
-        disabled={pending || !!blocked}
-        onClick={async () => {
-          const details: [string, string][] = [[k.account, label]];
-          const answer = await ask(
-            on
-              ? { title: k.autoOff, tone: "danger", details, note: k.autoOffNote, confirmLabel: b.turnOff }
-              : { title: k.autoOn, details, note: k.autoOnNote, confirmLabel: b.turnOn },
-          );
-          if (answer.ok) run(() => setBankAutoCreditAction(id, !on));
-        }}
-        className={`inline-flex h-8 w-14 shrink-0 items-center rounded-full px-1 transition-colors disabled:opacity-50 ${on ? "justify-end bg-success" : "justify-start bg-ink-3"}`}
-      >
-        <span className="size-6 rounded-full bg-white shadow-card" />
-      </button>
-    </div>
-  );
-}
-
 /** Edit, adjust, and delete buttons under one account, each shown only with its permission. */
 export function BankAccountTools({
   account,
   canManage,
   canAdjust,
-  line,
   rulesReady,
 }: {
   account: BankAccountView;
   canManage: boolean;
   canAdjust: boolean;
-  line?: LineBinding;
   rulesReady?: boolean;
 }) {
   const { t } = useI18n();
@@ -424,7 +322,7 @@ export function BankAccountTools({
           </>
         )}
       </div>
-      {mode === "edit" && <BankAccountForm account={account} onDone={() => setMode("none")} line={line} rulesReady={rulesReady} />}
+      {mode === "edit" && <BankAccountForm account={account} onDone={() => setMode("none")} rulesReady={rulesReady} />}
       {mode === "adjust" && (
         <form
           className="flex flex-col gap-2"

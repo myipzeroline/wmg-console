@@ -31,7 +31,7 @@ const BG: Record<VizColor | "pos" | "neg", string> = {
   neg: "bg-viz-neg",
 };
 
-const full = (v: number, kind: ValueKind) => (kind === "baht" ? `฿${formatBaht(v, { decimals: "auto" })}` : formatNumber(v));
+const full = (v: number, kind: ValueKind) => (kind === "baht" ? `$${formatBaht(v, { decimals: "auto" })}` : formatNumber(v));
 const compact = (v: number, kind: ValueKind) => (kind === "baht" ? formatCompactBaht(v) : Math.abs(v) >= 10_000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}K` : formatNumber(v));
 
 /** 4-6 round ticks covering [min, max] and zero. */

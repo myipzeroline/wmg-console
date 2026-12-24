@@ -143,9 +143,8 @@ describe("the back-office menu: main menus with their pages", () => {
     // what members changed and how they signed in: the members' pages too
     expect(reportsOnly).not.toContain("/reports/memberedits");
     expect(allowedHrefs(only("reports.view", "members.view"), false)).toEqual(expect.arrayContaining(["/reports/memberedits", "/reports/signins"]));
-    // owner-only pages
-    expect(allowedHrefs(() => true, false)).not.toContain("/line");
-    expect(allowedHrefs(() => true, true)).toContain("/line");
+    // no owner-only page is left since the LINE page went: every permission opens the same pages, owner or not
+    expect(allowedHrefs(() => true, false)).toEqual(allowedHrefs(() => true, true));
   });
 
   test("a staff member sees only the pages they may open; a main menu with none left is gone", () => {

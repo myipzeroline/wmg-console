@@ -14,7 +14,7 @@ import { archiveGatewayAction, checkGatewayAction, renewGatewayTokenAction, save
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
 /** min/max: the provider's own deposit range in baht, used when the gateway's are 0 */
-type Providers = { id: string; label: string; min: number; max: number }[];
+type Providers = { id: string; label: string; min: number; max: number; webhookSecret?: boolean }[];
 
 /** Same behaviour as the other back-office forms: a toast with the server's message, then `after`. */
 function useRun() {
@@ -46,6 +46,7 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
     mode: gateway?.mode ?? ("sandbox" as "sandbox" | "live"),
     apiKey: "",
     apiSecret: "",
+    webhookSecret: "",
     token: "",
     testers: gateway?.testers ?? "",
     minBaht: gateway?.minBaht ?? 0,
@@ -72,6 +73,7 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
             [p.mode, p.modes[v.mode]],
             [p.apiKey, v.apiKey.trim() ? `…${v.apiKey.trim().slice(-4)}` : gateway?.keyHint ? fmt(p.kept, { value: gateway.keyHint }) : "-"],
             [p.apiSecret, v.apiSecret.trim() ? p.secretNew : gateway?.hasSecret ? p.secretKept : "-"],
+            ...(chosen?.webhookSecret ? ([[p.webhookSecret, v.webhookSecret.trim() ? p.secretNew : gateway?.hasWebhookSecret ? p.secretKept : "-"]] as [string, string][]) : []),
             [p.limits, `${limit(v.minBaht)} – ${limit(v.maxBaht)}`],
             ...(live ? [] : ([[p.testers, v.testers.trim() || "-"]] as [string, string][])),
             [p.status, v.active ? p.on : p.off],
@@ -82,7 +84,7 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
         run(
           () => saveGatewayAction(gateway?.id ?? null, v),
           () => {
-            setV((x) => ({ ...x, apiKey: "", apiSecret: "", token: "" }));
+            setV((x) => ({ ...x, apiKey: "", apiSecret: "", webhookSecret: "", token: "" }));
             onDone?.();
           },
         );
@@ -135,6 +137,21 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
         />
         {gateway?.hasSecret && <span className="text-xs text-ink-3">{p.secretStored}</span>}
       </label>
+      {chosen?.webhookSecret && (
+        <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <span className="text-xs text-ink-3">{p.webhookSecret}</span>
+          <input
+            type="password"
+            value={v.webhookSecret}
+            onChange={(e) => setV({ ...v, webhookSecret: e.target.value.trim() })}
+            placeholder={gateway ? p.keepHint : "whsec_…"}
+            autoComplete="new-password"
+            spellCheck={false}
+            className={`${box} font-mono text-xs`}
+          />
+          <span className="text-xs text-ink-3">{gateway?.hasWebhookSecret ? p.secretStored : p.webhookSecretHint}</span>
+        </label>
+      )}
       <label className="flex flex-col gap-1 text-sm sm:col-span-2">
         <span className="text-xs text-ink-3">{p.token}</span>
         <input

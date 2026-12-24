@@ -18,7 +18,7 @@ import type { Overview } from "@/server/data/overview";
  * links to the page that has it in full.
  */
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 const LINK = "inline-flex items-center gap-1 font-semibold text-brand underline-offset-4 hover:underline";
 
 /** A link to the full page, at the end of a part. */
@@ -60,7 +60,6 @@ export function TodoStrip({ d, t }: { d: Overview; t: Dict }) {
       ...count(td.withdrawals.n),
       sub: td.withdrawals.n ? baht(td.withdrawals.sum) : undefined,
     });
-  if (td && td.notices !== null) jobs.push({ key: "notices", label: ov.noticesWaiting, href: "/deposits?view=unmatched", ...count(td.notices) });
   if (td && td.transfers !== null)
     jobs.push({ key: "transfers", label: ov.transfersWaiting, href: "/games", ...count(td.transfers), sub: td.transfers ? ov.transfersHint : undefined });
   if (td && td.transferStuck !== null && td.transferStuck !== undefined)

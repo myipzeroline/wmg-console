@@ -1,44 +1,74 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { BANKS, DEFAULT_BANK_LIST, bankList, memberBanks, moveInBankList, setBankOn } from "./banks";
+import { BANKS, DEFAULT_BANK_LIST, bankByCode, bankList, memberBanks, moveInBankList, setBankOn } from "./banks";
 
-const EARLIER = ["kbank", "scb", "bbl", "ktb", "bay", "ttb", "gsb", "baac", "kkp", "cimb", "uob", "lhb", "ghb"];
+const CAMBODIA = [
+  "aba",
+  "acleda",
+  "wing",
+  "canadia",
+  "prasac",
+  "sathapana",
+  "hattha",
+  "cpbank",
+  "ppcb",
+  "chipmong",
+  "woori",
+  "ftb",
+  "vattanac",
+  "phillip",
+  "maybank",
+  "cimb",
+  "shinhan",
+  "jtrust",
+  "rhb",
+  "bred",
+];
 
 describe("bank list", () => {
-  test("knows every bank that has a logo; the 13 earlier ones are on by default", () => {
-    expect(BANKS.map((b) => b.code)).toEqual([...EARLIER, "icbc", "tisco", "ibank", "tcrb", "citi", "hsbc"]);
-    expect(memberBanks(DEFAULT_BANK_LIST)).toEqual(EARLIER);
+  test("knows Cambodia's 20 banks, each with its logo, every one on by default", () => {
+    expect(BANKS.map((b) => b.code)).toEqual(CAMBODIA);
+    expect(memberBanks(DEFAULT_BANK_LIST)).toEqual(CAMBODIA);
+    for (const { code } of BANKS) expect(existsSync(join(process.cwd(), "public/static/banks", `${code}.webp`)), code).toBe(true);
+  });
+
+  test("a Thai bank saved before is no bank any more", () => {
+    expect(bankByCode("kbank")).toBeUndefined();
+    expect(memberBanks({ on: ["kbank", "scb"], order: ["kbank"] })).toEqual([]);
+    expect(setBankOn(DEFAULT_BANK_LIST, "kbank", true)).toBeNull();
   });
 
   test("follows the stored order; banks it does not mention follow in list order", () => {
-    const list = bankList({ on: ["scb", "kbank"], order: ["scb", "ttb"] });
-    expect(list.slice(0, 3).map((b) => b.code)).toEqual(["scb", "ttb", "kbank"]);
-    expect(list.find((b) => b.code === "ttb")?.on).toBe(false);
-    expect(list.find((b) => b.code === "scb")?.on).toBe(true);
+    const list = bankList({ on: ["acleda", "aba"], order: ["acleda", "wing"] });
+    expect(list.slice(0, 3).map((b) => b.code)).toEqual(["acleda", "wing", "aba"]);
+    expect(list.find((b) => b.code === "wing")?.on).toBe(false);
+    expect(list.find((b) => b.code === "acleda")?.on).toBe(true);
     expect(list).toHaveLength(BANKS.length);
-    expect(memberBanks({ on: ["kbank", "scb"], order: ["scb"] })).toEqual(["scb", "kbank"]);
+    expect(memberBanks({ on: ["aba", "acleda"], order: ["acleda"] })).toEqual(["acleda", "aba"]);
   });
 
   test("ignores unknown and repeated codes in a stored setting", () => {
     expect(
-      bankList({ on: ["nope"], order: ["nope", "scb", "scb"] })
+      bankList({ on: ["nope"], order: ["nope", "acleda", "acleda"] })
         .slice(0, 2)
         .map((b) => b.code),
-    ).toEqual(["scb", "kbank"]);
+    ).toEqual(["acleda", "aba"]);
     expect(memberBanks({ on: ["nope"], order: [] })).toEqual([]);
   });
 
   test("moves a bank one step and stops at the ends", () => {
-    expect(moveInBankList(DEFAULT_BANK_LIST, "scb", -1)?.slice(0, 2)).toEqual(["scb", "kbank"]);
-    expect(moveInBankList(DEFAULT_BANK_LIST, "kbank", 1)?.slice(0, 2)).toEqual(["scb", "kbank"]);
-    expect(moveInBankList(DEFAULT_BANK_LIST, "kbank", -1)).toEqual(BANKS.map((b) => b.code));
-    expect(moveInBankList(DEFAULT_BANK_LIST, "hsbc", 1)?.at(-1)).toBe("hsbc");
+    expect(moveInBankList(DEFAULT_BANK_LIST, "acleda", -1)?.slice(0, 2)).toEqual(["acleda", "aba"]);
+    expect(moveInBankList(DEFAULT_BANK_LIST, "aba", 1)?.slice(0, 2)).toEqual(["acleda", "aba"]);
+    expect(moveInBankList(DEFAULT_BANK_LIST, "aba", -1)).toEqual(BANKS.map((b) => b.code));
+    expect(moveInBankList(DEFAULT_BANK_LIST, "bred", 1)?.at(-1)).toBe("bred");
     expect(moveInBankList(DEFAULT_BANK_LIST, "nope", 1)).toBeNull();
   });
 
   test("switches a bank on or off", () => {
-    expect(setBankOn(DEFAULT_BANK_LIST, "icbc", true)).toEqual([...EARLIER, "icbc"]);
-    expect(setBankOn(DEFAULT_BANK_LIST, "kbank", false)).toEqual(EARLIER.slice(1));
-    expect(setBankOn(DEFAULT_BANK_LIST, "kbank", true)).toEqual(EARLIER);
+    expect(setBankOn({ on: ["wing"], order: [] }, "aba", true)).toEqual(["aba", "wing"]);
+    expect(setBankOn(DEFAULT_BANK_LIST, "aba", false)).toEqual(CAMBODIA.slice(1));
+    expect(setBankOn(DEFAULT_BANK_LIST, "aba", true)).toEqual(CAMBODIA);
     expect(setBankOn(DEFAULT_BANK_LIST, "nope", true)).toBeNull();
   });
 });

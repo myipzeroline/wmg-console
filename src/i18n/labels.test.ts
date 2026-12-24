@@ -13,7 +13,7 @@ test("a bet-limit problem names the field and, out of range, the range AMB allow
   const ga = en.admin.content.games;
   const muay = { min_bet: "10", max_bet: "5000", max_bet_per_match: "1000", min_bet_step: "10", max_bet_step: "1000", max_bet_per_match_step: "1000" };
   expect(betLimitProblemText(ga, "MUAYPAKYOK", problem(parseBetLimit("MUAYPAKYOK", "custom", { fields: muay })))).toBe(
-    "Maximum bet must be between 10 and 1,000 baht",
+    "Maximum bet must be between 10 and 1,000 credits",
   );
   expect(betLimitProblemText(ga, "UFABET", problem(parseBetLimit("UFABET", "custom", { fields: { min_bet: "30" } })))).toBe("Enter Maximum bet");
   expect(betLimitProblemText(ga, "SAGAME", problem(parseBetLimit("SAGAME", "group", { group: "0" })))).toBe(ga.betLimitErrors.group);

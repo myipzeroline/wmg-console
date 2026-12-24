@@ -20,7 +20,7 @@ describe.skipIf(!hasTestDb)("request numbers on MariaDB", () => {
 
   test("a request from before gets a UUIDv7 of its own time, and its lines are renamed with it", async () => {
     const userId = await member("0811111111");
-    const id = (await run("INSERT INTO withdrawals (user_id, amount, bank_code, bank_account, bank_name, created_at) VALUES (?, 500_00, 'scb', '1234567890', 'ทดสอบ', ?)", userId, now)).lastId;
+    const id = (await run("INSERT INTO withdrawals (user_id, amount, bank_code, bank_account, bank_name, created_at) VALUES (?, 500_00, 'aba', '1234567890', 'ทดสอบ', ?)", userId, now)).lastId;
     await line(userId, `WD${String(id).padStart(6, "0")}`, -500_00);
     // (the member tables may hold other tests' requests from before too)
     expect(await numberRequests()).toBeGreaterThanOrEqual(1);

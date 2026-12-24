@@ -111,7 +111,7 @@ export const people: typeof th = {
     blockedBanner: "ສະມາຊິກນີ້ຢູ່ໃນລາຍການບລັອກ: ສະໝັກ ເຂົ້າສູ່ລະບົບ ແລະ ຖອນເງິນບໍ່ໄດ້",
     blockedBy: "{reason} · ໂດຍ {staff} {time}",
     points: "ແຕ້ມສະສົມ",
-    pointsHint: "ຝາກ ฿{amount} ໄດ້ {n} ແຕ້ມ",
+    pointsHint: "ຝາກ ${amount} ໄດ້ {n} ແຕ້ມ",
     pointsOff: "ປິດລະບົບແຕ້ມຢູ່",
     pointsHistory: "ປະຫວັດແຕ້ມ",
     noPointMoves: "ຍັງບໍ່ມີລາຍການແຕ້ມ",

@@ -7,7 +7,7 @@ export const reports: typeof th = {
   truncated: " (បង្ហាញ 2,000 ជួរដំបូង ទាញយក CSV ឬជ្រើសរយៈពេលខ្លីជាងនេះដើម្បីមើលទាំងអស់)",
   empty: "គ្មានទិន្នន័យក្នុងរយៈពេលនេះ",
   total: "សរុប",
-  bahtUnit: "បាត",
+  bahtUnit: "USD",
   list: {
     daily: {
       title: "សង្ខេបចំណេញខាតប្រចាំថ្ងៃ",

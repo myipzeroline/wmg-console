@@ -1,105 +1,46 @@
 /*
- * Messages to the staff's Telegram chats (Bot API, HTML) about deposits matched from bank notifications,
- * and money staff should look at. Thai, like the staff. Pure: the sending lives in server/services/telegram.ts.
+ * Messages to the staff's Telegram chats (Bot API, HTML) about money staff should look at. Thai, like the staff. Pure: the sending lives in server/services/telegram.ts.
  */
 import { formatBaht } from "@/core/rules/money";
 import { formatClock, formatThaiDate } from "@/core/rules/time";
-import type { ReviewReason } from "./bank-notices";
 import { maskPhone } from "./banks";
 
 export const isBotToken = (v: unknown): v is string => typeof v === "string" && /^\d{5,15}:[A-Za-z0-9_-]{30,64}$/.test(v);
 export const isChatId = (v: unknown): v is string => typeof v === "string" && (/^-?\d{5,20}$/.test(v) || /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v));
+
+/** Telegram usernames: a letter, then letters, digits or underscores, 5 to 32 in all. */
+const TELEGRAM_NAME = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+
+/**
+ * The admin's Telegram as staff type it on the settings page, kept the way the member site links it: "@name"
+ * for a username (typed "name", "@name", "t.me/name" or "https://t.me/name"), a https://t.me/+… invite link
+ * as it is, "" for none; null when it is neither.
+ */
+export function cleanTelegramContact(v: unknown): string | null {
+  const text = String(v ?? "").trim();
+  if (!text) return "";
+  const link = text.match(/^(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/([^?#]+)\/?$/i);
+  const rest = link ? link[1].replace(/\/+$/, "") : text.replace(/^@/, "");
+  if (TELEGRAM_NAME.test(rest)) return `@${rest}`;
+  if (link && /^\+[A-Za-z0-9_-]{6,64}$/.test(rest)) return `https://t.me/${rest}`;
+  return null;
+}
 
 export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 const e = escapeHtml;
-const money = (satang: number) => `฿${formatBaht(satang)}`;
+const money = (satang: number) => `$${formatBaht(satang)}`;
 /** A deposit's number, tap to copy in Telegram. */
 const ref = (number: string) => `<code>${e(number)}</code>`;
 const when = (ms: number) => `${formatThaiDate(ms)} ${formatClock(ms)}`;
-const account = (a: { bank: string; hint: string; name: string }) => `${a.bank.toUpperCase()} ${e(a.hint)}${a.name ? ` (${e(a.name)})` : ""}`;
-
-export function creditedText(d: {
-  /** the deposit's number */
-  ref: string;
-  amount: number;
-  bonus: number;
-  phone: string | null;
-  member: string;
-  account: { bank: string; hint: string; name: string };
-  /** the bank's time of the transfer */
-  bankAt: number | null;
-  creditedAt: number;
-  late: boolean;
-}): string {
-  return [
-    `✅ <b>ฝากเงินเข้าอัตโนมัติ</b> ${ref(d.ref)}`,
-    `ยอด <b>${money(d.amount)}</b>${d.bonus > 0 ? ` + โบนัส ${money(d.bonus)}` : ""}`,
-    `สมาชิก ${e(maskPhone(d.phone))}${d.member ? ` ${e(d.member)}` : ""}`,
-    `เข้าบัญชี ${account(d.account)}`,
-    `${d.bankAt !== null ? `เวลาโอน ${when(d.bankAt)} · ` : ""}เครดิตเข้า ${formatClock(d.creditedAt)}`,
-    ...(d.late ? ["โอนหลังรายการหมดเวลา ระบบจับคู่ให้เพราะยอดนี้ยังไม่มีรายการอื่นใช้"] : []),
-  ].join("\n");
-}
-
-/** A notice that matched a deposit staff had already credited from its slip: nothing more was credited. */
-export function linkedText(d: { ref: string; amount: number; account: { bank: string; hint: string; name: string } }): string {
-  return [
-    `🔗 <b>เงินเข้าตรงกับรายการที่อนุมัติแล้ว</b> ${ref(d.ref)}`,
-    `ยอด ${money(d.amount)} เข้าบัญชี ${account(d.account)}`,
-    "เจ้าหน้าที่อนุมัติจากสลิปก่อนแจ้งเตือนมาถึง ระบบผูกไว้ให้ ไม่เติมเครดิตซ้ำ",
-  ].join("\n");
-}
-
-export const REVIEW_REASONS: Record<ReviewReason, string> = {
-  unreadable: "อ่านแจ้งเตือนเงินเข้าได้ไม่ครบ",
-  unknown_account: "เลขบัญชีในแจ้งเตือนไม่ตรงกับบัญชีรับเงินที่ตั้งไว้",
-  ambiguous_account: "เลขบัญชีในแจ้งเตือนตรงกับบัญชีรับเงินมากกว่าหนึ่งบัญชี",
-  no_deposit: "ไม่มีรายการฝากที่ตรงกับยอดนี้",
-  round_amount: "โอนยอดเต็มโดยไม่มีทศนิยม",
-  amount_mismatch: "ยอดโอนไม่ตรงกับรายการฝาก",
-  double_payment: "โอนซ้ำ รายการฝากนี้ได้รับเงินแล้ว",
-  late_payment: "โอนหลังรายการฝากหมดเวลา ถูกยกเลิก หรือถูกปฏิเสธ",
-  before_deposit: "เงินเข้าก่อนสร้างรายการฝาก",
-  ambiguous: "มีรายการฝากยอดเดียวกันมากกว่าหนึ่งรายการ",
-  sender_mismatch: "บัญชีผู้โอนไม่ตรงกับบัญชีที่สมาชิกผูกไว้",
-  auto_off: "ปิดเติมอัตโนมัติอยู่ รอพนักงานตรวจ",
-};
-
-export function reviewText(d: {
-  reason: ReviewReason;
-  amount: number | null;
-  account: { bank: string; hint: string; name: string } | null;
-  bankAt: number | null;
-  from: { name: string; account: string; bank: string } | null;
-  suggested: { ref: string; amount: number; phone: string | null } | null;
-}): string {
-  return [
-    `⚠️ <b>เงินเข้ารอตรวจ</b>: ${REVIEW_REASONS[d.reason]}`,
-    `${d.amount !== null ? `ยอด <b>${money(d.amount)}</b>` : "ยอด -"}${d.account ? ` เข้าบัญชี ${account(d.account)}` : ""}${d.bankAt !== null ? ` · เวลาโอน ${when(d.bankAt)}` : ""}`,
-    ...(d.from ? [`จาก ${e([d.from.name, d.from.account, d.from.bank].filter(Boolean).join(" "))}`] : []),
-    ...(d.suggested ? [`รายการที่น่าจะเป็น ${ref(d.suggested.ref)} ${money(d.suggested.amount)} สมาชิก ${e(maskPhone(d.suggested.phone))}`] : []),
-    "ตรวจและผูกกับรายการฝากได้ที่หลังบ้าน › เงินเข้าจาก LINE",
-  ].join("\n");
-}
-
-export function staffText(d: { action: "link" | "dismiss"; staff: string; amount: number | null; deposit: string | null; reason: string }): string {
-  const amount = d.amount !== null ? money(d.amount) : "-";
-  return [
-    d.action === "link"
-      ? `🧾 <b>${e(d.staff)}</b> ผูกเงินเข้า ${amount} กับรายการ ${d.deposit !== null ? ref(d.deposit) : "-"}`
-      : `🗂 <b>${e(d.staff)}</b> ปิดเงินเข้า ${amount} โดยไม่ผูกกับรายการฝาก`,
-    `เหตุผล: ${e(d.reason)}`,
-  ].join("\n");
-}
 
 /** An agent of Pussy888 or 918Kiss below the line staff set: members' moves in come out of its credit. */
 export function agentLowText(d: { game: string; balance: number; credits: string; line: number }): string {
   return [
     `🪫 <b>เครดิตเอเย่นต์ ${e(d.game)} เหลือน้อย</b>`,
-    `เหลือ <b>${money(d.balance)}</b> (${e(d.credits)} เครดิต) ต่ำกว่าที่ตั้งไว้ ${money(d.line)}`,
+    `เหลือ <b>${money(d.balance)}</b> (${e(d.credits)} เครดิตในเกมส์) ต่ำกว่าที่ตั้งไว้ ${money(d.line)}`,
     `เติมเครดิตที่หลังบ้านของ ${e(d.game)} ก่อนสมาชิกโยกเงินเข้าเกมส์ไม่ได้`,
   ].join("\n");
 }

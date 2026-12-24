@@ -11,11 +11,12 @@ import { createHash, randomBytes } from "node:crypto";
  * Unlike AMB's seamless games, these keep their own wallet: a member's credit sits in the game account
  * and is moved in and out of the website wallet (transfer-games.ts).
  *
- * Money: the games count credits (two decimals); one credit is worth the product's BAHT_PER_CREDIT baht
- * of website money (10 for both here: ฿100 is 10 credits). Everything this module takes or returns is
- * website money in satang, converted at that rate; `credits` fields carry the game's own number (in
- * hundredths) for showing what the member sees in the app. The smallest amount that can move is one
- * hundredth of a credit, gameStep() satang (10 satang at 10 baht a credit).
+ * Money: the games count credits (two decimals); one game credit is worth the product's
+ * CREDITS_PER_GAME_CREDIT site credits (10 for both here: 100 site credits, $10, are 10 game credits).
+ * Everything this module takes or returns is website money in stored units (hundredths of a site credit,
+ * src/lib/credits.ts), converted at that rate; `credits` fields carry the game's own number (in hundredths)
+ * for showing what the member sees in the app. The smallest amount that can move is one hundredth of a
+ * game credit, gameStep() units (10 at 10 site credits a game credit).
  *
  * Ported from pussymobi-console (src/server/pussy888.ts). Shared verbatim by the back office and the
  * member site (src/server/transfer-api.ts in both): no imports from either app.
@@ -67,7 +68,7 @@ export function transferConfig(product: TransferProduct, env: Record<string, str
           actionUser: pick("PUSSY888_ACTION_USER"),
           apiUrl: pick("PUSSY888_API_URL") || "http://api.pussy888.com/",
           api2Url: pick("PUSSY888_API2_URL"),
-          rate: pick("PUSSY888_BAHT_PER_CREDIT") || "10",
+          rate: pick("PUSSY888_CREDITS_PER_GAME_CREDIT", "PUSSY888_BAHT_PER_CREDIT") || "10",
         }
       : {
           agent: pick("918KISS_AGENT", "KISS918_AGENT"),
@@ -76,7 +77,7 @@ export function transferConfig(product: TransferProduct, env: Record<string, str
           actionUser: pick("918KISS_ACTION_USER", "KISS918_ACTION_USER"),
           apiUrl: pick("918_API_URL", "918KISS_API_URL", "KISS918_API_URL") || "http://api.918kiss.com:9991/",
           api2Url: pick("918_API2_URL", "918KISS_API2_URL", "KISS918_API2_URL"),
-          rate: pick("918KISS_BAHT_PER_CREDIT", "KISS918_BAHT_PER_CREDIT") || "10",
+          rate: pick("918KISS_CREDITS_PER_GAME_CREDIT", "KISS918_CREDITS_PER_GAME_CREDIT", "918KISS_BAHT_PER_CREDIT", "KISS918_BAHT_PER_CREDIT") || "10",
         };
   if (!p.agent || !p.authcode || !p.secretKey) return null;
   const rate = Number(p.rate);

@@ -1,6 +1,6 @@
-import { isProviderId, isSandboxKey, parseTesters } from "@/server/payments/rules";
+import { isProviderId, isSandboxKey, NEEDS_WEBHOOK_SECRET, parseTesters } from "@/server/payments/rules";
 
-/** What staff type into the payment-gateway form. Amounts in whole baht (0 = the provider's own range, e.g. ZeroGatePay 50–45,000). */
+/** What staff type into the payment-gateway form. Amounts in whole baht (0 = the provider's own range). */
 export type GatewayInput = {
   provider: string;
   name: string;
@@ -9,6 +9,8 @@ export type GatewayInput = {
   apiKey: string;
   /** blank on an existing gateway keeps the stored secret */
   apiSecret: string;
+  /** providers that sign callbacks with their own secret (NEEDS_WEBHOOK_SECRET); blank keeps the stored one */
+  webhookSecret?: string;
   /** blank: a new gateway gets a random one, an existing one keeps its own */
   token: string;
   /** sandbox only: phone numbers allowed to use it */
@@ -19,7 +21,7 @@ export type GatewayInput = {
   sort: number;
 };
 
-export type GatewayError = "provider" | "name" | "mode" | "key" | "keyMode" | "secret" | "token" | "testers" | "limits";
+export type GatewayError = "provider" | "name" | "mode" | "key" | "keyMode" | "secret" | "webhookSecret" | "token" | "testers" | "limits";
 
 /** Random part of the callback addresses, when staff paste the one already registered with the gateway. */
 export const CALLBACK_TOKEN_RULE = /^[A-Za-z0-9_-]{20,64}$/;
@@ -28,7 +30,7 @@ const credential = (v: string) => v.length >= 16 && v.length <= 300 && !/\s/.tes
 const baht = (n: number) => Number.isInteger(n) && n >= 0 && n <= 10_000_000;
 
 /** The first thing wrong with the form, or null. `existing` says which secrets are already stored. */
-export function gatewayInputProblem(input: GatewayInput, existing: { hasKey: boolean; hasSecret: boolean } | null): GatewayError | null {
+export function gatewayInputProblem(input: GatewayInput, existing: { hasKey: boolean; hasSecret: boolean; hasWebhookSecret?: boolean } | null): GatewayError | null {
   if (!isProviderId(input.provider)) return "provider";
   const name = input.name.trim();
   if (name.length < 2 || name.length > 60) return "name";
@@ -45,6 +47,13 @@ export function gatewayInputProblem(input: GatewayInput, existing: { hasKey: boo
   if (secret) {
     if (!credential(secret)) return "secret";
   } else if (!existing?.hasSecret) return "secret";
+
+  if (NEEDS_WEBHOOK_SECRET.has(input.provider)) {
+    const hook = (input.webhookSecret ?? "").trim();
+    if (hook) {
+      if (!credential(hook)) return "webhookSecret";
+    } else if (!existing?.hasWebhookSecret) return "webhookSecret";
+  }
 
   const token = input.token.trim();
   if (token && !CALLBACK_TOKEN_RULE.test(token)) return "token";

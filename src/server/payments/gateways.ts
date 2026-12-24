@@ -39,6 +39,7 @@ type Row = {
   mode: GatewayMode;
   api_key: string | null;
   api_secret: string | null;
+  webhook_secret: string | null;
   callback_token: string;
   testers: string | null;
   min_amount: number;
@@ -47,15 +48,20 @@ type Row = {
   logo: string | null;
 };
 
-const COLUMNS = "id, provider, name, mode, api_key, api_secret, callback_token, testers, min_amount, max_amount, active, logo";
+const COLUMNS = "id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, logo";
 
-/** Read with the logo column, or without it on a database before the back office's migration 18. */
+/** Read with every column, or without the newer ones on a database before the back office's migrations 18 (logo) and 37 (webhook secret). */
 async function withColumns<T>(read: (columns: string) => Promise<T>): Promise<T> {
   try {
     return await read(COLUMNS);
   } catch (error) {
     if ((error as { errno?: number }).errno !== 1054) throw error;
-    return read(COLUMNS.replace(", logo", ", NULL AS logo"));
+    try {
+      return await read(COLUMNS.replace(", webhook_secret", ", NULL AS webhook_secret"));
+    } catch (again) {
+      if ((again as { errno?: number }).errno !== 1054) throw again;
+      return read(COLUMNS.replace(", webhook_secret", ", NULL AS webhook_secret").replace(", logo", ", NULL AS logo"));
+    }
   }
 }
 
@@ -63,6 +69,7 @@ function toGateway(r: Row): Gateway | null {
   if (!isProviderId(r.provider)) return null;
   const apiKey = openGatewaySecret(r.id, "api_key", r.api_key);
   const secret = openGatewaySecret(r.id, "api_secret", r.api_secret);
+  const webhookSecret = openGatewaySecret(r.id, "webhook_secret", r.webhook_secret) ?? undefined;
   return {
     id: r.id,
     provider: r.provider,
@@ -74,7 +81,7 @@ function toGateway(r: Row): Gateway | null {
     max: Number(r.max_amount),
     active: Number(r.active) === 1,
     logo: r.logo || null,
-    creds: apiKey && secret ? { apiKey, secret } : null,
+    creds: apiKey && secret ? { apiKey, secret, ...(webhookSecret ? { webhookSecret } : {}) } : null,
   };
 }
 

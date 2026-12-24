@@ -29,7 +29,7 @@ export const common: typeof th = {
   off: "បិទ",
   seeAll: "មើលទាំងអស់",
   details: "មើលព័ត៌មានលម្អិត",
-  baht: "បាត",
+  baht: "$",
   people: "{n} នាក់",
   items: "{n} មុខ",
   times: "{n} ដង",

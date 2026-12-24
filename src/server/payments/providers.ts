@@ -1,18 +1,19 @@
 import "server-only";
+import { abateleg } from "./abateleg";
 import { isProviderId, type ProviderId } from "./rules";
-import { zerogatepay } from "./zerogatepay";
 
 export { isProviderId, isSandboxKey, parseTesters, PROVIDER_IDS, type ProviderId } from "./rules";
 
 /**
  * Payment gateways the site can take deposits through. Each provider turns its own API into the
  * shapes below, so the rest of the site never sees a provider's field names or status words.
- * To add a gateway: write its module beside zerogatepay.ts and list it in PROVIDERS.
+ * To add a gateway: write its module beside this file, list its id in rules.ts and the module in PROVIDERS.
  *
  * Shared verbatim between the back office and the member site (src/server/payments/): change both together.
  */
 
-export type GatewayCreds = { apiKey: string; secret: string };
+/** `webhookSecret`: the separate secret some providers sign their callbacks with (abateleg). */
+export type GatewayCreds = { apiKey: string; secret: string; webhookSecret?: string };
 
 /** What a payin means for its deposit. "reversed": the money was paid back to the payer (or is on its way). */
 export type PayinState = "open" | "paid" | "failed" | "expired" | "cancelled" | "reversed";
@@ -93,6 +94,8 @@ export interface Provider {
   label: string;
   /** built-in logo file (member site public/gateways/, back office public/static/gateways/), used until staff upload one */
   logo: string;
+  /** it signs callbacks with a webhook secret of its own, which staff type in beside the API keys */
+  webhookSecret?: boolean;
   isSandboxKey(apiKey: string): boolean;
   /** amounts (satang) the gateway accepts at all */
   amountOk(amount: number): boolean;
@@ -103,8 +106,8 @@ export interface Provider {
   createPayin(c: GatewayCreds, r: PayinRequest): Promise<CreateOutcome>;
   getPayin(c: GatewayCreds, by: { txnId: string | null; ref: string }): Promise<{ ok: true; payin: Payin | null } | { ok: false; code: string; message: string }>;
   cancelPayin(c: GatewayCreds, txnId: string): Promise<{ ok: true } | { ok: false; final: boolean; code: string; message: string }>;
-  /** `path` is the path of our callback address (no host, no query) */
-  verifyCallback(c: GatewayCreds, path: string, headers: Headers, body: unknown, now?: number): boolean;
+  /** `path` is the path of our callback address (no host, no query); `raw` the body exactly as it came */
+  verifyCallback(c: GatewayCreds, path: string, headers: Headers, body: unknown, raw: string, now?: number): boolean;
   readCallback(body: unknown, headers: Headers): Callback | null;
   /** keys work; organization name and the deposit range in satang */
   check(c: GatewayCreds): Promise<CheckResult>;
@@ -116,6 +119,6 @@ export interface Provider {
   getPayout(c: GatewayCreds, by: { txnId: string | null; ref: string }): Promise<{ ok: true; payout: Payout | null } | { ok: false; code: string; message: string }>;
 }
 
-const PROVIDERS: Record<ProviderId, Provider> = { zerogatepay };
+const PROVIDERS: Record<ProviderId, Provider> = { abateleg };
 
 export const providerOf = (id: string): Provider | null => (isProviderId(id) ? PROVIDERS[id] : null);

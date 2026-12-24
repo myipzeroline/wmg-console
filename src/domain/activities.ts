@@ -1,5 +1,6 @@
 import { addDays, bkkParts, dayKey, dayStartMs } from "@/core/rules/time";
 import type { PointRule } from "./points";
+import { isWholeCents, unitsOfCents, unitsOfDollars } from "@/lib/credits";
 
 /**
  * Activities members play with their points to win credit: a lucky wheel, a daily check-in that earns
@@ -233,12 +234,12 @@ export type WelcomeStep = (typeof WELCOME_STEPS)[number];
 export type WelcomeFacts = Record<WelcomeStep, boolean>;
 
 /** The most a welcome reward may be: a typo of a zero too many should not pay out. */
-export const WELCOME_MAX_REWARD = 10_000_00;
+export const WELCOME_MAX_REWARD = unitsOfDollars(1_000);
 
 export function welcomeProblem(w: WelcomeSettings): "reward" | "turnover" | "deposit" | "days" | null {
-  if (!whole(w.reward, 1_00, WELCOME_MAX_REWARD) || w.reward % 100 !== 0) return "reward";
+  if (!whole(w.reward, unitsOfCents(1), WELCOME_MAX_REWARD) || !isWholeCents(w.reward)) return "reward";
   if (!whole(w.turnoverX, 0, 50)) return "turnover";
-  if (!whole(w.minDeposit, 0, 1_000_000_00) || w.minDeposit % 100 !== 0) return "deposit";
+  if (!whole(w.minDeposit, 0, unitsOfDollars(100_000)) || !isWholeCents(w.minDeposit)) return "deposit";
   if (!whole(w.withinDays, 0, 365)) return "days";
   return null;
 }
@@ -259,10 +260,10 @@ export function wheelProblem(w: WheelSettings): "cost" | "limit" | "prizes" | "c
   if (!whole(w.cost, 1, 100_000)) return "cost";
   if (!whole(w.dailyLimit, 0, 1_000)) return "limit";
   if (!Array.isArray(w.prizes) || w.prizes.length < 2 || w.prizes.length > 12) return "prizes";
-  if (w.prizes.some((p) => !whole(p.amount, 0, 1_000_000_00) || !whole(p.chance, 0, CHANCE_TOTAL))) return "prizes";
+  if (w.prizes.some((p) => !whole(p.amount, 0, unitsOfDollars(100_000)) || !whole(p.chance, 0, CHANCE_TOTAL))) return "prizes";
   if (w.prizes.reduce((s, p) => s + p.chance, 0) !== CHANCE_TOTAL) return "chances";
   if (!whole(w.turnoverX, 0, 50)) return "turnover";
-  if (!whole(w.dailyBudget, 0, 1_000_000_000_00)) return "budget";
+  if (!whole(w.dailyBudget, 0, unitsOfDollars(100_000_000))) return "budget";
   return null;
 }
 
@@ -286,7 +287,7 @@ export function checkinProblem(c: CheckinSettings): "rewards" | "days" | "deposi
   if (!Array.isArray(c.rewards) || c.rewards.length !== CHECKIN_DAYS || c.rewards.some((p) => !whole(p, 1, 1_000))) return "rewards";
   if (!c.requireDeposit) return null;
   if (!whole(c.withinDays, 1, 90)) return "days";
-  if (!whole(c.minDeposit, 1_00, 1_000_000_00)) return "deposit";
+  if (!whole(c.minDeposit, unitsOfCents(1), unitsOfDollars(100_000))) return "deposit";
   return null;
 }
 
@@ -337,14 +338,14 @@ export const isShopId = (v: unknown): v is string => typeof v === "string" && /^
 export function shopProblem(s: ShopSettings): "items" | "ids" | "empty" | "turnover" | "budget" | "limit" | "days" | "deposit" | null {
   if (!Array.isArray(s.items) || s.items.length > SHOP_MAX_ITEMS) return "items";
   if (s.items.some((i) => !isShopId(i.id)) || new Set(s.items.map((i) => i.id)).size !== s.items.length) return "ids";
-  if (s.items.some((i) => !whole(i.points, 1, 1_000_000) || !whole(i.credit, 1_00, 1_000_000_00) || !whole(i.perDay, 0, 100_000))) return "items";
+  if (s.items.some((i) => !whole(i.points, 1, 1_000_000) || !whole(i.credit, unitsOfCents(1), unitsOfDollars(100_000)) || !whole(i.perDay, 0, 100_000))) return "items";
   if (s.enabled && !s.items.some((i) => i.active)) return "empty";
   if (!whole(s.turnoverX, 0, 50)) return "turnover";
-  if (!whole(s.dailyBudget, 0, 1_000_000_000_00)) return "budget";
+  if (!whole(s.dailyBudget, 0, unitsOfDollars(100_000_000))) return "budget";
   if (!whole(s.perMemberDaily, 0, 100)) return "limit";
   if (!s.requireDeposit) return null;
   if (!whole(s.withinDays, 1, 90)) return "days";
-  if (!whole(s.minDeposit, 1_00, 1_000_000_00)) return "deposit";
+  if (!whole(s.minDeposit, unitsOfCents(1), unitsOfDollars(100_000))) return "deposit";
   return null;
 }
 
@@ -366,10 +367,10 @@ export const memberLevelOf = (tiers: readonly Pick<LevelTier, "minBets">[], bets
 export function levelsProblem(l: LevelSettings): "tiers" | "names" | "order" | "cashback" | "withdraw" | "bonus" | "turnover" | null {
   if (!Array.isArray(l.tiers) || l.tiers.length < 1 || l.tiers.length > LEVEL_MAX_TIERS) return "tiers";
   if (l.tiers.some((t) => typeof t.name !== "string" || !t.name.trim() || t.name.trim().length > 20)) return "names";
-  if (l.tiers[0].minBets !== 0 || l.tiers.some((t, i) => !whole(t.minBets, 0, 1_000_000_000_00) || (i > 0 && t.minBets <= l.tiers[i - 1].minBets))) return "order";
+  if (l.tiers[0].minBets !== 0 || l.tiers.some((t, i) => !whole(t.minBets, 0, unitsOfDollars(100_000_000)) || (i > 0 && t.minBets <= l.tiers[i - 1].minBets))) return "order";
   if (l.tiers.some((t) => !whole(t.cashbackBp, 0, 5_000))) return "cashback";
-  if (l.tiers.some((t) => !whole(t.withdrawDaily, 0, 1_000_000_000_00) || t.withdrawDaily % 100 !== 0)) return "withdraw";
-  if (l.tiers.some((t) => !whole(t.bonus, 0, 10_000_000_00) || t.bonus % 100 !== 0)) return "bonus";
+  if (l.tiers.some((t) => !whole(t.withdrawDaily, 0, unitsOfDollars(100_000_000)) || !isWholeCents(t.withdrawDaily))) return "withdraw";
+  if (l.tiers.some((t) => !whole(t.bonus, 0, unitsOfDollars(1_000_000)) || !isWholeCents(t.bonus))) return "bonus";
   if (!whole(l.turnoverX, 0, 50)) return "turnover";
   return null;
 }
@@ -407,7 +408,7 @@ export function missionsProblem(m: MissionSettings): "items" | "ids" | "kinds" |
   if (!Array.isArray(m.missions) || m.missions.length > MISSION_MAX) return "items";
   if (m.missions.some((x) => !isShopId(x.id)) || new Set(m.missions.map((x) => x.id)).size !== m.missions.length) return "ids";
   if (m.missions.some((x) => !isMissionKind(x.kind))) return "kinds";
-  const targetOk = (x: Mission) => (x.kind === "checkin" ? x.target === 1 : x.kind === "spin" ? whole(x.target, 1, 100) : whole(x.target, 1_00, 10_000_000_00));
+  const targetOk = (x: Mission) => (x.kind === "checkin" ? x.target === 1 : x.kind === "spin" ? whole(x.target, 1, 100) : whole(x.target, unitsOfCents(1), unitsOfDollars(1_000_000)));
   if (m.missions.some((x) => !targetOk(x))) return "targets";
   if (m.missions.some((x) => !whole(x.points, 1, 100_000))) return "points";
   if (m.enabled && !m.missions.some((x) => x.active)) return "empty";
@@ -453,9 +454,9 @@ export interface TournamentSettings {
 
 export function tournamentProblem(t: TournamentSettings): "prizes" | "order" | "minimum" | "turnover" | null {
   if (!Array.isArray(t.prizes) || t.prizes.length < 1 || t.prizes.length > TOURNAMENT_MAX_PRIZES) return "prizes";
-  if (t.prizes.some((p) => !whole(p, 1_00, 10_000_000_00))) return "prizes";
+  if (t.prizes.some((p) => !whole(p, unitsOfCents(1), unitsOfDollars(1_000_000)))) return "prizes";
   if (t.prizes.some((p, i) => i > 0 && p > t.prizes[i - 1])) return "order";
-  if (!whole(t.minBets, 0, 1_000_000_000_00)) return "minimum";
+  if (!whole(t.minBets, 0, unitsOfDollars(100_000_000))) return "minimum";
   if (!whole(t.turnoverX, 0, 50)) return "turnover";
   return null;
 }

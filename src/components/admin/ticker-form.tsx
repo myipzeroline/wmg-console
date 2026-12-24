@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n/client";
 import type { Locale } from "@/i18n/config";
 import { fmt } from "@/i18n/format";
 import { saveTickerAction } from "@/server/actions/admin";
+import { dollarsOfUnits } from "@/lib/credits";
 
 type Form = Omit<TickerSettings, "notes"> & { notes: TickerNote[] };
 type Kind = "withdraw" | "deposit" | "wheel" | "shop";
@@ -255,7 +256,7 @@ function Amount({ id, label, suffix, value, onChange }: { id: string; label: str
   return (
     <Field label={label} htmlFor={id}>
       <span className="flex items-center gap-2">
-        <Input id={id} inputMode="numeric" value={String(value / 100)} onChange={(e) => onChange(Math.max(0, toSatang(e.target.value) ?? 0))} className="tnum text-right" />
+        <Input id={id} inputMode="numeric" value={String(dollarsOfUnits(value))} onChange={(e) => onChange(Math.max(0, toSatang(e.target.value) ?? 0))} className="tnum text-right" />
         <span className="shrink-0 text-sm text-ink-3">{suffix}</span>
       </span>
     </Field>

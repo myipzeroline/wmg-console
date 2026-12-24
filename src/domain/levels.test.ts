@@ -29,7 +29,7 @@ describe("VIP levels", () => {
     expect(memberLevelOf(tiers.slice(0, 2), 0, 4)).toBe(1);
   });
 
-  test("settings: the first level starts at ฿0 and each level asks for more than the one before", () => {
+  test("settings: the first level starts at $0 and each level asks for more than the one before", () => {
     const at = (patch: Partial<LevelSettings>): LevelSettings => ({ ...levels, ...patch });
     expect(levelsProblem(at({ tiers: [] }))).toBe("tiers");
     expect(levelsProblem(at({ tiers: Array.from({ length: 9 }, (_, i) => ({ ...tiers[0], name: `L${i}`, minBets: i * 100 })) }))).toBe("tiers");
@@ -37,8 +37,8 @@ describe("VIP levels", () => {
     expect(levelsProblem(at({ tiers: [{ ...tiers[0], minBets: 100 }] }))).toBe("order");
     expect(levelsProblem(at({ tiers: [tiers[0], { ...tiers[1], minBets: 0 }] }))).toBe("order");
     expect(levelsProblem(at({ tiers: [{ ...tiers[0], cashbackBp: 5_001 }] }))).toBe("cashback");
-    expect(levelsProblem(at({ tiers: [{ ...tiers[0], withdrawDaily: 10_50 }] }))).toBe("withdraw");
-    expect(levelsProblem(at({ tiers: [{ ...tiers[0], bonus: 88_50 }] }))).toBe("bonus");
+    expect(levelsProblem(at({ tiers: [{ ...tiers[0], withdrawDaily: 10_05 }] }))).toBe("withdraw");
+    expect(levelsProblem(at({ tiers: [{ ...tiers[0], bonus: 88_55 }] }))).toBe("bonus");
     expect(levelsProblem(at({ turnoverX: 51 }))).toBe("turnover");
   });
 

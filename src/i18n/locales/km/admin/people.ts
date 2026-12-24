@@ -111,7 +111,7 @@ export const people: typeof th = {
     blockedBanner: "សមាជិកនេះស្ថិតក្នុងបញ្ជីហាមឃាត់៖ មិនអាចចុះឈ្មោះ ចូល និងដកប្រាក់បានទេ។",
     blockedBy: "{reason} · ដោយ {staff} {time}",
     points: "ពិន្ទុសន្សំ",
-    pointsHint: "ដាក់ ฿{amount} ទទួលបាន {n} ពិន្ទុ",
+    pointsHint: "ដាក់ ${amount} ទទួលបាន {n} ពិន្ទុ",
     pointsOff: "ប្រព័ន្ធពិន្ទុកំពុងបិទ",
     pointsHistory: "ប្រវត្តិពិន្ទុ",
     noPointMoves: "មិនទាន់មានសកម្មភាពពិន្ទុនៅឡើយ",

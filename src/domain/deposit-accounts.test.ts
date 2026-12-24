@@ -88,20 +88,20 @@ describe("the group settings", () => {
 });
 
 describe("an account's rules", () => {
-  test("staff's form: groups ticked (all of them is everyone), hours, and a cap in whole baht", () => {
+  test("staff's form: groups ticked (all of them is everyone), hours, and a cap in whole dollars (stored units at 10 credits a dollar)", () => {
     const all = ["new", "vip", "regular", "general"];
     expect(parseAccountRules({ groups: all, allDay: true, cap: "" })).toEqual({ ok: true, value: NO_RULES });
     expect(parseAccountRules({ groups: ["vip", "new"], allDay: false, from: "08:00", until: "22:30", cap: "100,000" })).toEqual({
       ok: true,
-      value: { groups: ["new", "vip"], hours: { from: 480, until: 1350 }, dailyCap: 100_000_00 },
+      value: { groups: ["new", "vip"], hours: { from: 480, until: 1350 }, dailyCap: 100_000_000 },
     });
     expect(parseAccountRules({ groups: all, allDay: false, from: "22:00", until: "6:00", cap: "500000" })).toMatchObject({
       ok: true,
-      value: { hours: { from: 1320, until: 360 }, dailyCap: 500_000_00 },
+      value: { hours: { from: 1320, until: 360 }, dailyCap: 500_000_000 },
     });
   });
 
-  test("refused: no group, an empty or malformed window, a cap that is not whole baht", () => {
+  test("refused: no group, an empty or malformed window, a cap that is not whole dollars", () => {
     expect(parseAccountRules({ groups: [], allDay: true })).toEqual({ ok: false, error: "groups" });
     expect(parseAccountRules({ groups: ["vip"], allDay: false, from: "08:00", until: "08:00" })).toEqual({ ok: false, error: "hours" });
     expect(parseAccountRules({ groups: ["vip"], allDay: false, from: "24:00", until: "08:00" })).toEqual({ ok: false, error: "hours" });

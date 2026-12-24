@@ -6,6 +6,7 @@ import { Badge, Card, Money, PageHeader, SectionTitle, Skeleton, type BadgeTone 
 import { fmt, formatDateTime, formatStamp } from "@/i18n/format";
 import { getI18n, titled } from "@/i18n/rsc";
 import { getPaymentsPage, type GatewayView } from "@/server/data/payments";
+import { dollarsOfUnits } from "@/lib/credits";
 
 export const generateMetadata = () => titled((t) => t.admin.content.payments.title);
 
@@ -33,7 +34,7 @@ const STATUS_TONE: Record<string, BadgeTone> = { awaiting: "brand", pending: "wa
 async function Body() {
   const [data, { lang, t }] = await Promise.all([getPaymentsPage(), getI18n()]);
   const p = t.admin.content.payments;
-  const baht = (satang: number) => (satang / 100).toLocaleString("en-US");
+  const baht = (satang: number) => dollarsOfUnits(satang).toLocaleString("en-US");
   const statuses = p.statuses as Record<string, string>;
 
   const lastCheck = (g: GatewayView) => {
@@ -127,7 +128,7 @@ async function Body() {
                     {!data.site && <p className="text-xs text-warning">{p.noSiteUrl}</p>}
                     {data.site && !data.https && <p className="text-xs text-warning">{p.notHttps}</p>}
                     <CopyLink label={p.payinUrl} value={g.callback.payin} />
-                    <CopyLink label={p.payoutUrl} value={g.callback.payout} />
+                    {g.callback.payout && <CopyLink label={p.payoutUrl} value={g.callback.payout} />}
                   </div>
                 )}
                 {data.can.manage && <GatewayLogoTools gateway={g} />}

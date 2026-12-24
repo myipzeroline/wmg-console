@@ -11,7 +11,7 @@ import type { Dict } from "@/i18n/dictionaries";
 import { fmt, formatNumber } from "@/i18n/format";
 import type { GatewayOverview as GatewayOverviewData } from "@/server/data/payments";
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 /**
  * The Payment Gateway dashboard's figures: the period's QR deposits and gateway payouts, their headline

@@ -52,7 +52,7 @@ const WAITING = new Set(["OPEN", "WAITING"]);
 const LATER_MS = 60_000;
 
 /** An amount inside a sentence, as the figures show it. */
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 const resultTone = (satang: number) => (satang > 0 ? "text-success" : satang < 0 ? "text-danger" : "");
 
 export function GamePlayButton({ userId, username }: { userId: number; username: string }) {

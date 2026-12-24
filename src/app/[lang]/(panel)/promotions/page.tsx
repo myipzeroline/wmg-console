@@ -57,7 +57,7 @@ async function PromoBody() {
                 <p className="text-sm text-ink-2">{p.summary}</p>
                 {p.bonus_percent > 0 && (
                   <p className="tnum text-xs text-ink-3">
-                    {fmt(pr.terms, { pct: p.bonus_percent, max: `฿${formatBaht(p.max_bonus, { decimals: "auto" })}`, min: `฿${formatBaht(p.min_deposit, { decimals: "auto" })}`, x: p.turnover_x })}
+                    {fmt(pr.terms, { pct: p.bonus_percent, max: `$${formatBaht(p.max_bonus, { decimals: "auto" })}`, min: `$${formatBaht(p.min_deposit, { decimals: "auto" })}`, x: p.turnover_x })}
                     {p.once_per_user ? pr.once : ""}
                   </p>
                 )}

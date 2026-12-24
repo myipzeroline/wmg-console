@@ -16,7 +16,7 @@ import { TRANSFER_REPORT_VIEWS, type getTransferGameReport } from "@/server/data
 /** What a game's report shows (its page reads it, which checks the viewer may see reports). */
 export type TransferGameReportData = Awaited<ReturnType<typeof getTransferGameReport>>;
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 const signed = (satang: number) => `${satang < 0 ? "-" : ""}${baht(Math.abs(satang))}`;
 
 /**

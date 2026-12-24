@@ -59,7 +59,7 @@ describe("the back-office user guide", () => {
   test("the pages a staff member can't open are marked; their own account pages never are", () => {
     // A cashier who sees deposits and withdrawals only.
     const closed = closedPages(th, ["/deposits", "/withdrawals", "/transactions"]);
-    expect(closed).toEqual(expect.arrayContaining(["members-list", "reports-all", "all-transactions", "line", "staff"]));
+    expect(closed).toEqual(expect.arrayContaining(["members-list", "reports-all", "all-transactions", "staff"]));
     expect(closed).not.toContain("deposits");
     expect(closed).not.toContain("withdrawals");
     expect(closed).not.toContain("transactions");

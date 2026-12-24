@@ -5,18 +5,18 @@ import { readActivity } from "./activity-input";
 const DAY = 86_400_000;
 
 describe("the welcome missions", () => {
-  test("start off: ฿50 with a turnover of 3, after a first deposit of ฿100, within 7 days of signing up", () => {
+  test("start off: 50 credits with a turnover of 3, after a first deposit of 100 credits, within 7 days of signing up", () => {
     expect(DEFAULT_ACTIVITIES.welcome).toEqual({ enabled: false, reward: 50_00, turnoverX: 3, minDeposit: 100_00, withinDays: 7 });
     expect(welcomeProblem(DEFAULT_ACTIVITIES.welcome)).toBeNull();
   });
 
-  test("a reward is whole baht up to ฿10,000; days up to a year; a first deposit in whole baht", () => {
+  test("a reward is whole cents up to $1,000; days up to a year; a first deposit in whole cents", () => {
     const w = DEFAULT_ACTIVITIES.welcome;
     expect(welcomeProblem({ ...w, reward: 0 })).toBe("reward");
-    expect(welcomeProblem({ ...w, reward: 10_000_01 })).toBe("reward");
-    expect(welcomeProblem({ ...w, reward: 50_50 })).toBe("reward");
+    expect(welcomeProblem({ ...w, reward: 10_000_10 })).toBe("reward");
+    expect(welcomeProblem({ ...w, reward: 50_55 })).toBe("reward");
     expect(welcomeProblem({ ...w, turnoverX: 51 })).toBe("turnover");
-    expect(welcomeProblem({ ...w, minDeposit: 100_50 })).toBe("deposit");
+    expect(welcomeProblem({ ...w, minDeposit: 100_55 })).toBe("deposit");
     expect(welcomeProblem({ ...w, withinDays: 366 })).toBe("days");
   });
 

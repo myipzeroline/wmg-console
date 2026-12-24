@@ -1,9 +1,11 @@
 /**
  * Blocking members: a bank account (at one bank or any), a phone number, or a first name and
  * surname. Whoever matches cannot register, sign in, or withdraw. Values are compared the way people
- * type them: digits only for accounts, local 10-digit phones, and names without titles, spacing, or
+ * type them: digits only for accounts, local Cambodian phones (src/lib/phone.ts), and names without titles, spacing, or
  * letter-case differences.
  */
+import { cambodianMobile } from "@/lib/phone";
+
 export const BLOCK_KINDS = ["bank", "phone", "name"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
@@ -21,9 +23,9 @@ export function normalizeName(input: string): string {
   return s.replace(TITLE, "").replace(/\s+/g, " ").trim();
 }
 
+/** A phone number as members' numbers are kept (src/lib/phone.ts); anything else as its digits. */
 export function normalizePhone(input: string): string {
-  const digits = input.replace(/\D/g, "");
-  return digits.length === 11 && digits.startsWith("66") ? `0${digits.slice(2)}` : digits;
+  return cambodianMobile(input) ?? input.replace(/\D/g, "");
 }
 
 export const normalizeAccount = (input: string) => input.replace(/\D/g, "");

@@ -5,15 +5,22 @@
  * Shared verbatim between the back office and the member site (src/server/payments/): change both together.
  */
 
-export const PROVIDER_IDS = ["zerogatepay"] as const;
+/** abateleg: ABA KHQR payments matched from the banks' Telegram notifications (ZeroGatePay, Thai banks only, left). */
+export const PROVIDER_IDS = ["abateleg"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export const isProviderId = (v: unknown): v is ProviderId => (PROVIDER_IDS as readonly unknown[]).includes(v);
 
-/** Every provider here marks sandbox API keys with a prefix. */
-const SANDBOX_KEY_PREFIX: Record<ProviderId, string> = { zerogatepay: "sandbox_" };
+/** Providers that sign their callbacks with a webhook secret apart from the API keys: staff type it in too. */
+export const NEEDS_WEBHOOK_SECRET: ReadonlySet<ProviderId> = new Set<ProviderId>(["abateleg"]);
 
-export const isSandboxKey = (provider: ProviderId, apiKey: string) => apiKey.startsWith(SANDBOX_KEY_PREFIX[provider]);
+/** Providers that mark sandbox API keys with a prefix (abateleg has none: a test install has its own address). */
+const SANDBOX_KEY_PREFIX: Partial<Record<ProviderId, string>> = {};
+
+export const isSandboxKey = (provider: ProviderId, apiKey: string) => {
+  const prefix = SANDBOX_KEY_PREFIX[provider];
+  return !!prefix && apiKey.startsWith(prefix);
+};
 
 const MAX_TESTERS = 20;
 

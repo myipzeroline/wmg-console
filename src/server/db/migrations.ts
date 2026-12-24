@@ -982,6 +982,13 @@ export const MIGRATIONS: Migration[] = [
     name: "game transactions by member and time",
     statements: ["ALTER TABLE game_txns ADD KEY IF NOT EXISTS game_txn_user_time (user_id, created_at)"],
   },
+  {
+    // abateleg (payments/abateleg.ts) signs its webhooks with a secret of its own, apart from the API keys:
+    // kept sealed like them (payments/secret.ts, field "webhook_secret").
+    version: 37,
+    name: "payment gateway webhook secret",
+    statements: ["ALTER TABLE payment_gateways ADD COLUMN IF NOT EXISTS webhook_secret TEXT NULL AFTER api_secret"],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

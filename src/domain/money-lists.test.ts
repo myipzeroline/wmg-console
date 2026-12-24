@@ -13,10 +13,11 @@ describe("what staff typed in a money list's search box", () => {
     expect(parseMoneySearch("WD000045", "DP")).toEqual({ text: "WD000045", id: null, amount: null, refs: null });
   });
 
-  test("an amount in baht, with commas, a baht sign or satang, is looked for as an amount (and as text)", () => {
-    expect(parseMoneySearch("1,500", "DP")).toEqual({ text: "1,500", id: null, amount: 150_000, refs: null });
-    expect(parseMoneySearch("฿1,500.50", "DP")).toEqual({ text: "฿1,500.50", id: null, amount: 150_050, refs: null });
-    expect(parseMoneySearch("500", "DP")).toEqual({ text: "500", id: 500, amount: 50_000, refs: null });
+  test("an amount in dollars, with commas, a dollar sign or cents, is looked for as an amount in stored units (and as text)", () => {
+    // 10 credits a dollar: $1 is 1,000 stored units.
+    expect(parseMoneySearch("1,500", "DP")).toEqual({ text: "1,500", id: null, amount: 1_500_000, refs: null });
+    expect(parseMoneySearch("$1,500.50", "DP")).toEqual({ text: "$1,500.50", id: null, amount: 1_500_500, refs: null });
+    expect(parseMoneySearch("500", "DP")).toEqual({ text: "500", id: 500, amount: 500_000, refs: null });
   });
 
   test("a request's number or a gateway's reference pasted whole, with or without hyphens, is that one", () => {
@@ -53,37 +54,30 @@ describe("a money list read from the address", () => {
   });
 });
 
-describe("the deposits list as SQL: deposits, and money in from LINE not tied to one", () => {
+describe("the deposits list as SQL", () => {
   const list = (params: Record<string, string>) => parseMoneyList(params, DEPOSIT_VIEWS, "all", now);
 
-  test("waiting to be checked: every deposit waiting and every notice to review, whenever they came", () => {
+  test("waiting to be checked: every deposit waiting, whenever it came", () => {
     const w = depositWhere(list({ view: "review", period: "today" }));
     expect(w.deposits?.sql).toContain("d.status = 'pending'");
     expect(w.deposits?.sql).not.toContain("d.created_at");
-    expect(w.notices?.sql).toContain("n.status = 'review'");
-    expect(w.notices?.sql).not.toContain("n.received_at");
   });
 
-  test("each other view keeps to the period; only money in has no deposit of its own", () => {
+  test("each other view keeps to the period", () => {
     const credited = depositWhere(list({ view: "credited" }));
     expect(credited.deposits?.sql).toContain("d.status = 'approved'");
     expect(credited.deposits?.sql).toContain("d.created_at >= ? AND d.created_at < ?");
-    expect(credited.notices).toBeNull();
-    const unmatched = depositWhere(list({ view: "unmatched" }));
-    expect(unmatched.deposits).toBeNull();
-    expect(unmatched.notices?.sql).toContain("n.status IN ('review','ignored')");
-    expect(unmatched.notices?.sql).toContain("n.deposit_id IS NULL");
+    expect(DEPOSIT_VIEWS).not.toContain("unmatched");
   });
 
-  test("a deposit number finds it in any period, and no money in", () => {
+  test("a deposit number finds it in any period", () => {
     const w = depositWhere(list({ view: "all", q: "DP000123" }));
     expect(w.deposits?.sql).toContain("d.id = ?");
     expect(w.deposits?.sql).not.toContain("d.created_at");
     expect(w.deposits?.params).toContain(123);
-    expect(w.notices).toBeNull();
   });
 
-  test("a deposit's number finds it in any period, also as the gateway's reference or transaction, and no money in", () => {
+  test("a deposit's number finds it in any period, also as the gateway's reference or transaction", () => {
     const w = depositWhere(list({ view: "all", q: "01a2797b-47f7-7638-81ac-1095a01a6d6e" }));
     expect(w.deposits?.sql).toContain("d.ref IN (?, ?)");
     expect(w.deposits?.sql).toContain("d.gateway_ref IN (?, ?)");
@@ -91,16 +85,13 @@ describe("the deposits list as SQL: deposits, and money in from LINE not tied to
     expect(w.deposits?.sql).not.toContain("d.created_at");
     expect(w.deposits?.sql).not.toContain("LIKE");
     expect(w.deposits?.params).toContain("01a2797b47f7763881ac1095a01a6d6e");
-    expect(w.notices).toBeNull();
   });
 
   test("an amount is matched exactly, names and references partly, without the period being lost", () => {
     const w = depositWhere(list({ view: "all", q: "1,500" }));
     expect(w.deposits?.sql).toContain("d.amount = ?");
     expect(w.deposits?.sql).toContain("d.created_at >= ?");
-    expect(w.deposits?.params).toEqual(expect.arrayContaining([150_000, "%1,500%"]));
-    expect(w.notices?.sql).toContain("n.amount = ?");
-    expect(w.notices?.params).toEqual(expect.arrayContaining([150_000]));
+    expect(w.deposits?.params).toEqual(expect.arrayContaining([1_500_000, "%1,500%"]));
   });
 
   test("simulated members are never listed", () => {
@@ -149,7 +140,7 @@ describe("every money movement, for the audit report", () => {
   test("a search looks at members, references, notes and exact amounts", () => {
     const w = allWhere(parseMoneyList({ q: "500" }, ["all", "wallet", "game", "bank", "points"] as const, "all", now));
     expect(w.wallet?.sql).toContain("t.amount = ? OR t.amount = ?");
-    expect(w.wallet?.params).toEqual(expect.arrayContaining([50_000, -50_000, "%500%"]));
+    expect(w.wallet?.params).toEqual(expect.arrayContaining([500_000, -500_000, "%500%"]));
     expect(w.bank?.sql).toContain("m.note LIKE ?");
   });
 

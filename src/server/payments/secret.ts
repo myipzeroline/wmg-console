@@ -10,7 +10,7 @@ import { masterKey } from "@/server/game-secret";
  * Shared verbatim between the back office and the member site (src/server/payments/): change both together.
  */
 
-export type SecretField = "api_key" | "api_secret";
+export type SecretField = "api_key" | "api_secret" | "webhook_secret";
 
 const IV = 12;
 const TAG = 16;

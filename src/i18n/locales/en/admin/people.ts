@@ -111,7 +111,7 @@ export const people: typeof th = {
     blockedBanner: "This member is on the blocklist: they can't register, sign in, or withdraw.",
     blockedBy: "{reason} · by {staff} {time}",
     points: "Points",
-    pointsHint: "Deposit ฿{amount} → {n} pts",
+    pointsHint: "Deposit ${amount} → {n} pts",
     pointsOff: "Points are switched off",
     pointsHistory: "Points history",
     noPointMoves: "No point activity yet",

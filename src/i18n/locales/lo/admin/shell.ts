@@ -222,7 +222,7 @@ export const shell: typeof th = {
   rows: "{n} ແຖວ",
   members: "{n} ຄົນ",
   items_: "{n} ລາຍການ",
-  bathUnit: "ບາດ",
+  bathUnit: "$",
   unlimited: "ບໍ່ໝົດອາຍຸ",
   confirm: {
     logout: "ອອກຈາກລະບົບ?",

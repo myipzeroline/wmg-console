@@ -84,11 +84,11 @@ export function LevelsForm({ initial }: { initial: LevelSettings }) {
                   <td className="py-1 pr-2">
                     <input aria-label={`${ac.levelName} ${i + 1}`} value={tier.name} maxLength={20} onChange={(e) => patch(i, { name: e.target.value })} className={`${box} w-32`} />
                   </td>
-                  {/* The first level is where every member starts: always ฿0. */}
-                  {num(ac.levelMinBets, baht(tier.minBets), (v) => patch(i, { minBets: toSatang(v) }), "w-32", "฿", i === 0)}
+                  {/* The first level is where every member starts: always $0. */}
+                  {num(ac.levelMinBets, baht(tier.minBets), (v) => patch(i, { minBets: toSatang(v) }), "w-32", "$", i === 0)}
                   {num(ac.levelCashback, pct(tier.cashbackBp), (v) => patch(i, { cashbackBp: toBp(v) }), "w-20", "%")}
-                  {num(ac.levelWithdraw, baht(tier.withdrawDaily), (v) => patch(i, { withdrawDaily: toSatang(v) }), "w-32", "฿")}
-                  {num(ac.levelBonus, baht(tier.bonus), (v) => patch(i, { bonus: toSatang(v) }), "w-28", "฿")}
+                  {num(ac.levelWithdraw, baht(tier.withdrawDaily), (v) => patch(i, { withdrawDaily: toSatang(v) }), "w-32", "$")}
+                  {num(ac.levelBonus, baht(tier.bonus), (v) => patch(i, { bonus: toSatang(v) }), "w-28", "$")}
                   <td className="py-1 text-right">
                     <Button
                       size="iconSm"

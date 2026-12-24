@@ -8,6 +8,7 @@ import { isSandboxKey, parseTesters, providerOf, type CheckResult, type Provider
 import { openGatewaySecret, sealGatewaySecret } from "@/server/payments/secret";
 import { removeImage } from "@/server/uploads";
 import { audit, changes } from "./audit";
+import { unitsOfDollars } from "@/lib/credits";
 
 /** Staff manage payment gateways here. Keys go in sealed and never come back out (only the last 4 characters of the API key). */
 
@@ -22,6 +23,7 @@ type Row = {
   mode: "sandbox" | "live";
   api_key: string | null;
   api_secret: string | null;
+  webhook_secret?: string | null;
   callback_token: string;
   testers: string | null;
   min_amount: number;
@@ -52,13 +54,15 @@ export async function saveGateway(id: number | null, input: GatewayInput, actor:
     if (id !== null && !row) return { ok: false as const, error: "notFound" as const };
     const storedKey = row ? openGatewaySecret(row.id, "api_key", row.api_key) : null;
     const storedSecret = row ? openGatewaySecret(row.id, "api_secret", row.api_secret) : null;
-    const problem = gatewayInputProblem(input, row ? { hasKey: storedKey !== null, hasSecret: storedSecret !== null } : null);
+    const storedHook = row ? openGatewaySecret(row.id, "webhook_secret", row.webhook_secret ?? null) : null;
+    const problem = gatewayInputProblem(input, row ? { hasKey: storedKey !== null, hasSecret: storedSecret !== null, hasWebhookSecret: storedHook !== null } : null);
     if (problem) return { ok: false as const, error: problem };
 
     const provider = input.provider as ProviderId;
     const mode = input.mode as "sandbox" | "live";
     const key = input.apiKey.trim();
     const secret = input.apiSecret.trim();
+    const hook = (input.webhookSecret ?? "").trim();
     // A blank key keeps the stored one, which must still suit the mode.
     if (!key && storedKey !== null && isSandboxKey(provider, storedKey) !== (mode === "sandbox")) return { ok: false as const, error: "keyMode" as const };
 
@@ -71,8 +75,8 @@ export async function saveGateway(id: number | null, input: GatewayInput, actor:
       mode,
       callback_token: token,
       testers: mode === "sandbox" ? (parseTesters(input.testers) ?? []).join(",") : null,
-      min_amount: input.minBaht * 100,
-      max_amount: input.maxBaht * 100,
+      min_amount: unitsOfDollars(input.minBaht),
+      max_amount: unitsOfDollars(input.maxBaht),
       active: input.active ? 1 : 0,
       sort: Math.max(0, Math.min(9999, Math.round(Number(input.sort) || 0))),
     };
@@ -116,10 +120,11 @@ export async function saveGateway(id: number | null, input: GatewayInput, actor:
     // Sealed with the gateway's id, so they are written once the id exists.
     if (key) await run("UPDATE payment_gateways SET api_key = ? WHERE id = ?", sealGatewaySecret(gid, "api_key", key), gid);
     if (secret) await run("UPDATE payment_gateways SET api_secret = ? WHERE id = ?", sealGatewaySecret(gid, "api_secret", secret), gid);
+    if (hook) await run("UPDATE payment_gateways SET webhook_secret = ? WHERE id = ?", sealGatewaySecret(gid, "webhook_secret", hook), gid);
     if (key || secret) await run("UPDATE payment_gateways SET checked_at = NULL, check_result = NULL WHERE id = ?", gid);
 
     // The log says that keys changed, never what they are.
-    const after = { ...shown(next), key: key ? `…${key.slice(-4)}` : storedKey ? `…${storedKey.slice(-4)}` : "", secret: secret ? "changed" : "kept" };
+    const after = { ...shown(next), key: key ? `…${key.slice(-4)}` : storedKey ? `…${storedKey.slice(-4)}` : "", secret: secret ? "changed" : "kept", webhookSecret: hook ? "changed" : storedHook ? "kept" : "none" };
     if (row) {
       const before = { ...shown(row), key: storedKey ? `…${storedKey.slice(-4)}` : "", secret: "kept" };
       await audit(actor.id, "gateway.update", `gateway:${gid}`, changes(before, after), now, actor.ip);

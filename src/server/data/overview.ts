@@ -14,7 +14,7 @@ import { can } from "@/server/services/employee-auth";
 import { getSetting } from "@/server/services/settings";
 import { settleFrom, standings } from "@/server/services/tournament";
 import { activityBuckets, type ActivityBucket } from "@/server/stats/activities";
-import { depositChannels, gatewayPayouts, gatewayRequests, moneyFlow, noticesToReview } from "@/server/stats/flow";
+import { depositChannels, gatewayPayouts, gatewayRequests, moneyFlow } from "@/server/stats/flow";
 import { rangeStats, type RangeStats } from "@/server/stats/store";
 import { change, gameTotals, jobsStalled, liabilities, moneyTotals, queues } from "@/server/stats/summary";
 import { transferDashboard } from "@/server/data/transfer-games";
@@ -164,10 +164,10 @@ export async function getOverview(input: { period?: string; from?: string; to?: 
   const stats: Promise<[RangeStats, RangeStats] | null> = show.money ? Promise.all([rangeStats(range, now), rangeStats(previousRange(range), now)]) : none;
   const queue: Promise<Awaited<ReturnType<typeof queues>> | null> = show.finance || show.game ? queues() : none;
   // Everything is asked at once: none of it waits on the rest.
-  const [queued, notices, stalled, totals, flow, channels, accounts, owed, gateway, activities, tournament, deposits, withdrawals, adjustments, transfer] =
+  const [queued, , stalled, totals, flow, channels, accounts, owed, gateway, activities, tournament, deposits, withdrawals, adjustments, transfer] =
     await Promise.all([
       queue,
-      show.finance ? noticesToReview() : none,
+      none,
       jobsStalled(now),
       stats.then(async (s) =>
         s
@@ -199,7 +199,6 @@ export async function getOverview(input: { period?: string; from?: string; to?: 
     todo: queued && {
       deposits: show.finance ? queued.deposits : null,
       withdrawals: show.finance ? queued.withdrawals : null,
-      notices: notices && notices.n,
       transfers: show.game ? queued.openTransfers : null,
       /** Pussy888 / 918Kiss moves the game has not confirmed for 10 minutes (null: neither game set up) */
       transferStuck: show.game ? (transfer?.stuck ?? null) : null,

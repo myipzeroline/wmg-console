@@ -7,7 +7,7 @@ export const reports: typeof th = {
   truncated: " (ပထမ 2,000 တန်းကို ပြထားသည်၊ အားလုံးကြည့်ရန် CSV ဒေါင်းလုဒ်လုပ်ပါ သို့မဟုတ် ကာလကို တိုစေပါ)",
   empty: "ဤကာလတွင် ဒေတာ မရှိပါ",
   total: "စုစုပေါင်း",
-  bahtUnit: "ဘတ်",
+  bahtUnit: "USD",
   list: {
     daily: {
       title: "နေ့စဉ် အမြတ်အရှုံး",

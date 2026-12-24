@@ -80,28 +80,6 @@ type DepositRow = {
   from_bank: string | null;
 };
 
-type NoticeRow = {
-  id: number;
-  amount: number | null;
-  status: string;
-  source: string;
-  received_at: number;
-  bank_at: number | null;
-  from_name: string | null;
-  from_account: string | null;
-  from_bank: string | null;
-  account_hint: string | null;
-  reason: string | null;
-  handled_note: string | null;
-  bank_account_id: number | null;
-  bank_code: string | null;
-  account_no: string | null;
-  account_name: string | null;
-  handler: string | null;
-};
-
-type Candidate = { id: number; ref: string | null; user_id: number; amount: number; status: string; created_at: number; phone: string | null };
-
 /**
  * The deposits list: deposits members made, each with the money that came in for it (from LINE, or the QR
  * payment), and money in from LINE no deposit took, newest first. It opens on what waits to be checked while
@@ -126,15 +104,13 @@ export async function getDepositsPage(params: Params) {
             },
           ]
         : []),
-      ...(w.notices ? [{ k: "n" as const, sql: "n.id AS id, n.received_at AS at FROM bank_notices n", where: w.notices }] : []),
     ],
     filter.per,
     filter.page,
   );
   const shown = keys.slice(0, filter.per);
   const dIds = ids(shown, "d");
-  const nIds = ids(shown, "n");
-  const [deposits, notices] = await Promise.all([
+  const [deposits] = await Promise.all([
     dIds.length
       ? q<DepositRow>(
           `SELECT d.id, d.ref, d.user_id, d.amount, d.bonus, d.promotion_id, d.status, d.method, d.slip, d.note, d.created_at, d.reviewed_at, d.reviewed_by,
@@ -149,43 +125,7 @@ export async function getDepositsPage(params: Params) {
           dIds,
         )
       : Promise.resolve([]),
-    nIds.length
-      ? q<NoticeRow>(
-          `SELECT n.id, n.amount, n.status, n.source, n.received_at, n.bank_at, n.from_name, n.from_account, n.from_bank, n.account_hint, n.reason,
-             n.handled_note, n.bank_account_id, a.bank_code, a.account_no, a.account_name, COALESCE(e.username, e.name) AS handler
-           FROM bank_notices n LEFT JOIN bank_accounts a ON a.id = n.bank_account_id LEFT JOIN employees e ON e.id = n.handled_by
-           WHERE n.id IN (?)`,
-          nIds,
-        )
-      : Promise.resolve([]),
   ]);
-
-  // Money in waiting for review: the deposits of its account near its time it could belong to (as the matching does).
-  const waiting = notices.filter((n) => n.status === "review" && n.amount !== null && n.bank_account_id !== null);
-  const lists = await Promise.all(
-    waiting.map((n) =>
-      q<Candidate>(
-        `SELECT d.id, d.ref, d.user_id, d.amount, d.status, d.created_at, u.phone FROM deposits d JOIN users u ON u.id = d.user_id
-         WHERE d.bank_account_id = ? AND d.method = 'bank' AND d.notice_id IS NULL AND d.created_at BETWEEN ? AND ?
-         ORDER BY ABS(d.amount - ?), d.created_at DESC LIMIT 8`,
-        n.bank_account_id,
-        Number(n.received_at) - 2 * 24 * 3_600_000,
-        Number(n.received_at) + 3_600_000,
-        n.amount,
-      ),
-    ),
-  );
-  const suggested = waiting.length
-    ? new Map(
-        (
-          await q<{ id: number; s: number | null }>(
-            "SELECT id, suggested_deposit_id AS s FROM bank_notices WHERE id IN (?)",
-            waiting.map((n) => n.id),
-          )
-        ).map((r) => [Number(r.id), r.s === null ? null : Number(r.s)]),
-      )
-    : new Map<number, number | null>();
-  const candidates = new Map(waiting.map((n, i) => [Number(n.id), lists[i]]));
 
   // Members on the blocklist get a warning beside their deposits (checked on their real details).
   const people = new Map<number, Identity>(
@@ -194,7 +134,7 @@ export async function getDepositsPage(params: Params) {
   const blocked = people.size ? await blockedAmong(people) : new Set<number>();
 
   const view = contactView(viewer);
-  const byId = { d: new Map(deposits.map((d) => [Number(d.id), d])), n: new Map(notices.map((n) => [Number(n.id), n])) };
+  const byId = { d: new Map(deposits.map((d) => [Number(d.id), d])) };
   const toDeposit = (d: DepositRow) => {
     const gateway = d.method === "gateway";
     return {
@@ -236,40 +176,10 @@ export async function getDepositsPage(params: Params) {
       reviewer: d.reviewed_by === null ? null : d.reviewer,
     };
   };
-  const toNotice = (n: NoticeRow) => {
-    const pick = suggested.get(Number(n.id)) ?? null;
-    return {
-      kind: "notice" as const,
-      id: Number(n.id),
-      status: n.status,
-      amount: n.amount === null ? null : Number(n.amount),
-      payer: n.from_name || n.from_account ? { name: n.from_name, account: n.from_account, bank: n.from_bank } : null,
-      to: n.bank_code
-        ? { kind: "bank" as const, bankCode: n.bank_code, last4: (n.account_no ?? n.account_hint ?? "").slice(-4), name: n.account_name ?? "" }
-        : null,
-      source: n.source,
-      receivedAt: Number(n.received_at),
-      bankAt: n.bank_at === null ? null : Number(n.bank_at),
-      reason: n.reason,
-      handledNote: n.handled_note,
-      handler: n.handler,
-      candidates: (candidates.get(Number(n.id)) ?? []).map((c) => ({
-        id: Number(c.id),
-        ref: requestRef("DP", Number(c.id), c.ref),
-        amount: Number(c.amount),
-        status: c.status,
-        createdAt: Number(c.created_at),
-        phone: view.phone(c.phone) ?? "",
-        suggested: Number(c.id) === pick,
-      })),
-    };
-  };
-  const rows: (ReturnType<typeof toDeposit> | ReturnType<typeof toNotice>)[] = [];
+  const rows: ReturnType<typeof toDeposit>[] = [];
   for (const k of shown) {
-    const d = k.k === "d" ? byId.d.get(Number(k.id)) : undefined;
-    const n = k.k === "n" ? byId.n.get(Number(k.id)) : undefined;
+    const d = byId.d.get(Number(k.id));
     if (d) rows.push(toDeposit(d));
-    else if (n) rows.push(toNotice(n));
   }
   return {
     serverNow: now,

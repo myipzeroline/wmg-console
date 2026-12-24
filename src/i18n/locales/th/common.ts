@@ -28,7 +28,7 @@ export const common = {
   off: "ปิด",
   seeAll: "ดูทั้งหมด",
   details: "ดูรายละเอียด",
-  baht: "บาท",
+  baht: "$",
   people: "{n} คน",
   items: "{n} รายการ",
   times: "{n} เท่า",

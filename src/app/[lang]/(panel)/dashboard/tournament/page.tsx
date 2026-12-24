@@ -29,7 +29,7 @@ export default async function TournamentDashboardPage() {
 }
 
 const STATUS_TONE = { pending: "warning", paid: "success", skipped: "outline" } as const;
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 async function TournamentBody() {
   const [d, { lang, t }] = await Promise.all([getTournamentDashboard(), getI18n()]);

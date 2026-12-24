@@ -1,6 +1,7 @@
 import "server-only";
 import { formatStamp } from "@/i18n/format";
 import type { ReportColumn, ReportCell } from "@/server/data/reports";
+import { dollarsOfUnits } from "@/lib/credits";
 
 /** Bangkok time to the second, as the screens show it; a date alone is its first ten characters. */
 const bkk = (ms: number, withTime: boolean) => (withTime ? formatStamp(ms) : formatStamp(ms).slice(0, 10));
@@ -11,7 +12,7 @@ function cell(value: ReportCell, kind: ReportColumn["kind"]): string {
   let out: string;
   switch (kind) {
     case "baht":
-      out = (Number(value) / 100).toFixed(2);
+      out = (dollarsOfUnits(Number(value))).toFixed(2);
       break;
     case "int":
       out = String(Math.trunc(Number(value)));

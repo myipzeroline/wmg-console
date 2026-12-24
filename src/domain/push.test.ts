@@ -2,21 +2,21 @@ import { describe, expect, test } from "vitest";
 import { audienceKey, BROADCAST_LINKS, broadcastMessage, cleanBroadcast, parseAudience, pushLang, pushMessage, pushRetryDelay } from "./push";
 
 describe("what a member's phone says", () => {
-  test("money in, with the bonus when there is one, opening the home page to play", () => {
+  test("money in, in credits, with the bonus when there is one, opening the home page to play", () => {
     expect(pushMessage("deposit_ok", { amount: 150000, bonus: 0 }, "th")).toEqual({
-      title: "เงินเข้าแล้ว ฿1,500",
+      title: "เงินเข้าแล้ว 1,500 เครดิต",
       body: "เครดิตเข้าเรียบร้อย พร้อมเล่นทุกค่าย",
       url: "/",
       tag: "deposit",
     });
-    expect(pushMessage("deposit_ok", { amount: 50050, bonus: 15000 }, "th").body).toBe("เครดิตเข้าเรียบร้อย พร้อมโบนัส ฿150 เล่นได้ทุกค่าย");
-    expect(pushMessage("deposit_ok", { amount: 50050 }, "th").title).toBe("เงินเข้าแล้ว ฿500.50");
+    expect(pushMessage("deposit_ok", { amount: 50050, bonus: 15000 }, "th").body).toBe("เครดิตเข้าเรียบร้อย พร้อมโบนัส 150 เครดิต เล่นได้ทุกค่าย");
+    expect(pushMessage("deposit_ok", { amount: 50050 }, "th").title).toBe("เงินเข้าแล้ว 500.50 เครดิต");
   });
 
   test("withdrawals paid or turned down, and deposits turned down, open the wallet in the member's language", () => {
-    expect(pushMessage("withdraw_ok", { amount: 200000 }, "en")).toMatchObject({ title: "Withdrawal paid: ฿2,000", url: "/en/wallet" });
+    expect(pushMessage("withdraw_ok", { amount: 200000 }, "en")).toMatchObject({ title: "Withdrawal paid: 2,000 credits", url: "/en/wallet" });
     expect(pushMessage("withdraw_no", { amount: 200000 }, "lo").url).toBe("/lo/wallet");
-    expect(pushMessage("deposit_no", { amount: 30000 }, "km").url).toBe("/km/wallet");
+    expect(pushMessage("deposit_no", { amount: 30000 }, "km")).toMatchObject({ title: "ការដាក់ប្រាក់ 300 ក្រេឌីត មិនបានសម្រេច", url: "/km/wallet" });
     for (const lang of ["th", "en", "km", "lo"] as const)
       for (const kind of ["deposit_ok", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
         const m = pushMessage(kind, { amount: 100 }, lang);

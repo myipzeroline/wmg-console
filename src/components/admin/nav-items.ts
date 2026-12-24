@@ -32,8 +32,6 @@ type ItemKey =
   | "allTransactions"
   | "pussy888Report"
   | "kiss918Report"
-  | "line"
-  | "chats"
   | "games"
   | "gameApi"
   | "transferGames"
@@ -229,9 +227,6 @@ export const NAV: Section[] = [
       { href: "/branding", key: "branding", need: "settings.manage" },
       { href: "/theme", key: "theme", need: "theme.manage" },
       { href: "/telegram", key: "telegram", need: "settings.manage" },
-      // What the chosen LINE contacts sent; the page below picks the contacts
-      { href: "/chats", key: "chats", need: "chats.view" },
-      { href: "/line", key: "line", need: "staff.manage", ownerOnly: true },
     ],
   },
   {

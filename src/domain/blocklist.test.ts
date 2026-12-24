@@ -11,27 +11,28 @@ describe("comparing identities the way people actually type them", () => {
     expect(normalizeName("นายิกา สุขใจ")).toBe("นายิกา สุขใจ");
   });
 
-  test("phone numbers become 10 local digits whatever the formatting", () => {
-    expect(normalizePhone("081-234-5678")).toBe("0812345678");
-    expect(normalizePhone("+66 81 234 5678")).toBe("0812345678");
-    expect(normalizePhone("66812345678")).toBe("0812345678");
+  test("Cambodian numbers become local digits whatever the formatting, +855 included", () => {
+    expect(normalizePhone("012-345-678")).toBe("012345678");
+    expect(normalizePhone("+855 12 345 678")).toBe("012345678");
+    expect(normalizePhone("855971234567")).toBe("0971234567");
+    expect(normalizePhone("+855 (0)97 123 4567")).toBe("0971234567");
   });
 });
 
 describe("a new block entry", () => {
   test("a bank account needs its digits; the bank is optional and blank means any bank", () => {
-    expect(blockKey({ kind: "bank", bankCode: "kbank", value: "123-4-56789-0" })).toEqual({
+    expect(blockKey({ kind: "bank", bankCode: "aba", value: "000 123 456" })).toEqual({
       ok: true,
-      bankCode: "kbank",
-      value: "1234567890",
-      display: "1234567890",
+      bankCode: "aba",
+      value: "000123456",
+      display: "000123456",
     });
     expect(blockKey({ kind: "bank", bankCode: null, value: "1234567890" })).toMatchObject({ ok: true, bankCode: null });
-    expect(blockKey({ kind: "bank", bankCode: "kbank", value: "12-34" })).toEqual({ ok: false, problem: "bank" });
+    expect(blockKey({ kind: "bank", bankCode: "aba", value: "12-34" })).toEqual({ ok: false, problem: "bank" });
   });
 
-  test("a phone must be a Thai mobile or landline number", () => {
-    expect(blockKey({ kind: "phone", value: "+66 81 234 5678" })).toEqual({ ok: true, bankCode: null, value: "0812345678", display: "0812345678" });
+  test("a phone must be a Cambodian number, kept as members' numbers are", () => {
+    expect(blockKey({ kind: "phone", value: "+855 12 345 678" })).toEqual({ ok: true, bankCode: null, value: "012345678", display: "012345678" });
     expect(blockKey({ kind: "phone", value: "12345" })).toEqual({ ok: false, problem: "phone" });
   });
 
@@ -42,12 +43,12 @@ describe("a new block entry", () => {
 });
 
 describe("who an entry blocks", () => {
-  const member = { phone: "0812345678", bankCode: "kbank", bankAccount: "1234567890", name: "สมชาย ใจดี", bankName: "นาย สมชาย ใจดี" };
+  const member = { phone: "0812345678", bankCode: "aba", bankAccount: "1234567890", name: "สมชาย ใจดี", bankName: "นาย สมชาย ใจดี" };
 
   test("an account blocked at one bank, or at any bank", () => {
-    expect(matchesBlock({ kind: "bank", bankCode: "kbank", value: "1234567890" }, member)).toBe(true);
+    expect(matchesBlock({ kind: "bank", bankCode: "aba", value: "1234567890" }, member)).toBe(true);
     expect(matchesBlock({ kind: "bank", bankCode: null, value: "1234567890" }, member)).toBe(true);
-    expect(matchesBlock({ kind: "bank", bankCode: "scb", value: "1234567890" }, member)).toBe(false);
+    expect(matchesBlock({ kind: "bank", bankCode: "acleda", value: "1234567890" }, member)).toBe(false);
   });
 
   test("a phone, and a name on either the account or the bank book", () => {

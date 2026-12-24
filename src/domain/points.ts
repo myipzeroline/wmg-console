@@ -1,11 +1,13 @@
 /**
  * Loyalty points. Members earn them for money coming in: approved deposits and credit staff add
- * through the back office. The rule is "deposit ฿X, get N points", counted per deposit and rounded
- * down (฿150 under "฿100 → 1" earns 1). Promotion bonuses, cashback, and commission earn nothing.
+ * through the back office. The rule is "deposit $X, get N points", counted per deposit and rounded
+ * down ($15 under "$10 → 1" earns 1). Promotion bonuses, cashback, and commission earn nothing.
  */
+
+import { unitsOfDollars } from "@/lib/credits";
 export interface PointRule {
   enabled: boolean;
-  /** satang per step: 100_00 = every ฿100 */
+  /** stored units (hundredths of a credit) per step: 100_00 = every 100 credits, $10 at 10 credits a dollar */
   every: number;
   /** points per step */
   points: number;
@@ -13,7 +15,7 @@ export interface PointRule {
 
 export const DEFAULT_POINT_RULE: PointRule = { enabled: true, every: 100_00, points: 1 };
 
-const MAX_EVERY = 1_000_000_00;
+const MAX_EVERY = unitsOfDollars(100_000);
 export const MAX_POINTS = 1_000_000;
 
 export function pointsFor(amount: number, rule: PointRule): number {
@@ -23,7 +25,7 @@ export function pointsFor(amount: number, rule: PointRule): number {
 
 /** Why a rule from the settings page cannot be saved, or null. */
 export function pointRuleProblem(rule: PointRule): "every" | "points" | null {
-  if (!Number.isInteger(rule.every) || rule.every < 1_00 || rule.every > MAX_EVERY) return "every";
+  if (!Number.isInteger(rule.every) || rule.every < unitsOfDollars(1) || rule.every > MAX_EVERY) return "every";
   if (!Number.isInteger(rule.points) || rule.points < 1 || rule.points > MAX_POINTS) return "points";
   return null;
 }

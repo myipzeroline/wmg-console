@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_TICKER, cleanTicker, fromBkkInput, interleave, liveNotes, mixNotes, noteText, quickness, tickerNotes, toBkkInput, type TickerNote } from "./ticker";
 
-const note = (over: Partial<TickerNote> = {}): TickerNote => ({ id: "a1", text: "ธนาคารกสิกรปิดปรับปรุง", i18n: {}, from: null, until: null, on: true, ...over });
+const note = (over: Partial<TickerNote> = {}): TickerNote => ({ id: "a1", text: "ธนาคาร ABA ปิดปรับปรุง", i18n: {}, from: null, until: null, on: true, ...over });
 
 describe("ticker settings from the back-office form", () => {
   test("keeps a valid form as it is", () => {
-    const input = { ...DEFAULT_TICKER, deposit: false, minWithdraw: 1_000_00, hours: 72, notes: [note({ i18n: { en: "KBank maintenance" } })] };
+    const input = { ...DEFAULT_TICKER, deposit: false, minWithdraw: 1_000_00, hours: 72, notes: [note({ i18n: { en: "ABA Bank maintenance" } })] };
     expect(cleanTicker(input)).toEqual({ ok: true, ticker: input });
   });
 
@@ -51,8 +51,8 @@ describe("which messages show", () => {
   test("speaks the visitor's language, Thai when there is no translation", () => {
     const n = note({ i18n: { en: "Maintenance" } });
     expect(noteText(n, "en")).toBe("Maintenance");
-    expect(noteText(n, "km")).toBe("ธนาคารกสิกรปิดปรับปรุง");
-    expect(noteText(n, "th")).toBe("ธนาคารกสิกรปิดปรับปรุง");
+    expect(noteText(n, "km")).toBe("ธนาคาร ABA ปิดปรับปรุง");
+    expect(noteText(n, "th")).toBe("ธนาคาร ABA ปิดปรับปรุง");
   });
 });
 

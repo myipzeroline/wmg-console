@@ -18,7 +18,7 @@ describe.skipIf(!hasTestDb)("the alerts' items, on MariaDB", () => {
   beforeEach(resetDb);
 
   test("what waits for staff, and deposits credited by themselves in the last minutes, newest first, with what the cards show", async () => {
-    const a = await member("0813333301", { bank: "kbank" });
+    const a = await member("0813333301", { bank: "aba" });
     const sim = await member("0813333302", { simulated: true });
     const gw = (await run("INSERT INTO payment_gateways (provider, name, mode, callback_token) VALUES ('demo', 'AETHERPAY', 'live', 'tok')")).lastId;
     const dep = (
@@ -65,7 +65,7 @@ describe.skipIf(!hasTestDb)("the alerts' items, on MariaDB", () => {
     ).lastId;
     const wd = (
       await run(
-        "INSERT INTO withdrawals (user_id, amount, status, bank_code, bank_account, bank_name, created_at) VALUES (?, 1_000_00, 'pending', 'scb', '1234567890', 'สมชาย', ?)",
+        "INSERT INTO withdrawals (user_id, amount, status, bank_code, bank_account, bank_name, created_at) VALUES (?, 1_000_00, 'pending', 'acleda', '1234567890', 'สมชาย', ?)",
         a,
         now - 10_000,
       )
@@ -82,7 +82,7 @@ describe.skipIf(!hasTestDb)("the alerts' items, on MariaDB", () => {
         at: now - 10_000,
         who: "สมชาย ทดสอบ",
         gateway: null,
-        bank: "scb",
+        bank: "acleda",
         account: "7890",
       },
       { key: `notice:${notice}`, kind: "notice", id: notice, amount: 300_00, at: now - 20_000, who: "นาย ก · SCB", gateway: null, bank: null, account: null },
@@ -94,10 +94,10 @@ describe.skipIf(!hasTestDb)("the alerts' items, on MariaDB", () => {
         at: now - 30_000,
         who: "สมชาย ทดสอบ",
         gateway: "AETHERPAY",
-        bank: "kbank",
+        bank: "aba",
         account: null,
       },
-      { key: `deposit:${dep}`, kind: "deposit", id: dep, amount: 500_00, at: now - 60_000, who: "สมชาย ทดสอบ", gateway: null, bank: "kbank", account: null },
+      { key: `deposit:${dep}`, kind: "deposit", id: dep, amount: 500_00, at: now - 60_000, who: "สมชาย ทดสอบ", gateway: null, bank: "aba", account: null },
     ]);
     const keys = items.map((i) => i.key);
     for (const k of [`credited:${byStaff}`, `credited:${old}`, `deposit:${simulated}`]) expect(keys).not.toContain(k);

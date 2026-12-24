@@ -95,7 +95,7 @@ async function DashboardBody({ searchParams }: { searchParams: PageProps<"/[lang
             <div>
               <p className="text-sm text-ink-2">{db.ggr}</p>
               <p className={cn("mt-1 text-5xl leading-none font-semibold tracking-tight", d.game.ggr < 0 ? "text-danger" : "text-ink")}>
-                {d.game.ggr < 0 ? "-" : ""}฿{formatBaht(Math.abs(d.game.ggr), { decimals: "auto" })}
+                {d.game.ggr < 0 ? "-" : ""}${formatBaht(Math.abs(d.game.ggr), { decimals: "auto" })}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <Delta value={d.game.change.ggr} upIsGood />
@@ -188,7 +188,7 @@ async function DashboardBody({ searchParams }: { searchParams: PageProps<"/[lang
             {d.costs.adjust !== 0 && (
               <p className="mt-3 text-xs text-ink-3">
                 {fmt(db.adjustNote, {
-                  amount: `${d.costs.adjust > 0 ? "+" : d.costs.adjust < 0 ? "-" : ""}฿${formatBaht(Math.abs(d.costs.adjust), { decimals: "auto" })}`,
+                  amount: `${d.costs.adjust > 0 ? "+" : d.costs.adjust < 0 ? "-" : ""}$${formatBaht(Math.abs(d.costs.adjust), { decimals: "auto" })}`,
                 })}
               </p>
             )}
@@ -277,8 +277,8 @@ async function DashboardBody({ searchParams }: { searchParams: PageProps<"/[lang
   );
 }
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
-const signed = (satang: number) => `${satang < 0 ? "-" : ""}฿${formatBaht(Math.abs(satang), { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
+const signed = (satang: number) => `${satang < 0 ? "-" : ""}$${formatBaht(Math.abs(satang), { decimals: "auto" })}`;
 
 /** Money in, money out, what is left, how much came in by itself, and what waits for staff. */
 function MoneyStrip({ d, t }: { d: DashboardData; t: Dict }) {
@@ -325,7 +325,7 @@ function MoneyStrip({ d, t }: { d: DashboardData; t: Dict }) {
           tone: waiting > 0 ? "danger" : undefined,
           sub:
             waiting > 0
-              ? fmt(fl.todoHint, { d: formatNumber(q?.deposits.n ?? 0), w: formatNumber(q?.withdrawals.n ?? 0), b: formatNumber(d.notices?.n ?? 0) })
+              ? fmt(fl.todoHint, { d: formatNumber(q?.deposits.n ?? 0), w: formatNumber(q?.withdrawals.n ?? 0) })
               : fl.todoNone,
         },
       ]}
@@ -363,7 +363,7 @@ function Tile({
 
 function ActionStrip({ d, t }: { d: DashboardData; t: Dict }) {
   const db = t.admin.dashboard;
-  const money = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+  const money = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
   const items: React.ReactNode[] = [];
   if (d.queue && d.show.finance && (d.queue.deposits.n > 0 || d.queue.withdrawals.n > 0)) {
     items.push(

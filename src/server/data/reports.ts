@@ -43,6 +43,7 @@ import { addDays, dayStartMs } from "@/core/rules/time";
 import { tournamentWeek } from "@/domain/activities";
 import { activityBuckets, NONE } from "@/server/stats/activities";
 import { results as tournamentResults } from "@/server/services/tournament";
+import { formatBaht } from "@/core/rules/money";
 
 export type ColumnKind = "text" | "int" | "baht" | "pct" | "datetime" | "date";
 export interface ReportColumn {
@@ -353,7 +354,7 @@ async function rewards(r: DateRange, s: RangeStats, R: ReportsDict): Promise<Rep
   const top = (await s.users({ sortBy: "affEarn", limit: 10 })).filter((x) => x.affEarn > 0);
   const people = await usersById(top.map((x) => x.u));
   const topLine = top
-    .map((x) => `${people.get(x.u)?.name ?? "-"} (${maskPhone(people.get(x.u)?.phone ?? null)}) ฿${formatNumber(Math.round(x.affEarn / 100))}`)
+    .map((x) => `${people.get(x.u)?.name ?? "-"} (${maskPhone(people.get(x.u)?.phone ?? null)}) $${formatBaht(x.affEarn, { decimals: "never" })}`)
     .join(", ");
   return {
     columns: [

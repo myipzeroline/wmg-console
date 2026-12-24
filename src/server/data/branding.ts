@@ -5,6 +5,7 @@ import { LOCALES, type Locale } from "@/i18n/config";
 import { loadDict } from "@/i18n/dictionaries";
 import { readBranding } from "@/server/services/branding";
 import { requireEmployee } from "@/server/session";
+import { CREDITS_PER_DOLLAR } from "@/lib/credits";
 
 /** The built-in text of one language, shown as placeholders. */
 export interface BrandDefaults {
@@ -32,7 +33,7 @@ export async function getBrandingPage(): Promise<{ branding: Branding; defaults:
       ) as BrandDefaults["pages"];
       return [
         lang,
-        { name: t.common.brand, tagline: t.meta.tagline, description: t.meta.description, pages, homeTitle: t.meta.home.title, homeText: t.meta.home.text },
+        { name: t.common.brand, tagline: t.meta.tagline, description: t.meta.description, pages, homeTitle: t.meta.home.title, homeText: t.meta.home.text.replace("{rate}", String(CREDITS_PER_DOLLAR)) },
       ] as const;
     }),
   );

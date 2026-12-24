@@ -30,7 +30,7 @@ export default async function AdminBlocklistPage({ searchParams }: PageProps<"/[
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** How an entry reads: "กสิกรไทย 1234567890", "ทุกธนาคาร 1234567890", a phone, or a name. */
+/** How an entry reads: "ABA Bank 000123456", "ทุกธนาคาร 000123456", a phone, or a name. */
 const valueOf = (b: Pick<BlockRow, "kind" | "bank_code" | "display">, t: Dict) =>
   b.kind === "bank" ? `${b.bank_code ? bankShort(b.bank_code, t) : t.admin.people.blocklist.anyBank} ${b.display}` : b.display;
 

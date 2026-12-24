@@ -41,7 +41,6 @@ import {
   moveBankAccount,
   saveBankAccount,
   saveDepositRules,
-  setBankAutoCredit,
   type BankAccountInput,
   type BankError,
   type DepositRulesError,
@@ -74,7 +73,6 @@ import { runSync } from "@/server/services/game-sync";
 import type { GatewayInput } from "@/domain/payment-gateways";
 import { moveBank, switchBank, type BankListError } from "@/server/services/bank-list";
 import { saveTicker } from "@/server/services/ticker";
-import { dismissNotice, linkNotice } from "@/server/services/bank-notices";
 import { retryTelegram, saveTelegram, testTelegram, type TelegramInput } from "@/server/services/telegram";
 import { sendWithdrawalToGateway } from "@/server/services/payouts";
 import { cleanBroadcast, parseAudience } from "@/domain/push";
@@ -100,6 +98,9 @@ import { LOG_MAX_DAYS, logPeriod } from "@/domain/transfer-audit";
 import type { MoneyAlert } from "@/domain/money-alerts";
 import { waitingAlerts } from "@/server/services/money-alerts";
 import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/transfer-api";
+import { CREDITS_PER_DOLLAR, unitsOfCents, unitsOfDollars } from "@/lib/credits";
+import { money } from "@/domain/confirm";
+import { cleanTelegramContact } from "@/domain/telegram";
 
 const done = (message: string): ActionResult => {
   refresh();
@@ -141,7 +142,7 @@ export async function adjustBalanceAction(userId: number, amountBaht: number, no
   const g = await gate("members.adjust");
   if ("refusal" in g) return g.refusal;
   if (!isId(userId)) return { ok: false, error: g.e.admin.memberNotFound };
-  const amount = Math.round(Number(amountBaht) * 100);
+  const amount = unitsOfDollars(Number(amountBaht));
   if (!Number.isInteger(amount)) return { ok: false, error: g.e.admin.adjustAmount };
   const { wallet } = await getSettings();
   const limit = adjustLimitError(amount, wallet);
@@ -166,7 +167,7 @@ export async function adjustBalanceAction(userId: number, amountBaht: number, no
       if (e instanceof InsufficientFundsError) return { ok: false, error: g.e.admin.adjustInsufficient };
       throw e;
     }
-    return done(fmt(g.e.admin.adjusted, { amount: formatBaht(amount) }));
+    return done(fmt(g.e.admin.adjusted, { amount: money(amount, true) }));
   }
   await tx(async () => {
     await move(userId, "balance", amount, "adjust", { note: reason, actorId: g.viewer.id });
@@ -174,7 +175,7 @@ export async function adjustBalanceAction(userId: number, amountBaht: number, no
     earned = await awardPoints(userId, amount, "topup", { note: reason, actorId: g.viewer.id });
     await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, note: reason, points: earned }, Date.now(), g.ip);
   });
-  const message = fmt(g.e.admin.adjusted, { amount: `+${formatBaht(amount)}` });
+  const message = fmt(g.e.admin.adjusted, { amount: money(amount, true) });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
 }
 
@@ -325,28 +326,17 @@ const bankMessage = (e: Dict["errors"], error: BankError) =>
     balance: e.admin.bankArchiveBalance,
     open: e.admin.bankArchiveOpen,
     amount: e.admin.bankAmount,
-    notifySource: e.admin.bankNotifySource,
-    notifyMid: e.admin.bankNotifyMid,
     groups: e.admin.bankGroups,
     hours: e.admin.bankHours,
     cap: e.admin.bankCap,
     notReady: e.admin.bankRulesNotReady,
   })[error];
 
-/**
- * `notify` (the form sends it to owners only): the bank's LINE account whose notifications credit deposits
- * to this account. Only an owner binds it: it decides which messages are believed as money.
- */
-export async function saveBankAccountAction(id: number | null, input: BankAccountInput, notify?: { source: string | null; mid: string | null }): Promise<ActionResult> {
+export async function saveBankAccountAction(id: number | null, input: BankAccountInput): Promise<ActionResult> {
   const g = await gate("banks.manage");
   if ("refusal" in g) return g.refusal;
   if (id !== null && !isId(id)) return { ok: false, error: g.e.admin.bankNotFound };
-  if (notify !== undefined && !g.viewer.isOwner) return { ok: false, error: g.e.admin.bankNotifyOwner };
-  const binding =
-    notify === undefined
-      ? undefined
-      : { source: typeof notify?.source === "string" ? notify.source : null, mid: typeof notify?.mid === "string" ? notify.mid : null };
-  const r = await saveBankAccount(id, input, { id: g.viewer.id, ip: g.ip }, Date.now(), binding);
+  const r = await saveBankAccount(id, input, { id: g.viewer.id, ip: g.ip });
   return r.ok ? done(g.e.admin.bankSaved) : { ok: false, error: bankMessage(g.e, r.error) };
 }
 
@@ -389,45 +379,6 @@ export async function setDepositCapAction(on: boolean): Promise<ActionResult> {
   const r = await saveDepositRules({ ...current, vipLevel: Math.min(current.vipLevel, Math.max(0, tiers - 1)), capOn: on === true }, tiers, { id: g.viewer.id, ip: g.ip });
   if (!r.ok) return { ok: false, error: depositRulesMessage(g.e, r.error) };
   return done(on === true ? g.e.admin.depositCapOn : g.e.admin.depositCapOff);
-}
-
-export async function setBankAutoCreditAction(id: number, on: boolean): Promise<ActionResult> {
-  const g = await gate("banks.manage");
-  if ("refusal" in g) return g.refusal;
-  if (!isId(id)) return { ok: false, error: g.e.admin.bankNotFound };
-  const r = await setBankAutoCredit(id, on === true, { id: g.viewer.id, ip: g.ip });
-  return r.ok ? done(on === true ? g.e.admin.bankAutoOn : g.e.admin.bankAutoOff) : { ok: false, error: bankMessage(g.e, r.error) };
-}
-
-/* ---------- bank notices (deposits matched from the banks' LINE notifications) ---------- */
-
-const noticeMessage = (e: Dict["errors"], error: string) =>
-  (
-    ({
-      notFound: e.admin.noticeNotFound,
-      handled: e.admin.noticeHandled,
-      depositNotFound: e.admin.noticeDepositNotFound,
-      wrongAccount: e.admin.noticeWrongAccount,
-      depositLinked: e.admin.noticeDepositLinked,
-      notIncoming: e.admin.noticeNotIncoming,
-      reason: e.admin.reasonRequired,
-    }) as Record<string, string>
-  )[error] ?? error;
-
-export async function linkBankNoticeAction(noticeId: number, depositId: number, reason: string): Promise<ActionResult> {
-  const g = await gate("finance.deposit");
-  if ("refusal" in g) return g.refusal;
-  if (!isId(noticeId) || !isId(depositId)) return { ok: false, error: g.e.admin.noticeNotFound };
-  const r = await linkNotice(noticeId, depositId, reasonOf(reason), { id: g.viewer.id, ip: g.ip, name: g.viewer.name });
-  return r.ok ? done(g.e.admin.noticeLinked) : { ok: false, error: noticeMessage(g.e, r.error) };
-}
-
-export async function dismissBankNoticeAction(noticeId: number, reason: string): Promise<ActionResult> {
-  const g = await gate("finance.deposit");
-  if ("refusal" in g) return g.refusal;
-  if (!isId(noticeId)) return { ok: false, error: g.e.admin.noticeNotFound };
-  const r = await dismissNotice(noticeId, reasonOf(reason), { id: g.viewer.id, ip: g.ip, name: g.viewer.name });
-  return r.ok ? done(g.e.admin.noticeDismissed) : { ok: false, error: noticeMessage(g.e, r.error) };
 }
 
 /* ---------- Telegram ---------- */
@@ -515,7 +466,7 @@ export async function adjustBankAccountAction(id: number, amountBaht: number, re
   if (!isId(id)) return { ok: false, error: g.e.admin.bankNotFound };
   const why = reasonOf(reason);
   if (why.length < 3) return { ok: false, error: g.e.admin.reasonRequired };
-  const amount = Math.round(Number(amountBaht) * 100);
+  const amount = unitsOfDollars(Number(amountBaht));
   const r = await adjustBankAccount(id, amount, why, { id: g.viewer.id, ip: g.ip });
   return r.ok
     ? done(fmt(g.e.admin.bankAdjusted, { amount: `${amount > 0 ? "+" : ""}${formatBaht(amount)}` }))
@@ -579,6 +530,7 @@ const gatewayMessage = (e: Dict["errors"], error: GatewaySaveError): string =>
     key: e.admin.gatewayKey,
     keyMode: e.admin.gatewayKeyMode,
     secret: e.admin.gatewaySecret,
+    webhookSecret: e.admin.gatewayWebhookSecret,
     token: e.admin.gatewayToken,
     testers: e.admin.gatewayTesters,
     limits: e.admin.gatewayLimits,
@@ -771,8 +723,8 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
     v.summary,
     v.details,
     v.bonusPercent,
-    Math.round(v.maxBonus * 100),
-    Math.round(v.minDeposit * 100),
+    unitsOfDollars(v.maxBonus),
+    unitsOfDollars(v.minDeposit),
     v.turnoverX,
     v.oncePerUser ? 1 : 0,
     v.awayDays,
@@ -837,7 +789,7 @@ export async function createVoucherAction(input: { code: string; value: number; 
     .toUpperCase();
   if (!/^[A-Z0-9]{4,20}$/.test(code)) return { ok: false, error: g.e.admin.voucherCode };
   if (await q1("SELECT 1 FROM vouchers WHERE code = ?", code)) return { ok: false, error: g.e.admin.voucherTaken };
-  const value = Math.round(Number(input.value) * 100);
+  const value = unitsOfDollars(Number(input.value));
   const maxUses = Math.round(Number(input.maxUses));
   if (!(value > 0) || value > 100_000_00 || !(maxUses > 0) || maxUses > 1_000_000) return { ok: false, error: g.e.admin.voucherValue };
   const days = Math.round(Number(input.days));
@@ -907,15 +859,17 @@ export async function saveSettingsAction(input: {
   if (wallet.depositMin > wallet.depositMax || wallet.withdrawMin > wallet.withdrawMax) return { ok: false, error: g.e.admin.settingsMinMax };
   if (wallet.depositWindowMin < 5 || wallet.depositWindowMin > 180) return { ok: false, error: g.e.admin.settingsWindow };
   if (rewards.cashbackBp > 5000 || rewards.aff1Bp > 1000 || rewards.aff2Bp > 1000) return { ok: false, error: g.e.admin.settingsPercent };
-  if (wallet.adjustMin < 1_00 || wallet.adjustMin > wallet.adjustMax || wallet.adjustMax > ADJUST_CEILING)
+  if (wallet.adjustMin < unitsOfCents(1) || wallet.adjustMin > wallet.adjustMax || wallet.adjustMax > ADJUST_CEILING)
     return { ok: false, error: g.e.admin.settingsAdjust };
+  const telegram = cleanTelegramContact(site.telegram);
+  if (telegram === null) return { ok: false, error: g.e.admin.settingsTelegram };
   const current = await getSettings();
   const nextSite: SiteSettings = {
     ...current.site,
     demoMode: !!site.demoMode,
     otpRequired: !!site.otpRequired,
     registrationOpen: !!site.registrationOpen,
-    lineId: String(site.lineId ?? "").slice(0, 40),
+    telegram,
     phone: String(site.phone ?? "").slice(0, 30),
     announcement: String(site.announcement ?? "").slice(0, 200),
     announcementI18n: Object.fromEntries(
@@ -1746,8 +1700,9 @@ export async function transferMoveForMemberAction(input: {
     .trim()
     .slice(0, 40);
   if (reason.length < 3) return { ok: false, error: g.e.admin.adjustReason };
-  const amount = input.direction === "out" && input.amount === "all" ? "all" : parseMoveBaht(input.amount);
-  if (amount === null) return { ok: false, error: fmt(g.e.transfer.amount, { min: MIN_MOVE_BAHT }) };
+  const credits = Number(input.amount) * CREDITS_PER_DOLLAR;
+  const amount = input.direction === "out" && input.amount === "all" ? "all" : Number.isFinite(credits) ? parseMoveBaht(String(Math.round(credits * 1e6) / 1e6)) : null;
+  if (amount === null) return { ok: false, error: fmt(g.e.transfer.amount, { min: MIN_MOVE_BAHT / CREDITS_PER_DOLLAR }) };
   const opts = { reason: "staff" as const, actorId: g.viewer.id, ip: g.ip, ref: reason };
   const r = input.direction === "in" ? await moveIn(to.userId, to.product, amount as number, opts) : await moveOut(to.userId, to.product, amount, opts);
   if (!r.ok) {
@@ -1763,7 +1718,7 @@ export async function transferMoveForMemberAction(input: {
     g.ip,
   );
   if (r.status === "unknown") return done(fmt(g.e.transfer.moveUnknown, { game: to.game }));
-  return done(fmt(input.direction === "in" ? g.e.transfer.movedIn : g.e.transfer.movedOut, { game: to.game, amount: `฿${formatBaht(r.amount)}` }));
+  return done(fmt(input.direction === "in" ? g.e.transfer.movedIn : g.e.transfer.movedOut, { game: to.game, amount: `$${formatBaht(r.amount)}` }));
 }
 
 /**
@@ -1893,9 +1848,9 @@ export async function saveTransferGameAction(product: string, input: { shown: bo
   const android = String(input?.android ?? "").trim();
   const ios = String(input?.ios ?? "").trim();
   const lowBaht = Number(input?.lowCredit);
-  if (!Number.isSafeInteger(lowBaht) || lowBaht < 0 || lowBaht * 100 > LOW_CREDIT_MAX)
+  if (!Number.isSafeInteger(lowBaht) || lowBaht < 0 || unitsOfDollars(lowBaht) > LOW_CREDIT_MAX)
     return { ok: false, error: fmt(g.e.transfer.lowCredit, { max: formatBaht(LOW_CREDIT_MAX, { decimals: "auto" }) }), fieldErrors: { lowCredit: g.e.transfer.lowCredit } };
-  const next: TransferGameSetting = { shown: input?.shown === true, android: cleanLink(android), ios: cleanLink(ios), lowCredit: lowBaht * 100 };
+  const next: TransferGameSetting = { shown: input?.shown === true, android: cleanLink(android), ios: cleanLink(ios), lowCredit: unitsOfDollars(lowBaht) };
   if ((android && !next.android) || (ios && !next.ios)) return { ok: false, error: g.e.transfer.link, fieldErrors: { ...(android && !next.android ? { android: g.e.transfer.link } : {}), ...(ios && !next.ios ? { ios: g.e.transfer.link } : {}) } };
   const all = readTransferGames((await getSettings()).transferGames);
   const before = all[product];

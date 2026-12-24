@@ -28,7 +28,7 @@ const percent = (part: number, whole: number) => {
   const s = shareOf(part, whole);
   return s === null ? "-" : `${Math.round(s * 100)}%`;
 };
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 export function FunnelBars({ title, rows, emptyText }: { title: string; rows: FunnelRow[]; emptyText: string }) {
   const { t } = useI18n();

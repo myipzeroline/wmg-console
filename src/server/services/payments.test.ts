@@ -5,10 +5,10 @@ import { nextDepositStep } from "./payments";
 const payin = (over: Partial<Payin> = {}): Payin => ({
   txnId: "019db53f-0000-7000-8000-000000000001",
   ref: "PMX-1",
-  status: "success",
+  status: "paid",
   state: "paid",
   amount: 1_100_00,
-  currency: "THB",
+  currency: "USD",
   payUrl: null,
   expiresAt: null,
   sandbox: false,
@@ -44,7 +44,7 @@ describe("what a payin does to its deposit", () => {
 
   test("a paid payin for another amount or currency is held for staff", () => {
     expect(nextDepositStep(deposit("awaiting", 1_100_00), payin({ amount: 1_000_00 }))).toBe("mismatch");
-    expect(nextDepositStep(deposit("awaiting"), payin({ currency: "USD" }))).toBe("mismatch");
+    expect(nextDepositStep(deposit("awaiting"), payin({ currency: "KHR" }))).toBe("mismatch");
     expect(nextDepositStep(deposit("expired"), payin({ amount: -1 }))).toBe("mismatch");
     // closing needs no matching amount
     expect(nextDepositStep(deposit("awaiting", 1_100_00), payin({ status: "failed", state: "failed", amount: 5 }))).toBe("close");

@@ -1,6 +1,7 @@
 import { clockText, type AccountRules, type DepositRules, type MemberGroup } from "@/domain/deposit-accounts";
 import type { Dict } from "@/i18n/dictionaries";
-import { fmt, formatNumber } from "@/i18n/format";
+import { fmt } from "@/i18n/format";
+import { formatBaht } from "@/core/rules/money";
 
 /**
  * How the deposit-account rules read on the bank accounts page, for the page (a server component) and its
@@ -16,7 +17,7 @@ export const hoursText = (hours: AccountRules["hours"], b: Banks) =>
   hours ? fmt(b.hoursRange, { from: clockText(hours.from), until: clockText(hours.until) }) : b.allDay;
 
 /** Baht from satang, without decimals: caps are whole baht. */
-export const bahtText = (satang: number) => `฿${formatNumber(Math.floor(satang / 100))}`;
+export const bahtText = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
 
 /** What puts a member in `group`, with the numbers staff set. */
 export function groupRuleText(group: MemberGroup, r: DepositRules, levels: { on: boolean; tiers: string[] }, b: Banks): string {

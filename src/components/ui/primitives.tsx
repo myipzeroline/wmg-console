@@ -50,7 +50,7 @@ export function Money({
   const text = formatBaht(satang, { sign, decimals });
   return (
     <span className={cn("tnum whitespace-nowrap", className)}>
-      {unit === "symbol" ? (text.startsWith("-") || text.startsWith("+") ? `${text[0]}฿${text.slice(1)}` : `฿${text}`) : text}
+      {unit === "symbol" ? (text.startsWith("-") || text.startsWith("+") ? `${text[0]}$${text.slice(1)}` : `$${text}`) : text}
     </span>
   );
 }

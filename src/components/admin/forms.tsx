@@ -21,6 +21,7 @@ import type { AnyActionResult } from "@/lib/action";
 import type { RewardSettings, SiteSettings, WalletSettings } from "@/server/catalog";
 import { imageSrc } from "@/domain/media-ref";
 import { closeMemberAction, createVoucherAction, reopenMemberAction, resetMemberPasswordAction, reviewDepositAction, reviewWithdrawalAction, savePromotionAction, saveSettingsAction, setMemberBirthdayAction, setMemberStatusAction, setPromotionImageAction, toggleVoucherAction, updateMemberAction } from "@/server/actions/admin";
+import { dollarsOfUnits, unitsOfDollars } from "@/lib/credits";
 
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
@@ -394,8 +395,8 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
     summary: promo?.summary ?? "",
     details: promo?.details ?? "",
     bonusPercent: String(promo?.bonus_percent ?? 0),
-    maxBonus: String((promo?.max_bonus ?? 0) / 100),
-    minDeposit: String((promo?.min_deposit ?? 0) / 100),
+    maxBonus: String(dollarsOfUnits(promo?.max_bonus ?? 0)),
+    minDeposit: String(dollarsOfUnits(promo?.min_deposit ?? 0)),
     turnoverX: String(promo?.turnover_x ?? 0),
     oncePerUser: promo ? promo.once_per_user === 1 : true,
     awayDays: String(promo?.away_days ?? 0),
@@ -790,8 +791,8 @@ export function SettingsForm({
   const [pt, setPt] = useState(points);
   // What the page last saved: the confirmation compares against it, and it moves forward after each save.
   const [saved, setSaved] = useState({ site, wallet, rewards, points });
-  const baht = (n: number) => String(n / 100);
-  const satang = (v: string) => Math.round((Number(v.replace(/[^\d.]/g, "")) || 0) * 100);
+  const baht = (n: number) => String(dollarsOfUnits(n));
+  const satang = (v: string) => unitsOfDollars(Number(v.replace(/[^\d.]/g, "")) || 0);
   const pct = (bp: number) => String(bp / 100);
   const toBp = (v: string) => Math.round((Number(v.replace(/[^\d.]/g, "")) || 0) * 100);
   const onOff = (b: boolean) => (b ? t.common.on : t.common.off);
@@ -800,7 +801,7 @@ export function SettingsForm({
   const changes = () => {
     const a = saved;
     return changedRows<string>([
-      { label: "LINE ID", before: a.site.lineId, after: s.lineId },
+      { label: "Telegram", before: a.site.telegram, after: s.telegram },
       { label: st.phone, before: a.site.phone, after: s.phone },
       { label: st.registration, before: onOff(a.site.registrationOpen), after: onOff(s.registrationOpen) },
       { label: st.otp, before: onOff(a.site.otpRequired), after: onOff(s.otpRequired) },
@@ -852,8 +853,16 @@ export function SettingsForm({
         <h2 className="mb-3 font-semibold">{st.general}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs text-ink-3">LINE ID</span>
-            <input value={s.lineId} onChange={(e) => setS({ ...s, lineId: e.target.value })} className={box} />
+            <span className="text-xs text-ink-3">{st.telegram}</span>
+            <input
+              value={s.telegram}
+              onChange={(e) => setS({ ...s, telegram: e.target.value })}
+              placeholder="@username"
+              autoComplete="off"
+              spellCheck={false}
+              className={box}
+            />
+            <span className="text-xs text-ink-3">{st.telegramHint}</span>
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-3">{st.phone}</span>
@@ -918,7 +927,7 @@ export function SettingsForm({
           <Num label={st.aff1} value={pct(r.aff1Bp)} onChange={(v) => setR({ ...r, aff1Bp: toBp(v) })} />
           <Num label={st.aff2} value={pct(r.aff2Bp)} onChange={(v) => setR({ ...r, aff2Bp: toBp(v) })} />
         </div>
-        <p className="mt-3 text-xs text-ink-3">{fmt(st.example, { amount: formatBaht(Math.floor((100_000 * r.cashbackBp) / 10_000)) })}</p>
+        <p className="mt-3 text-xs text-ink-3">{fmt(st.example, { amount: formatBaht(Math.floor((unitsOfDollars(1_000) * r.cashbackBp) / 10_000)) })}</p>
         {levelsOn && <p className="mt-2 rounded-control border border-warning bg-warning-soft px-3 py-2 text-sm">{st.cashbackLevels}</p>}
       </section>
 

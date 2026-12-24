@@ -16,7 +16,7 @@ describe("the lucky wheel", () => {
     expect(pickPrize(prizes, 9999)).toBe(1);
   });
 
-  test("the recommended prizes pay about ฿10.55 a spin, about 1% of the deposits that earned the points", () => {
+  test("the recommended prizes pay about 10.55 credits a spin, about 1% of the deposits that earned the points", () => {
     expect(wheelAverage(wheel.prizes)).toBe(10_55);
     expect(returnShare(wheelAverage(wheel.prizes), wheel.cost, DEFAULT_POINT_RULE)).toBeCloseTo(0.01055, 5);
   });
@@ -53,13 +53,13 @@ describe("daily check-in", () => {
     expect(checkinSince(now, 7)).toBe(Date.UTC(2026, 10, 26, 17, 0));
   });
 
-  test("settings: seven whole rewards, a window of 1 to 90 days, a deposit of at least ฿1", () => {
+  test("settings: seven whole rewards, a window of 1 to 90 days, a deposit of at least one cent", () => {
     expect(checkinProblem(c)).toBeNull();
     expect(checkinProblem({ ...c, rewards: [1, 1, 1] })).toBe("rewards");
     expect(checkinProblem({ ...c, rewards: [1, 1, 1, 1, 1, 1, 0] })).toBe("rewards");
     expect(checkinProblem({ ...c, withinDays: 0 })).toBe("days");
     expect(checkinProblem({ ...c, withinDays: 91 })).toBe("days");
-    expect(checkinProblem({ ...c, minDeposit: 99 })).toBe("deposit");
+    expect(checkinProblem({ ...c, minDeposit: 9 })).toBe("deposit");
   });
 
   test("the recommended rewards are worth one spin a week, about 3.5% of the deposit they ask for", () => {
@@ -88,7 +88,7 @@ describe("daily check-in", () => {
 
 describe("the point shop", () => {
   const shop = DEFAULT_ACTIVITIES.shop;
-  const item = shop.items[0]; // 50 points for ฿30
+  const item = shop.items[0]; // 50 points for 30 credits
   const can = { points: 120, mineToday: 0, soldToday: 0, paidToday: 0, deposited: 100_00 };
 
   test("starts switched off with four packages, each worth less per point than the wheel", () => {
@@ -121,7 +121,7 @@ describe("the point shop", () => {
     expect(shopProblem({ ...shop, items: [item, { ...item }] })).toBe("ids");
     expect(shopProblem({ ...shop, items: [{ ...item, id: "" }] })).toBe("ids");
     expect(shopProblem({ ...shop, items: [{ ...item, points: 0 }] })).toBe("items");
-    expect(shopProblem({ ...shop, items: [{ ...item, credit: 99 }] })).toBe("items");
+    expect(shopProblem({ ...shop, items: [{ ...item, credit: 9 }] })).toBe("items");
     expect(shopProblem({ ...shop, items: Array.from({ length: 13 }, (_, i) => ({ ...item, id: `x${i}` })) })).toBe("items");
     expect(shopProblem({ ...shop, enabled: true, items: [{ ...item, active: false }] })).toBe("empty");
     expect(shopProblem({ ...shop, turnoverX: 51 })).toBe("turnover");
@@ -168,7 +168,7 @@ describe("daily missions", () => {
     expect(missionsProblem({ enabled: false, missions: Array.from({ length: 7 }, (_, i) => ({ ...one, id: `m${i}` })) })).toBe("items");
     expect(missionsProblem({ enabled: false, missions: [one, one] })).toBe("ids");
     expect(missionsProblem({ enabled: false, missions: [{ ...one, kind: "bet" as never }] })).toBe("kinds");
-    expect(missionsProblem({ enabled: false, missions: [{ ...one, target: 50 }] })).toBe("targets");
+    expect(missionsProblem({ enabled: false, missions: [{ ...one, target: 5 }] })).toBe("targets");
     expect(missionsProblem({ enabled: false, missions: [{ ...one, id: "c", kind: "checkin", target: 2 }] })).toBe("targets");
     expect(missionsProblem({ enabled: false, missions: [{ ...one, points: 0 }] })).toBe("points");
     expect(missionsProblem({ enabled: true, missions: [{ ...one, active: false }] })).toBe("empty");
@@ -208,10 +208,10 @@ describe("the weekly tournament", () => {
     expect(placings(rows, { prizes: [300_00], minBets: 10_000_00 })).toEqual([]);
   });
 
-  test("settings: one to ten prizes from ฿1, never more for a lower place; a sensible minimum and turnover", () => {
+  test("settings: one to ten prizes from one cent, never more for a lower place; a sensible minimum and turnover", () => {
     expect(tournamentProblem({ ...tour, prizes: [] })).toBe("prizes");
     expect(tournamentProblem({ ...tour, prizes: Array(11).fill(100_00) })).toBe("prizes");
-    expect(tournamentProblem({ ...tour, prizes: [50] })).toBe("prizes");
+    expect(tournamentProblem({ ...tour, prizes: [5] })).toBe("prizes");
     expect(tournamentProblem({ ...tour, prizes: [100_00, 200_00] })).toBe("order");
     expect(tournamentProblem({ ...tour, minBets: -1 })).toBe("minimum");
     expect(tournamentProblem({ ...tour, turnoverX: 51 })).toBe("turnover");

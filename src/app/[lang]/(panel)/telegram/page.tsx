@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { TelegramForm } from "@/components/admin/telegram-form";
 import { PageHeader, Skeleton } from "@/components/ui/primitives";
 import { getI18n, titled } from "@/i18n/rsc";
-import { getTelegramPage } from "@/server/data/bank-notices";
+import { getTelegramPage } from "@/server/data/telegram";
 
 export const generateMetadata = () => titled((t) => t.admin.content.telegram.title);
 

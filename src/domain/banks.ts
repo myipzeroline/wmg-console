@@ -6,25 +6,26 @@ export interface Bank {
 }
 
 export const BANKS: Bank[] = [
-  { code: "kbank", hue: 150 },
-  { code: "scb", hue: 300 },
-  { code: "bbl", hue: 255 },
-  { code: "ktb", hue: 230 },
-  { code: "bay", hue: 85 },
-  { code: "ttb", hue: 245 },
-  { code: "gsb", hue: 340 },
-  { code: "baac", hue: 135 },
-  { code: "kkp", hue: 270 },
-  { code: "cimb", hue: 20 },
-  { code: "uob", hue: 260 },
-  { code: "lhb", hue: 200 },
-  { code: "ghb", hue: 40 },
-  { code: "icbc", hue: 25 },
-  { code: "tisco", hue: 250 },
-  { code: "ibank", hue: 150 },
-  { code: "tcrb", hue: 30 },
-  { code: "citi", hue: 245 },
-  { code: "hsbc", hue: 25 },
+  { code: "aba", hue: 229 },
+  { code: "acleda", hue: 112 },
+  { code: "wing", hue: 128 },
+  { code: "canadia", hue: 81 },
+  { code: "prasac", hue: 82 },
+  { code: "sathapana", hue: 250 },
+  { code: "hattha", hue: 199 },
+  { code: "cpbank", hue: 63 },
+  { code: "ppcb", hue: 248 },
+  { code: "chipmong", hue: 153 },
+  { code: "woori", hue: 240 },
+  { code: "ftb", hue: 258 },
+  { code: "vattanac", hue: 269 },
+  { code: "phillip", hue: 259 },
+  { code: "maybank", hue: 94 },
+  { code: "cimb", hue: 27 },
+  { code: "shinhan", hue: 242 },
+  { code: "jtrust", hue: 234 },
+  { code: "rhb", hue: 227 },
+  { code: "bred", hue: 256 },
 ];
 
 export const bankByCode = (code: string | null | undefined) => BANKS.find((b) => b.code === code);
@@ -35,9 +36,9 @@ export const bankByCode = (code: string | null | undefined) => BANKS.find((b) =>
  */
 export type BankListSetting = { on: string[]; order: string[] };
 
-/** The banks members could pick before the list could be changed; banks added since start switched off. */
+/** Cambodia's banks, every one open to members until staff change the list; banks added since start switched off. */
 export const DEFAULT_BANK_LIST: BankListSetting = {
-  on: ["kbank", "scb", "bbl", "ktb", "bay", "ttb", "gsb", "baac", "kkp", "cimb", "uob", "lhb", "ghb"],
+  on: ["aba", "acleda", "wing", "canadia", "prasac", "sathapana", "hattha", "cpbank", "ppcb", "chipmong", "woori", "ftb", "vattanac", "phillip", "maybank", "cimb", "shinhan", "jtrust", "rhb", "bred"],
   order: [],
 };
 
@@ -82,5 +83,6 @@ export function maskAccount(account: string | null | undefined): string {
 
 export function maskPhone(phone: string | null | undefined): string {
   if (!phone) return "-";
-  return phone.length >= 10 ? `${phone.slice(0, 3)}-xxx-${phone.slice(-4)}` : phone;
+  // 081-xxx-5678 for ten digits, 012-xxx-678 for nine
+  return phone.length >= 9 ? `${phone.slice(0, 3)}-xxx-${phone.slice(phone.length >= 10 ? -4 : -3)}` : phone;
 }

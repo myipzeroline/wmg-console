@@ -9,6 +9,8 @@
  * account; the back office shows staff with it who is given which account. Change both together.
  */
 
+import { unitsOfDollars } from "@/lib/credits";
+
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** Bangkok is UTC+7, with no daylight saving. */
@@ -140,7 +142,7 @@ export function readAccountRules(row: { show_groups?: unknown; show_from?: unkno
   return {
     groups: groups.length > 0 && groups.length < MEMBER_GROUPS.length ? groups : null,
     hours: isMinute(from) && isMinute(until) && from !== until ? { from, until } : null,
-    dailyCap: cap !== null && cap > 0 && cap <= MAX_CAP_BAHT * 100 ? cap : null,
+    dailyCap: cap !== null && cap > 0 && cap <= unitsOfDollars(MAX_CAP_BAHT) ? cap : null,
   };
 }
 
@@ -194,7 +196,7 @@ export function parseAccountRules(input: AccountRulesInput): { ok: true; value: 
   if (text !== "") {
     const baht = Number(text.replace(/,/g, ""));
     if (!BAHT.test(text) || !Number.isSafeInteger(baht) || baht < 1 || baht > MAX_CAP_BAHT) return { ok: false, error: "cap" };
-    dailyCap = baht * 100;
+    dailyCap = unitsOfDollars(baht);
   }
   return { ok: true, value: { groups: ticked.length === MEMBER_GROUPS.length ? null : ticked, hours, dailyCap } };
 }

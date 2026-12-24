@@ -4,6 +4,7 @@
  */
 import { rangeParams, resolveRange, type DateRange } from "@/domain/periods";
 import { uuidForms } from "@/domain/uuid";
+import { UNITS_PER_CENT } from "@/lib/credits";
 
 type Params = Record<string, string | string[] | undefined>;
 export type Where = { sql: string; params: (string | number)[] };
@@ -12,7 +13,7 @@ export const PER_PAGE = [25, 50, 100] as const;
 const DEFAULT_PER = 50;
 
 /** Deposits: waiting to be checked (deposits and money in to review), all, open, credited, money in without a deposit, refused or expired. */
-export const DEPOSIT_VIEWS = ["review", "all", "awaiting", "credited", "unmatched", "closed"] as const;
+export const DEPOSIT_VIEWS = ["review", "all", "awaiting", "credited", "closed"] as const;
 export type DepositView = (typeof DEPOSIT_VIEWS)[number];
 /** Withdrawals: waiting to be paid, all, paid, refused. */
 export const WITHDRAWAL_VIEWS = ["pending", "all", "paid", "rejected"] as const;
@@ -90,7 +91,7 @@ export type MoneySearch = {
   refs: string[] | null;
 };
 
-const MONEY = /^฿?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/;
+const MONEY = /^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/;
 
 /** What staff typed: a request's number (a UUID, or its old name DP/WD…), an amount, or text; null when empty. */
 export function parseMoneySearch(raw: string, prefix: "DP" | "WD"): MoneySearch | null {
@@ -104,7 +105,7 @@ export function parseMoneySearch(raw: string, prefix: "DP" | "WD"): MoneySearch 
   // A phone number is not an amount (nor a list number).
   const phone = /^0\d{8,9}$/.test(s);
   const amount =
-    money && !phone && money[1].replace(/,/g, "").length <= 9 ? Number(money[1].replace(/,/g, "")) * 100 + Number((money[2] ?? "").padEnd(2, "0")) : null;
+    money && !phone && money[1].replace(/,/g, "").length <= 9 ? (Number(money[1].replace(/,/g, "")) * 100 + Number((money[2] ?? "").padEnd(2, "0"))) * UNITS_PER_CENT : null;
   const id = /^\d{1,9}$/.test(s) && !phone ? Number(s) : null;
   return { text: s, id, amount, refs: null };
 }
@@ -155,32 +156,21 @@ const DEPOSIT_STATUS: Record<DepositView, string | null> = {
   all: "",
   awaiting: "d.status = 'awaiting'",
   credited: "d.status = 'approved'",
-  unmatched: null,
   closed: "d.status IN ('rejected','expired')",
 };
-const NOTICE_STATUS: Record<DepositView, string | null> = {
-  review: "n.status = 'review'",
-  all: "",
-  awaiting: null,
-  credited: null,
-  unmatched: "n.status IN ('review','ignored')",
-  closed: "n.status = 'ignored'",
-};
-
 /** A request's number or reference pasted whole, or its old name: found in any period. */
 const exactly = (s: MoneySearch | null) => s !== null && s.text === "" && (s.id !== null || s.refs !== null);
 
 /**
- * The deposits list's two parts: deposits `d` (with members `u` and the money in matched to each, `n`), and
- * money in from LINE `n` that no deposit took. null: that part has nothing for this view or search. The
- * waiting views ignore the period (nothing waiting may hide), and so does a deposit's number.
+ * The deposits list: deposits `d` with their members `u` (`n`, money in matched to a deposit, came from LINE notices,
+ * read no more). null: nothing for this view. The waiting views ignore the period (nothing waiting may hide), and so
+ * does a deposit's number.
  */
-export function depositWhere(f: MoneyList<DepositView>): { deposits: Where | null; notices: Where | null } {
+export function depositWhere(f: MoneyList<DepositView>): { deposits: Where | null } {
   const s = parseMoneySearch(f.search, "DP");
   const exact = exactly(s);
   const period = f.view !== "review" && !exact;
   const dStatus = DEPOSIT_STATUS[f.view];
-  const nStatus = NOTICE_STATUS[f.view];
   const dSearch =
     s &&
     anyOf(s, {
@@ -189,13 +179,8 @@ export function depositWhere(f: MoneyList<DepositView>): { deposits: Where | nul
       amount: ["d.amount"],
       text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "n.from_name", "n.from_account"],
     });
-  const nSearch = s && anyOf({ ...s, id: null }, { amount: ["n.amount"], text: ["n.from_name", "n.from_account", "n.account_hint"] });
   return {
     deposits: dStatus === null ? null : join(["u.is_simulated = 0", dStatus || null, period ? inRange("d.created_at", f.range) : null, dSearch]),
-    notices:
-      nStatus === null || exact || (s !== null && nSearch === null)
-        ? null
-        : join(["n.deposit_id IS NULL", "n.kind = 'incoming'", nStatus || null, period ? inRange("n.received_at", f.range) : null, nSearch]),
   };
 }
 

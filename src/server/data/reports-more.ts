@@ -127,7 +127,7 @@ export async function expenses(r: DateRange, s: RangeStats, R: ReportsDict): Pro
         share: deposits > 0 ? amount / deposits : null,
       };
     }),
-    note: fmt(R.expenses.note, { deposits: `฿${formatBaht(deposits, { decimals: "auto" })}` }),
+    note: fmt(R.expenses.note, { deposits: `$${formatBaht(deposits, { decimals: "auto" })}` }),
   };
 }
 
@@ -735,7 +735,7 @@ export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, s
     if (!m) return fmt(R.missions.removed, { id });
     const kind = kinds[m.kind] ?? m.kind;
     return m.kind === "deposit" || m.kind === "play"
-      ? `${kind} ฿${formatBaht(m.target, { decimals: "auto" })}`
+      ? `${kind} $${formatBaht(m.target, { decimals: "auto" })}`
       : m.kind === "spin"
         ? `${kind} ${m.target}`
         : kind;

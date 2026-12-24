@@ -73,7 +73,7 @@ test("a mission is named by its kind and target as set now; one deleted since sa
     { id: "dep1", kind: "deposit", target: 500_00 },
     { id: "spin3", kind: "spin", target: 3 },
   ];
-  expect((await missions(period, viewer, R, set)).rows.map((x) => x.mission)).toEqual(["ฝากเงินครบ ฿500", "หมุนวงล้อครบ 3", "ภารกิจที่ลบไปแล้ว (gone)"]);
+  expect((await missions(period, viewer, R, set)).rows.map((x) => x.mission)).toEqual(["ฝากเงินครบ $50", "หมุนวงล้อครบ 3", "ภารกิจที่ลบไปแล้ว (gone)"]);
 });
 
 test("a promotion taken: the turnover owed is the deposit and the bonus times the promotion's multiple", async () => {

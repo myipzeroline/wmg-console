@@ -16,7 +16,7 @@ const deposit = (userId: number, status: string) =>
   run("INSERT INTO deposits (user_id, amount, status, created_at, expires_at) VALUES (?, 100_00, ?, ?, ?)", userId, status, now, now + 3_600_000);
 const withdrawal = (userId: number, status: string, payout: string | null = null) =>
   run(
-    "INSERT INTO withdrawals (user_id, amount, status, payout_status, bank_code, bank_account, bank_name, created_at) VALUES (?, 500_00, ?, ?, 'scb', '1234567890', 'ทดสอบ', ?)",
+    "INSERT INTO withdrawals (user_id, amount, status, payout_status, bank_code, bank_account, bank_name, created_at) VALUES (?, 500_00, ?, ?, 'aba', '1234567890', 'ทดสอบ', ?)",
     userId,
     status,
     payout,

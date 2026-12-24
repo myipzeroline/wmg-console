@@ -40,7 +40,7 @@ export const ops: typeof th = {
     deposits: {
       title: "Deposits",
       description:
-        "Members' deposits on every channel, with the money that really came in from QR payments and LINE notices, and money in not yet tied to a deposit. Check, credit, refuse and match money in from here.",
+        "Members' deposits. KHQR payments abateleg confirms are credited by themselves; check, credit and refuse deposits from here.",
       search: "Search a deposit number, member name or phone, payer name or amount",
       reviewHint: "Every deposit waiting to be checked, whatever the period",
       views: {

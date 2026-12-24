@@ -222,7 +222,7 @@ export const shell: typeof th = {
   rows: "{n} rows",
   members: "{n} people",
   items_: "{n} items",
-  bathUnit: "baht",
+  bathUnit: "$",
   unlimited: "No expiry",
   confirm: {
     logout: "Log out?",

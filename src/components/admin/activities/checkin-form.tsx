@@ -51,7 +51,7 @@ export function CheckinForm({ initial, wheel }: { initial: CheckinSettings; whee
           label={ac.minDeposit}
           value={baht(c.minDeposit)}
           onChange={(v) => setC({ ...c, minDeposit: toSatang(v) })}
-          suffix="฿"
+          suffix="$"
           disabled={!c.requireDeposit}
         />
       </div>

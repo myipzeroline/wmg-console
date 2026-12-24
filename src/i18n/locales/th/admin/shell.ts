@@ -221,7 +221,7 @@ export const shell = {
   rows: "{n} แถว",
   members: "{n} คน",
   items_: "{n} รายการ",
-  bathUnit: "บาท",
+  bathUnit: "$",
   unlimited: "ไม่หมดอายุ",
   confirm: {
     logout: "ออกจากระบบ?",

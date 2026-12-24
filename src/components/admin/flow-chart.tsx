@@ -27,7 +27,7 @@ const STROKE: Record<VizColor, string> = {
 
 const H = 280;
 const PAD = { top: 12, right: 12, bottom: 28, left: 52 };
-const money = (v: number) => `฿${formatBaht(v, { decimals: "auto" })}`;
+const money = (v: number) => `$${formatBaht(v, { decimals: "auto" })}`;
 
 export function FlowChart({
   title,

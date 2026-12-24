@@ -44,8 +44,8 @@ const LIST_GRID: Record<number, string> = {
   3: "grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3 lg:[&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1",
 };
 
-const baht = (satang: number) => `฿${formatBaht(satang, { decimals: "auto" })}`;
-const signed = (satang: number) => `${satang < 0 ? "-" : ""}฿${formatBaht(Math.abs(satang), { decimals: "auto" })}`;
+const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
+const signed = (satang: number) => `${satang < 0 ? "-" : ""}$${formatBaht(Math.abs(satang), { decimals: "auto" })}`;
 
 /**
  * The overview page's body: the period, the jobs waiting now, money in and out with the website's bank

@@ -6,6 +6,8 @@
  * The member site keeps a copy (genz-app src/lib/transfer-games.ts). Change both together.
  */
 
+import { unitsOfDollars } from "@/lib/credits";
+
 /** The same products, in the same order, as server/transfer-api.ts. */
 export const TRANSFER_GAME_IDS = ["pussy888", "kiss918"] as const;
 export type TransferGameId = (typeof TRANSFER_GAME_IDS)[number];
@@ -33,7 +35,7 @@ export interface TransferGameSetting extends TransferLinks {
 }
 
 /** The highest low-credit line staff may set: ฿10,000,000. */
-export const LOW_CREDIT_MAX = 10_000_000_00;
+export const LOW_CREDIT_MAX = unitsOfDollars(1_000_000);
 export type TransferGamesSetting = Record<TransferGameId, TransferGameSetting>;
 
 export const DEFAULT_TRANSFER_GAMES: TransferGamesSetting = {
@@ -82,9 +84,9 @@ export function readTransferGames(v: unknown): TransferGamesSetting {
   return out;
 }
 
-/** The smallest move in or out, in baht: one credit at the games' 10 baht a credit. */
+/** The smallest move in or out, in site credits: one game credit at the games' 10 site credits a game credit. */
 export const MIN_MOVE_BAHT = 10;
-/** The largest single move, in baht. */
+/** The largest single move, in site credits. */
 export const MAX_MOVE_BAHT = 1_000_000;
 
 /**

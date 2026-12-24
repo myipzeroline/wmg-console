@@ -75,7 +75,7 @@ function SitePreview({ id, label }: { id: ThemeId; label: string }) {
               {p.previewBalance}
             </span>
             <span className="tnum block text-base leading-tight font-bold" style={{ color: c.gold300 }}>
-              ฿12,480.00
+              $12,480.00
             </span>
           </span>
           <span

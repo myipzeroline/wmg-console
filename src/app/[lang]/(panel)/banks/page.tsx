@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AddBankAccount, BankAccountTools, BankAutoSwitch, BankOrderButtons, DepositRouting } from "@/components/admin/bank-accounts";
+import { AddBankAccount, BankAccountTools, BankOrderButtons, DepositRouting } from "@/components/admin/bank-accounts";
 import { BankLogo } from "@/components/admin/bank-logo";
 import { bahtText, groupsText, hoursText } from "@/components/admin/bank-rules-text";
 import { Badge, Card, Money, PageHeader, SectionTitle, Skeleton } from "@/components/ui/primitives";
 import { fmt, formatStamp } from "@/i18n/format";
 import { bankName, bankShort } from "@/i18n/labels";
 import { getI18n, titled } from "@/i18n/rsc";
-import { isNoticeSource } from "@/domain/bank-notices";
 import { accountByGroup, capApplies, MEMBER_GROUPS, skipReason } from "@/domain/deposit-accounts";
 import { getBanksPage } from "@/server/data/admin";
 
@@ -57,7 +56,7 @@ async function BanksBody({ searchParams }: Pick<PageProps<"/[lang]/banks">, "sea
   };
   return (
     <div className="flex flex-col gap-8">
-      {data.can.manage && <AddBankAccount line={data.line} rulesReady={dep.ready} />}
+      {data.can.manage && <AddBankAccount rulesReady={dep.ready} />}
       {groups.map(({ kind, accounts }) => (
         <section key={kind} aria-labelledby={`banks-${kind}`}>
           <SectionTitle id={`banks-${kind}`}>
@@ -108,13 +107,6 @@ async function BanksBody({ searchParams }: Pick<PageProps<"/[lang]/banks">, "sea
                           <p className="tnum text-sm tracking-[0.04em]">{a.accountNo}</p>
                           <p className="truncate text-sm text-ink-2">{a.accountName}</p>
                           {a.note && <p className="mt-1 text-xs text-ink-3">{a.note}</p>}
-                          {a.notify && a.archivedAt === null && (
-                            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-                              <Badge tone={a.autoCredit ? "success" : "neutral"}>{a.autoCredit ? b.lineBadge : b.autoOffBadge}</Badge>
-                              {data.line.names[a.notify.mid] ?? a.notify.mid}
-                              <span>· {data.line.lastNotice[a.id] ? fmt(b.lineLast, { time: formatStamp(data.line.lastNotice[a.id]) }) : b.lineNever}</span>
-                            </p>
-                          )}
                         </div>
                       </div>
                       <div className="text-right">
@@ -145,14 +137,6 @@ async function BanksBody({ searchParams }: Pick<PageProps<"/[lang]/banks">, "sea
                         )}
                       </div>
                     )}
-                    {a.kind === "deposit" && a.archivedAt === null && data.line.ready && data.can.manage && (
-                      <BankAutoSwitch
-                        id={a.id}
-                        label={label(a)}
-                        on={!!a.notify && a.autoCredit}
-                        blocked={a.notify ? undefined : isNoticeSource(a.bankCode) ? b.autoNeedsLine : b.lineUnsupported}
-                      />
-                    )}
                     {a.balance < 0 && <p className="text-xs text-danger">{b.negative}</p>}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <Link
@@ -174,11 +158,9 @@ async function BanksBody({ searchParams }: Pick<PageProps<"/[lang]/banks">, "sea
                           note: a.note,
                           rules: a.rules,
                           balance: a.balance,
-                          notify: a.notify ? { source: a.notify.source, mid: a.notify.mid } : null,
                         }}
                         canManage={data.can.manage}
                         canAdjust={data.can.adjust}
-                        line={data.line}
                         rulesReady={dep.ready}
                       />
                     )}

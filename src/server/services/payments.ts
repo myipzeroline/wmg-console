@@ -1,4 +1,5 @@
 import "server-only";
+import { SITE_CURRENCY } from "@/lib/credits";
 import { q, q1, run } from "@/server/db";
 import { gatewayById, type Gateway } from "@/server/payments/gateways";
 import { providerOf, type Payin } from "@/server/payments/providers";
@@ -26,13 +27,13 @@ const BATCH = 20;
 
 export type DepositStep = "credit" | "close" | "note" | "mismatch";
 
-/** What a payin's state does to its deposit. Only a paid payin for exactly this amount in baht credits anything. */
+/** What a payin's state does to its deposit. Only a paid payin for exactly this amount, in the site's currency, credits anything. */
 export function nextDepositStep(deposit: { status: string; amount: number }, payin: Payin): DepositStep {
   const open = deposit.status === "awaiting" || deposit.status === "pending";
   if (payin.state === "paid") {
     // Approved deposits are never credited twice; a staff rejection stands.
     if (!open && deposit.status !== "expired") return "note";
-    return payin.amount === deposit.amount && payin.currency === "THB" ? "credit" : "mismatch";
+    return payin.amount === deposit.amount && payin.currency === SITE_CURRENCY ? "credit" : "mismatch";
   }
   if (payin.state === "open") return "note";
   return open ? "close" : "note";
@@ -72,7 +73,7 @@ async function apply(d: GatewayDeposit, payin: Payin, now: number): Promise<stri
     await close(d.id, `ชำระไม่สำเร็จ (${payin.status})`);
     result = "closed";
   } else if (step === "mismatch") {
-    result = `held: gateway says ${payin.amount} ${payin.currency}, deposit is ${d.amount} THB`;
+    result = `held: gateway says ${payin.amount} ${payin.currency}, deposit is ${d.amount} ${SITE_CURRENCY}`;
     console.warn(`[payments] deposit ${d.id} ${result}`);
   }
   const expires = payin.expiresAt ?? 0;

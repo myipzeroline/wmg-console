@@ -222,7 +222,7 @@ export const shell: typeof th = {
   rows: "{n} ជួរ",
   members: "{n} នាក់",
   items_: "{n} មុខ",
-  bathUnit: "បាត",
+  bathUnit: "$",
   unlimited: "គ្មានផុតកំណត់",
   confirm: {
     logout: "ចាកចេញ?",

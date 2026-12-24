@@ -9,12 +9,14 @@ import type { ActivityKind } from "@/domain/activity-input";
 import { changedRows } from "@/domain/confirm";
 import { useI18n } from "@/i18n/client";
 import { saveActivityAction } from "@/server/actions/admin";
+import { dollarsOfUnits, unitsOfDollars } from "@/lib/credits";
 
 /** What the activity settings forms share: their inputs, and saving one activity after a confirmation. */
 
 export const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
-export const baht = (satang: number) => String(satang / 100);
-export const toSatang = (v: string) => Math.round((Number(v.replace(/[^\d.]/g, "")) || 0) * 100);
+/** Stored units as the dollars a form shows, and dollars typed back to stored units. */
+export const baht = (satang: number) => String(dollarsOfUnits(satang));
+export const toSatang = (v: string) => unitsOfDollars(Number(v.replace(/[^\d.]/g, "")) || 0);
 export const int = (v: string) => Math.round(Number(v.replace(/[^\d]/g, "")) || 0);
 
 export function Field({

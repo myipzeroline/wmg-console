@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { pageNumbers } from "@/domain/line";
+import { pageNumbers } from "@/domain/pagination";
 import { fmt } from "@/i18n/format";
 import { cn } from "@/lib/cn";
 

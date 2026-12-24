@@ -228,7 +228,7 @@ export const shell: typeof th = {
   rows: "{n} တန်း",
   members: "{n} ဦး",
   items_: "{n} ခု",
-  bathUnit: "ဘတ်",
+  bathUnit: "$",
   unlimited: "သက်တမ်းမကုန်",
   confirm: {
     logout: "ထွက်မလား?",

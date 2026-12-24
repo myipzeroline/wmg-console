@@ -7,7 +7,7 @@ export const reports: typeof th = {
   truncated: " (ສະແດງ 2,000 ແຖວທຳອິດ ດາວໂຫຼດ CSV ຫຼື ເລືອກຊ່ວງໃຫ້ສັ້ນລົງເພື່ອເບິ່ງທັງໝົດ)",
   empty: "ບໍ່ມີຂໍ້ມູນໃນຊ່ວງນີ້",
   total: "ລວມ",
-  bahtUnit: "ບາດ",
+  bahtUnit: "USD",
   list: {
     daily: {
       title: "ສະຫຼຸບກຳໄລຂາດທຶນລາຍວັນ",

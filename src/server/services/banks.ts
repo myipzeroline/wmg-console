@@ -1,7 +1,6 @@
 import "server-only";
 import { BANKS } from "@/domain/banks";
 import { applyMove, archiveBlocker, type BankAccountKind } from "@/domain/bank-accounts";
-import { bindingProblem } from "@/domain/bank-notices";
 import {
   bangkokDayStart,
   clockText,
@@ -37,10 +36,6 @@ export interface BankAccount {
   sort: number;
   note: string | null;
   archivedAt: number | null;
-  /** the bank's LINE account whose notifications credit deposits to this account (migration 19) */
-  notify: { source: string; mid: string; since: number | null } | null;
-  /** off: the bank's notices are still read, but staff approve the deposits (migration 29) */
-  autoCredit: boolean;
   /** deposit accounts: which members are given it, when, and up to how much a day (migration 32) */
   rules: AccountRules;
 }
@@ -56,10 +51,6 @@ type Row = {
   sort: number;
   note: string | null;
   archived_at: number | null;
-  notify_source?: string | null;
-  notify_mid?: string | null;
-  notify_since?: number | null;
-  auto_credit?: number;
   show_groups?: string | null;
   show_from?: number | null;
   show_until?: number | null;
@@ -77,8 +68,6 @@ const toAccount = (r: Row): BankAccount => ({
   sort: Number(r.sort),
   note: r.note,
   archivedAt: r.archived_at === null ? null : Number(r.archived_at),
-  notify: r.notify_source && r.notify_mid ? { source: r.notify_source, mid: r.notify_mid, since: r.notify_since == null ? null : Number(r.notify_since) } : null,
-  autoCredit: Number(r.auto_credit ?? 1) === 1,
   rules: r.kind === "deposit" ? readAccountRules(r) : NO_RULES,
 });
 
@@ -124,19 +113,16 @@ export interface BankAccountInput {
   rules?: AccountRulesInput;
 }
 
-export type BankError = "notFound" | "invalid" | "duplicate" | "balance" | "open" | "amount" | "notifySource" | "notifyMid" | RulesProblem | "notReady";
+export type BankError = "notFound" | "invalid" | "duplicate" | "balance" | "open" | "amount" | RulesProblem | "notReady";
 
 type Clean = Omit<BankAccountInput, "rules"> & { rules?: AccountRules };
-
-/** The LINE binding asked for by the form (owners only); undefined keeps the stored one. */
-export type NotifyInput = { source: string | null; mid: string | null };
 
 function clean(input: BankAccountInput): { ok: true; value: Clean } | { ok: false; error: BankError } {
   const accountNo = String(input?.accountNo ?? "").replace(/\D/g, "");
   const accountName = String(input?.accountName ?? "").trim();
   if (input?.kind !== "deposit" && input?.kind !== "withdraw") return { ok: false, error: "invalid" };
   if (!BANKS.some((b) => b.code === input.bankCode)) return { ok: false, error: "invalid" };
-  if (!/^\d{10,15}$/.test(accountNo) || accountName.length < 2 || accountName.length > 100) return { ok: false, error: "invalid" };
+  if (!/^\d{8,16}$/.test(accountNo) || accountName.length < 2 || accountName.length > 100) return { ok: false, error: "invalid" };
   const value: Clean = { kind: input.kind, bankCode: input.bankCode, accountNo, accountName, active: !!input.active, note: String(input.note ?? "").trim().slice(0, 255) };
   // Withdraw accounts are never given to members: whatever rules they had go.
   if (value.kind === "withdraw") value.rules = NO_RULES;
@@ -160,15 +146,12 @@ export const rulesReady = () => tolerateMissingColumn(async () => (await q("SELE
 
 /**
  * Create (id null) or edit an account. The balance is never edited here: only adjustments move it.
- * `notify`: bind the account to its bank's LINE account (bank notices), or unbind it with nulls; left out,
- * the binding stays, unless the account no longer fits one (another bank, a withdraw account): then it goes.
  */
 export async function saveBankAccount(
   id: number | null,
   input: BankAccountInput,
   actor: { id: number; ip: string | null },
   now = Date.now(),
-  notify?: NotifyInput,
 ): Promise<{ ok: true; id: number } | { ok: false; error: BankError }> {
   const cleaned = clean(input);
   if (!cleaned.ok) return cleaned;
@@ -178,11 +161,6 @@ export async function saveBankAccount(
   if (v.rules && !(await rulesReady())) {
     if (v.kind === "deposit") return { ok: false, error: "notReady" };
     delete v.rules;
-  }
-  if (notify) {
-    const problem = bindingProblem(v.kind, v.bankCode, notify);
-    if (problem) return { ok: false, error: problem === "source" ? "notifySource" : "notifyMid" };
-    if (notify.mid && !(await q1("SELECT 1 FROM line_contacts WHERE mid = ?", notify.mid))) return { ok: false, error: "notifyMid" };
   }
   const saved = await tx(async () => {
     const twin = await q1<{ id: number }>(
@@ -254,48 +232,12 @@ export async function saveBankAccount(
     );
     return { ok: true as const, id };
   });
-  if (saved.ok) await saveBinding(saved.id, v, notify, actor, now);
   return saved;
 }
 
 async function writeRules(id: number, rules: AccountRules) {
   const s = storedAccountRules(rules);
   await run("UPDATE bank_accounts SET show_groups = ?, show_from = ?, show_until = ?, daily_cap = ? WHERE id = ?", s.show_groups, s.show_from, s.show_until, s.daily_cap, id);
-}
-
-/** Writes the LINE binding asked for, or drops one the account no longer fits. Messages count from the moment of binding. */
-async function saveBinding(id: number, v: BankAccountInput, notify: NotifyInput | undefined, actor: { id: number; ip: string | null }, now: number) {
-  await tolerateMissingColumn(async () => {
-    const row = await q1<{ notify_source: string | null; notify_mid: string | null }>("SELECT notify_source, notify_mid FROM bank_accounts WHERE id = ?", id);
-    if (!row) return;
-    const before = { source: row.notify_source, mid: row.notify_mid };
-    let after: NotifyInput = before;
-    if (notify) after = notify;
-    else if ((before.source || before.mid) && bindingProblem(v.kind, v.bankCode, before)) after = { source: null, mid: null };
-    if (after.source === before.source && after.mid === before.mid) return;
-    await run(
-      "UPDATE bank_accounts SET notify_source = ?, notify_mid = ?, notify_since = ?, updated_at = ? WHERE id = ?",
-      after.source,
-      after.mid,
-      after.mid ? now : null,
-      now,
-      id,
-    );
-    await audit(actor.id, "bank.notify", `bank:${id}`, { before, after }, now, actor.ip);
-  }, undefined);
-}
-
-/** Turn automatic credit from LINE notices on or off. The binding and the reading of messages stay as they are. */
-export async function setBankAutoCredit(id: number, on: boolean, actor: { id: number; ip: string | null }, now = Date.now()): Promise<{ ok: true } | { ok: false; error: BankError }> {
-  return tx(async () => {
-    const row = await q1<Row>("SELECT * FROM bank_accounts WHERE id = ? AND archived_at IS NULL FOR UPDATE", id);
-    if (!row) return { ok: false as const, error: "notFound" as const };
-    const before = toAccount(row).autoCredit;
-    if (before === on) return { ok: true as const };
-    await run("UPDATE bank_accounts SET auto_credit = ?, updated_at = ? WHERE id = ?", on ? 1 : 0, now, id);
-    await audit(actor.id, "bank.auto", `bank:${id}`, { before: { autoCredit: before }, after: { autoCredit: on }, account: `${row.bank_code} ${row.account_no}` }, now, actor.ip);
-    return { ok: true as const };
-  });
 }
 
 /**

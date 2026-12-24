@@ -8,6 +8,7 @@ import type { TransferProduct } from "@/server/transfer-api";
 import { balancesOf, openMoves, setAccountEnabled } from "./transfer-games";
 import { audit, changes } from "./audit";
 import { revokeAllMemberSessions } from "./member-sessions";
+import { cambodianMobile } from "@/lib/phone";
 
 /**
  * Note that a staff member changed a member's details (name, phone, bank account, status or password) now, for
@@ -39,9 +40,9 @@ export function cleanMemberEdit(input: MemberEdit): { ok: true; value: MemberEdi
     if (name.length < 2 || name.length > 80) return { ok: false, error: "name" };
     value.name = name;
   }
-  const phone = input.phone?.replace(/\D/g, "");
-  if (phone) {
-    if (!/^0[689]\d{8}$/.test(phone)) return { ok: false, error: "phone" };
+  if (input.phone?.trim()) {
+    const phone = cambodianMobile(input.phone);
+    if (!phone) return { ok: false, error: "phone" };
     value.phone = phone;
   }
   if (input.bankCode) {
@@ -50,7 +51,7 @@ export function cleanMemberEdit(input: MemberEdit): { ok: true; value: MemberEdi
   }
   const account = input.bankAccount?.replace(/\D/g, "");
   if (account) {
-    if (!/^\d{10,15}$/.test(account)) return { ok: false, error: "account" };
+    if (!/^\d{8,16}$/.test(account)) return { ok: false, error: "account" };
     value.bankAccount = account;
   }
   const accountName = input.bankName?.trim();

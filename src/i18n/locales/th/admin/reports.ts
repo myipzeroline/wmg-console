@@ -6,7 +6,7 @@ export const reports = {
   truncated: " (แสดง 2,000 แถวแรก ดาวน์โหลด CSV หรือเลือกช่วงให้สั้นลงเพื่อดูทั้งหมด)",
   empty: "ไม่มีข้อมูลในช่วงนี้",
   total: "รวม",
-  bahtUnit: "บาท",
+  bahtUnit: "USD",
   list: {
     daily: {
       title: "สรุปกำไรขาดทุนรายวัน",

@@ -27,6 +27,7 @@ import {
   transferMoveForMemberAction,
   transferPasswordAction,
 } from "@/server/actions/admin";
+import { CREDITS_PER_DOLLAR, dollarsOfUnits, unitsOfDollars } from "@/lib/credits";
 
 const box = "rounded-control border border-line-strong bg-surface px-3";
 const STATUS_TONE: Record<AdminMove["status"], BadgeTone> = { pending: "warning", unknown: "warning", done: "success", failed: "danger", returned: "neutral" };
@@ -52,8 +53,8 @@ export function TransferGameSettings({ product, name, setting }: { product: Tran
   const [shown, setShown] = useState(setting.shown);
   const [android, setAndroid] = useState(setting.android);
   const [ios, setIos] = useState(setting.ios);
-  const [low, setLow] = useState(String(Math.round(setting.lowCredit / 100)));
-  const changed = shown !== setting.shown || android.trim() !== setting.android || ios.trim() !== setting.ios || Number(low || 0) * 100 !== setting.lowCredit;
+  const [low, setLow] = useState(String(Math.round(dollarsOfUnits(setting.lowCredit))));
+  const changed = shown !== setting.shown || android.trim() !== setting.android || ios.trim() !== setting.ios || unitsOfDollars(Number(low || 0)) !== setting.lowCredit;
   return (
     <form
       className="flex flex-col gap-3"
@@ -465,7 +466,9 @@ function MoveForm({ userId, product, mainBalance, closed }: { userId: number; pr
   const live = product.account?.live;
   const inGame = live?.ok ? live.balance : null;
   const baht = Number(amount);
-  const whole = /^\d+$/.test(amount) && baht >= MIN_MOVE_BAHT;
+  // Whole dollars typed; the smallest move is one game credit (MIN_MOVE_BAHT site credits).
+  const minDollars = Math.max(1, Math.ceil(MIN_MOVE_BAHT / CREDITS_PER_DOLLAR));
+  const whole = /^\d+$/.test(amount) && baht >= minDollars;
   const ready = (all || whole) && note.trim().length >= 3;
   const clear = () => {
     setAmount("");
@@ -478,7 +481,7 @@ function MoveForm({ userId, product, mainBalance, closed }: { userId: number; pr
       onSubmit={async (e) => {
         e.preventDefault();
         if (!ready) return;
-        const shownAmount = all ? (inGame !== null ? money(inGame) : tm.all) : money(baht * 100);
+        const shownAmount = all ? (inGame !== null ? money(inGame) : tm.all) : money(unitsOfDollars(baht));
         const answer = await ask({
           title: fmt(direction === "in" ? tm.moveConfirmIn : tm.moveConfirmOut, { game: product.name }),
           details: [
@@ -523,7 +526,7 @@ function MoveForm({ userId, product, mainBalance, closed }: { userId: number; pr
             value={all ? "" : amount}
             disabled={all}
             onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
-            placeholder={all ? tm.all : String(MIN_MOVE_BAHT)}
+            placeholder={all ? tm.all : String(minDollars)}
             inputMode="numeric"
             autoComplete="off"
             className={`${box} tnum h-11 text-right text-lg font-semibold disabled:bg-panel`}

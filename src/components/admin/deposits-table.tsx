@@ -1,4 +1,3 @@
-import { BankNoticeActions } from "@/components/admin/bank-notices";
 import { ReviewButtons } from "@/components/admin/forms";
 import {
   AccountCell,
@@ -32,14 +31,13 @@ const STATUS_TONE: Record<string, BadgeTone> = { awaiting: "neutral", pending: "
  * deposit, its number (and the gateway's transaction, or the slip), its state and how long crediting took,
  * the channel it came through with who credited it, the account it was paid from, the amounts, the member,
  * and when it was made and credited. It scrolls sideways; what staff can do stays at the right edge.
- * Money in from LINE that no deposit took has a row of its own, to match or close.
  */
 export function DepositsTable({ d, t }: { d: DepositsPage; t: Dict }) {
   const m = t.admin.ops.money;
   const dp = m.deposits;
   const first = (d.filter.page - 1) * d.filter.per;
   // The actions column is pinned to the right edge only while a row on this page has something to do.
-  const manage = d.can.deposit && d.rows.some((r) => (r.kind === "deposit" ? r.status === "pending" : r.status === "review"));
+  const manage = d.can.deposit && d.rows.some((r) => r.status === "pending");
   return (
     <Table minWidth={1360}>
       <thead>
@@ -61,20 +59,15 @@ export function DepositsTable({ d, t }: { d: DepositsPage; t: Dict }) {
         </tr>
       </thead>
       <tbody className="divide-y divide-line">
-        {d.rows.map((r, i) =>
-          r.kind === "deposit" ? (
-            <DepositRow key={`d${r.id}`} no={first + i + 1} r={r} d={d} t={t} manage={manage} />
-          ) : (
-            <NoticeRow key={`n${r.id}`} no={first + i + 1} r={r} d={d} t={t} manage={manage} />
-          ),
-        )}
+        {d.rows.map((r, i) => (
+          <DepositRow key={`d${r.id}`} no={first + i + 1} r={r} d={d} t={t} manage={manage} />
+        ))}
       </tbody>
     </Table>
   );
 }
 
 type Deposit = Extract<DepositListRow, { kind: "deposit" }>;
-type Notice = Extract<DepositListRow, { kind: "notice" }>;
 
 function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: DepositsPage; t: Dict; manage: boolean }) {
   const m = t.admin.ops.money;
@@ -177,76 +170,5 @@ function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: Deposi
         </Td>
       )}
     </tr>
-  );
-}
-
-function NoticeRow({ no, r, d, t, manage }: { no: number; r: Notice; d: DepositsPage; t: Dict; manage: boolean }) {
-  const m = t.admin.ops.money;
-  const dp = m.deposits;
-  const bn = t.admin.content.bankNotices;
-  const waiting = r.status === "review";
-  const act = waiting && d.can.deposit && r.amount !== null;
-  return (
-    <>
-      <tr className={waiting ? WAIT_ROW : undefined}>
-        <NoCell no={no} />
-        <ViewCell refText={null} m={m} />
-        <Td>
-          <Badge tone={waiting ? "warning" : "outline"}>{dp.unmatched}</Badge>
-        </Td>
-        <StatusCell badge={<Badge tone={waiting ? "warning" : "outline"}>{waiting ? dp.noticeStatus.review : dp.noticeStatus.ignored}</Badge>}>
-          <span className="max-w-44 text-xs text-ink-3">
-            {waiting
-              ? r.reason
-                ? (bn.reasons[r.reason as keyof typeof bn.reasons] ?? r.reason)
-                : null
-              : [r.handledNote, r.handler].filter(Boolean).join(" · ")}
-          </span>
-        </StatusCell>
-        <Td align="right">
-          <Figures rows={[{ label: dp.received, value: r.amount === null ? "-" : <Money satang={r.amount} />, strong: true }]} />
-        </Td>
-        <Td>
-          {r.to ? (
-            <LogoName
-              logo={<BankTile code={r.to.bankCode} />}
-              name={`${bankShort(r.to.bankCode, t)} ··${r.to.last4}`}
-              sub={`${dp.channel.notice} · ${bankShort(r.source, t)}`}
-            />
-          ) : (
-            <span className="text-xs text-ink-3">{`${dp.channel.notice} · ${bankShort(r.source, t)}`}</span>
-          )}
-        </Td>
-        <Td>
-          {r.payer ? (
-            <AccountCell bankCode={null} bankText={r.payer.bank} holder={r.payer.name} account={r.payer.account} m={m} />
-          ) : (
-            <span className="text-ink-3">-</span>
-          )}
-        </Td>
-        <Td>
-          <span className="text-ink-3">-</span>
-        </Td>
-        <Td>
-          <Times
-            rows={[
-              { label: m.stamp.created, title: m.stamp.createdTitle, at: r.receivedAt },
-              { label: m.stamp.bank, title: dp.bankTime, at: r.bankAt },
-            ]}
-          />
-        </Td>
-        {manage && <Td align="right" className={STICKY} />}
-      </tr>
-      {/* Matching or closing it gets the whole width under its row: the list of deposits it could be needs room. */}
-      {act && (
-        <tr className={`${WAIT_ROW} border-t-0!`}>
-          <td colSpan={manage ? 10 : 9} className="px-3 pt-0 pb-3">
-            <div className="sticky left-3 max-w-2xl">
-              <BankNoticeActions notice={{ id: r.id, amount: r.amount!, linkable: r.to !== null }} candidates={r.candidates} />
-            </div>
-          </td>
-        </tr>
-      )}
-    </>
   );
 }

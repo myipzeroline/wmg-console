@@ -111,7 +111,7 @@ export const people: typeof th = {
     blockedBanner: "ဤအဖွဲ့ဝင်သည် ပိတ်ပင်စာရင်းတွင် ရှိသည်- စာရင်းသွင်း၊ ဝင်ရောက်နှင့် ငွေထုတ်၍ မရပါ။",
     blockedBy: "{reason} · {staff} {time}",
     points: "စုဆောင်းပွိုင့်",
-    pointsHint: "฿{amount} သွင်းလျှင် {n} ပွိုင့်",
+    pointsHint: "${amount} သွင်းလျှင် {n} ပွိုင့်",
     pointsOff: "ပွိုင့်စနစ် ပိတ်ထားသည်",
     pointsHistory: "ပွိုင့်မှတ်တမ်း",
     noPointMoves: "ပွိုင့် လှုပ်ရှားမှု မရှိသေးပါ",

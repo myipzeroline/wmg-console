@@ -47,7 +47,7 @@ export function WheelForm({ initial, pointRule }: { initial: WheelSettings; poin
         <Field label={ac.cost} value={String(w.cost)} onChange={(v) => setW({ ...w, cost: int(v) })} suffix={ac.pointsUnit} />
         <Field label={ac.dailyLimit} value={String(w.dailyLimit)} onChange={(v) => setW({ ...w, dailyLimit: int(v) })} suffix={ac.timesUnit} />
         <Field label={ac.turnover} value={String(w.turnoverX)} onChange={(v) => setW({ ...w, turnoverX: int(v) })} suffix="×" />
-        <Field label={ac.dailyBudget} value={baht(w.dailyBudget)} onChange={(v) => setW({ ...w, dailyBudget: toSatang(v) })} suffix="฿" />
+        <Field label={ac.dailyBudget} value={baht(w.dailyBudget)} onChange={(v) => setW({ ...w, dailyBudget: toSatang(v) })} suffix="$" />
       </div>
       <p className="mt-1 text-xs text-ink-3">{ac.zeroHint}</p>
 

@@ -110,7 +110,7 @@ export const people = {
     blockedBanner: "สมาชิกนี้อยู่ในรายการบล็อก: สมัคร เข้าสู่ระบบ และถอนเงินไม่ได้",
     blockedBy: "{reason} · โดย {staff} {time}",
     points: "แต้มสะสม",
-    pointsHint: "ฝาก ฿{amount} ได้ {n} แต้ม",
+    pointsHint: "ฝาก ${amount} ได้ {n} แต้ม",
     pointsOff: "ปิดระบบแต้มอยู่",
     pointsHistory: "ประวัติแต้ม",
     noPointMoves: "ยังไม่มีรายการแต้ม",

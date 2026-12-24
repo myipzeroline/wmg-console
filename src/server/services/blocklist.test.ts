@@ -10,7 +10,7 @@ const client = { ip: "203.0.113.7", userAgent: "vitest" };
 async function member(phone: string, account: string, name: string, bankName = name) {
   return (
     await run(
-      "INSERT INTO users (phone, password_hash, name, bank_code, bank_account, bank_name, ref_code, created_at) VALUES (?, 'x', ?, 'kbank', ?, ?, ?, ?)",
+      "INSERT INTO users (phone, password_hash, name, bank_code, bank_account, bank_name, ref_code, created_at) VALUES (?, 'x', ?, 'aba', ?, ?, ?, ?)",
       phone,
       name,
       account,

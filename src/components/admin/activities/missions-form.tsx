@@ -88,7 +88,7 @@ export function MissionsForm({ initial, checkinOn, wheelOn }: { initial: Mission
                         onChange={(e) => patch(i, { target: m.kind === "spin" ? int(e.target.value) : toSatang(e.target.value) })}
                         className={`${box} tnum w-28 text-right`}
                       />
-                      <span className="text-xs text-ink-3">{m.kind === "spin" ? ac.timesUnit : "฿"}</span>
+                      <span className="text-xs text-ink-3">{m.kind === "spin" ? ac.timesUnit : "$"}</span>
                     </span>
                   )}
                 </td>

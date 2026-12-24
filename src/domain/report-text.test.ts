@@ -24,6 +24,7 @@ test("a browser's user agent as staff read it: the system and the app or browser
 
 test("what someone typed to sign in, masked like a phone number for staff who may not contact members", () => {
   expect(maskTyped("0812345678")).toBe("081-xxx-5678");
+  expect(maskTyped("012345678")).toBe("012-xxx-678");
   expect(maskTyped("somchai99")).toBe("so•••9");
   expect(maskTyped("ab")).toBe("•••");
   expect(maskTyped(null)).toBe("-");

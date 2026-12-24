@@ -49,7 +49,8 @@ export interface SiteSettings {
   /** Registration and password reset need an SMS code (needs an SMS provider in the environment). */
   otpRequired: boolean;
   registrationOpen: boolean;
-  lineId: string;
+  /** the admin's Telegram members chat with: "@name" or a https://t.me/+… link, empty while none is set */
+  telegram: string;
   phone: string;
   announcement: string;
   /** The announcement in other languages; empty falls back to the Thai text. */
@@ -65,8 +66,8 @@ export const DEFAULT_SITE: SiteSettings = {
   demoMode: false,
   otpRequired: false,
   registrationOpen: true,
-  lineId: "@pussykh",
-  phone: "02-000-0000",
+  telegram: "",
+  phone: "",
   announcement: "ยอดฝากที่อนุมัติแล้วเข้าเครดิตเกมส์ของคุณอัตโนมัติ เลือกเกมส์แล้วเล่นได้ทันทีบนเว็บ",
   announcementI18n: {
     en: "Approved deposits go straight into your game credit. Pick a game and play right away on the site.",

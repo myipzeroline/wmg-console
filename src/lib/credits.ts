@@ -1,0 +1,63 @@
+/**
+ * Members hold credits; the money that crosses a bank is US dollars. Every stored amount is hundredths of a
+ * credit (columns and older code still say satang, from the Thai site this began as), so AMB SuperAPI's
+ * two-decimal credits stay exact. NEXT_PUBLIC_CREDITS_PER_DOLLAR (default 10): $1 deposited is that many
+ * credits, and that many credits withdraw $1. The same in both apps and in the browser (it is public);
+ * never change it once members hold credit.
+ *
+ * Shared verbatim between the back office and the member site (src/lib/credits.ts): change both together.
+ */
+
+/** The money members pay in and are paid out in. */
+export const SITE_CURRENCY = "USD";
+
+const configured = Number(process.env.NEXT_PUBLIC_CREDITS_PER_DOLLAR);
+/** Credits per dollar, both ways. */
+export const CREDITS_PER_DOLLAR = Number.isInteger(configured) && configured >= 1 && configured <= 1000 ? configured : 10;
+
+/** Stored units (hundredths of a credit) in one cent. */
+export const UNITS_PER_CENT = CREDITS_PER_DOLLAR;
+
+/** Whole cents → stored units. */
+export const unitsOfCents = (cents: number) => Math.round(cents) * UNITS_PER_CENT;
+/** Dollars → stored units, rounded to the cent. */
+export const unitsOfDollars = (dollars: number) => unitsOfCents(Math.round(dollars * 100));
+/** Stored units → whole cents, rounded down: never more than is held. */
+export const centsOfUnits = (units: number) => Math.floor(units / UNITS_PER_CENT);
+/** Stored units → dollars. */
+export const dollarsOfUnits = (units: number) => units / 100 / CREDITS_PER_DOLLAR;
+/** Stored units → credits. */
+export const creditsOfUnits = (units: number) => units / 100;
+/** Whether stored units come to a whole number of cents (what a bank transfer can carry). */
+export const isWholeCents = (units: number) => Number.isInteger(units) && units % UNITS_PER_CENT === 0;
+
+/** "12.5" or "12.50" → 1250 cents; null unless a positive amount with at most two decimals. */
+export function centsOfDollarText(text: string): number | null {
+  const t = text.replace(/[\s,$]/g, "");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(t)) return null;
+  const [whole, part = ""] = t.split(".");
+  const cents = Number(whole) * 100 + Number(part.padEnd(2, "0"));
+  return cents > 0 ? cents : null;
+}
+
+const grouped = (n: number, digits: number) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** "$1,234.50" (cents always shown); `sign` puts + before a gain. */
+export function formatDollars(units: number, { sign = false }: { sign?: boolean } = {}): string {
+  const cents = Math.round(Math.abs(units) / UNITS_PER_CENT);
+  const prefix = units < 0 ? "-" : sign && units > 0 ? "+" : "";
+  return `${prefix}$${grouped(cents / 100, 2)}`;
+}
+
+/** "1,234.5": credits with the decimals they have (at most two). */
+export function formatCredits(units: number, { sign = false, decimals }: { sign?: boolean; decimals?: 0 | 2 } = {}): string {
+  const abs = Math.abs(units) / 100;
+  const prefix = units < 0 ? "-" : sign && units > 0 ? "+" : "";
+  const text =
+    decimals === 0
+      ? grouped(Math.floor(abs), 0)
+      : decimals === 2
+        ? grouped(abs, 2)
+        : abs.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return prefix + text;
+}

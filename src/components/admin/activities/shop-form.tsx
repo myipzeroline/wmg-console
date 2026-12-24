@@ -106,7 +106,7 @@ export function ShopForm({ initial, wheel, pointRule }: { initial: ShopSettings;
         </Button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Field label={ac.dailyBudget} value={baht(s.dailyBudget)} onChange={(v) => setS({ ...s, dailyBudget: toSatang(v) })} suffix="฿" />
+        <Field label={ac.dailyBudget} value={baht(s.dailyBudget)} onChange={(v) => setS({ ...s, dailyBudget: toSatang(v) })} suffix="$" />
         <Field label={ac.shopPerMember} value={String(s.perMemberDaily)} onChange={(v) => setS({ ...s, perMemberDaily: int(v) })} suffix={ac.timesUnit} />
         <Field label={ac.turnover} value={String(s.turnoverX)} onChange={(v) => setS({ ...s, turnoverX: int(v) })} suffix="×" />
       </div>
@@ -116,7 +116,7 @@ export function ShopForm({ initial, wheel, pointRule }: { initial: ShopSettings;
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Field label={ac.withinDays} value={String(s.withinDays)} onChange={(v) => setS({ ...s, withinDays: int(v) })} disabled={!s.requireDeposit} />
-        <Field label={ac.minDeposit} value={baht(s.minDeposit)} onChange={(v) => setS({ ...s, minDeposit: toSatang(v) })} suffix="฿" disabled={!s.requireDeposit} />
+        <Field label={ac.minDeposit} value={baht(s.minDeposit)} onChange={(v) => setS({ ...s, minDeposit: toSatang(v) })} suffix="$" disabled={!s.requireDeposit} />
       </div>
       <p className="mt-1 text-xs text-ink-3">{ac.shopHint}</p>
     </ActivityCard>
