@@ -56,7 +56,10 @@ describe("abateleg (ABA KHQR, matched from Telegram)", () => {
       payUrl: "https://abax.chokprathan.com/pay/Q2x1",
       expiresAt: Date.parse("2026-12-01T06:30:00.000Z"),
       sandbox: false,
+      account: null,
     });
+    // The account it is on, when abateleg says (its ABA or Woori account): staff link it to a site bank account.
+    expect(toPayin({ id: "x", status: "pending", account_id: 7, bank: "woori" })?.account).toEqual({ id: "7", bank: "WOORI" });
     expect(toPayin({ id: "x", status: "pending", amount: "12.505" })?.amount).toBe(-1);
     expect(toPayin({ id: "x", status: "pending", pay_url: "http://insecure" })?.payUrl).toBeNull();
     expect(toPayin({ status: "paid" })).toBeNull();

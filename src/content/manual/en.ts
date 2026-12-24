@@ -91,7 +91,7 @@ export const manual: Manual = {
           id: "dash-gateway",
           href: "/dashboard/gateway",
           title: "Payment gateway summary",
-          what: "KHQR deposits (abateleg): how many requests, how many were paid, a chart, and a breakdown by channel.",
+          what: "KHQR deposits (zerogatepayKH): how many requests, how many were paid, a chart, and a breakdown by channel.",
         },
         {
           id: "dash-activities",
@@ -123,10 +123,10 @@ export const manual: Manual = {
           id: "deposits",
           href: "/deposits",
           title: "Deposits",
-          what: "Members' deposits on every channel in one table. Each row shows it all: the number, the status and how long it took, the channel and references, the payer, the account the money went into, the amount asked and what really came in, and the times. KHQR deposits abateleg confirms are credited by themselves without a check.",
+          what: "Members' deposits on every channel in one table. Each row shows it all: the number, the status and how long it took, the channel and references, the payer, the account the money went into, the amount asked and what really came in, and the times. KHQR deposits zerogatepayKH confirms are credited by themselves without a check.",
           steps: [
             "The “To check” tab has the deposits waiting to be checked, whenever they came. The page opens on it while anything waits. The number on the “Deposits” menu is this tab's count: what is checked or closed no longer counts, and it updates by itself every 15 seconds.",
-            "A deposit to check: open the ABA or Woori app (or abateleg's console) and check the money really arrived and matches to the cent. If it does, press “Approve”; if you can't find the money or the amount is different, press “Reject” with a reason (the member sees it).",
+            "A deposit to check: open the ABA or Woori app (or zerogatepayKH's console) and check the money really arrived and matches to the cent. If it does, press “Approve”; if you can't find the money or the amount is different, press “Reject” with a reason (the member sees it).",
             "Money in without a deposit: check the amount, the payer and the account it came into. If it is a member's deposit, press “Match to a deposit” and choose it (the one the system thinks it is carries “Most likely”). If it isn't a deposit, or it was sent back, press “Close” with a reason.",
             "Search by deposit number, member name or phone, payer name or amount. A deposit number (pasted whole, with or without hyphens) is found in any period; anything else within the period chosen.",
             "Choose the period, the tab and how many rows “Per page” at the top. Press a number or the eye button to see the full record.",
@@ -136,6 +136,7 @@ export const manual: Manual = {
             "Approved money lands in the member's main balance at once and can be played straight away: nothing is moved into a game separately.",
             "A member with a red “Blocked” badge matches the blocklist: make sure before you do anything.",
             "A deposit that was already approved is only matched to money in later: it is never credited twice.",
+            "A deposit marked “Held credit” came in while the customer was under a condition: the money is in, waiting for them to top it up on their home page.",
           ],
         },
         {
@@ -184,6 +185,10 @@ export const manual: Manual = {
             "The games part: see the game username, bets waiting for a result, and the latest games. Members have no separate game account or password: the game system makes the player on their first game.",
             "Check a member's game play: in the games part press “Check play”, then pick the days (31 at most), a provider, or “Wins”, “Waiting” or “Refunded/voided”. Every transaction the game system took from or paid into the member's balance is listed, with the balance before and after; find one by its bet or round number. Press “Replay”, then “Open replay”, to see that round in the provider's own records.",
             "“Manage account”: suspend or reactivate, block, or close the account.",
+            "“Add member”: sign up a customer who can't do it on the site. Enter the phone; a password is made for you (tick it for the customer to set their own after the first sign-in); add the bank account, the referrer and the source, then copy the message for the customer and send it by Telegram.",
+            "Referrers: search with what the customer says, the phone (part of it will do), a name, an invite code or a member number. For a member without one, press “Add referrer” on their page: it can be set once, and commission starts with the first day not yet paid.",
+            "Press “By referrer” to list only the friends one member brought in (level 1 or 2), and pick a source to list only the members from it.",
+            "The credit guard on a member's page: the condition they are under, their held credit and their conditions so far. Press “Lift condition / top up held credit” with a reason to free them and put the held credit into their balance at once (the turnover left can be cleared too).",
           ],
           careful: [
             "Make sure it really is the member before you change their phone or bank account.",
@@ -263,6 +268,7 @@ export const manual: Manual = {
           ],
           careful: [
             "Copy the callback URL into the game system's back office (the agent in use). If it is wrong, members can open games but can't bet.",
+            "The AMB credit left shows on this page and on the overview. Always set the Telegram alert line: when the credit runs out, members can't play AMB's games. If it says AMB won't give the credit, add the server's IP shown to the agent's IP list in AMB's back office.",
             "A provider turned off disappears for members, but rounds already in play still settle as usual.",
             "A bet limit applies the next time a member opens a game; a game already open keeps its limit. An amount outside what the provider accepts stops members opening that provider's games, so open one of its games after every change.",
           ],
@@ -375,6 +381,18 @@ export const manual: Manual = {
             "A link's code cannot change once made. To stop one, press “Put away”: the link stops counting, but the members it brought still count for it.",
           ],
         },
+        {
+          id: "sources",
+          href: "/sources",
+          title: "Sign-up sources",
+          what: "What members pick when they sign up to say where they heard of the site (Facebook, TikTok, a friend…); staff pick it when they sign a customer up. The report on sources members named shows what each brought.",
+          steps: [
+            "Press “Add source”, name it, and give the names members see in other languages.",
+            "Put them in order with the arrows: members see them in this order. Press a member count to list those members.",
+            "Turn “Members must pick a source to sign up” on or off as you need.",
+          ],
+          careful: ["Put away a source you no longer use: the members who picked it still count in the report."],
+        },
       ],
     },
     {
@@ -385,10 +403,10 @@ export const manual: Manual = {
           id: "banks",
           href: "/banks",
           title: "Site bank accounts",
-          what: "The site's accounts staff pay withdrawals from, and the site's balances. Members deposit by abateleg's KHQR only, so these accounts are never shown to members to transfer to. Balances move by themselves when a withdrawal is recorded as paid.",
+          what: "The site's accounts staff pay withdrawals from, and the site's balances. Members deposit by zerogatepayKH's KHQR only, so these accounts are never shown to members to transfer to. Balances move by themselves when a withdrawal is recorded as paid.",
           steps: [
             "Compare the balances with the banking apps regularly.",
-            "If a balance needs correcting (a bank fee, or deposits abateleg took into the ABA / Woori account), press “Adjust” and always give a reason.",
+            "If a balance needs correcting (a bank fee, or deposits zerogatepayKH took into the ABA / Woori account), press “Adjust” and always give a reason.",
             "Put accounts in order with the arrows on each card.",
           ],
         },
@@ -402,14 +420,16 @@ export const manual: Manual = {
           id: "payments",
           href: "/payments",
           title: "Payment gateways",
-          what: "The site's only way to deposit: members scan a KHQR locked to their amount, abateleg reads the ABA or Woori notice from Telegram, and the credit goes in by itself, no slip. Staff still pay withdrawals themselves.",
+          what: "The site's only way to deposit: members scan a KHQR locked to their amount, zerogatepayKH reads the ABA or Woori notice from Telegram, and the credit goes in by itself, no slip. Staff still pay withdrawals themselves.",
           steps: [
-            "In abateleg's console: add the ABA / Woori accounts and pair their Telegram groups until they show as ready to receive, then create an API key (Key ID mk_… and secret) and a webhook secret (whsec_…).",
-            "Press “Add payment gateway”, choose ABA KHQR (Telegram) and enter the Key ID, the secret and the webhook secret (once saved they are never shown again). Live mode only.",
-            "Put the callback link (https://wmg8.net/api/payments/abateleg/payin/…) into abateleg's console as the webhook URL, then press “Test connection”: it shows the shop and the accounts ready to receive.",
+            "In zerogatepayKH's console: add the ABA / Woori accounts and pair their Telegram groups until they show as ready to receive, then create an API key (Key ID mk_… and secret) and a webhook secret (whsec_…).",
+            "Press “Add payment gateway”, choose zerogatepayKH and enter the Key ID, the secret and the webhook secret (once saved they are never shown again). Live mode only.",
+            "Put the callback link (https://wmg8.net/api/payments/abateleg/payin/…) into zerogatepayKH's console as the webhook URL, then press “Test connection”: it shows the shop and the accounts ready to receive.",
             "Switch it on, then try a small deposit from a test member.",
+            "In the add or edit form, press “Fetch accounts from zerogatepayKH” to see the shop's ABA and Woori accounts, and tick the ones “Shown to members”: members pick the bank they pay into when they deposit.",
+            "For each account, pick the site bank account the money lands in (add the shop's ABA / Woori accounts on Site bank accounts first; with several, pick the right one), then save: that account's balance goes up by itself each time a deposit through it is credited. Whether an account is ready updates by itself every 5 minutes.",
           ],
-          careful: ["It takes real money as soon as it is on.", "If abateleg's staff undo a wrong match (payment.unlinked), a deposit already credited must be checked and taken back by hand on the member's page."],
+          careful: ["It takes real money as soon as it is on.", "If zerogatepayKH's staff undo a wrong match (payment.unlinked), a deposit already credited must be checked and taken back by hand on the member's page."],
         },
       ],
     },
@@ -422,6 +442,15 @@ export const manual: Manual = {
           href: "/settings",
           title: "Site settings",
           what: "The admin's Telegram members chat with (the site's only contact channel), whether sign-ups are open, minimum and maximum deposits and withdrawals in dollars, the cashback rate, and referral commission.",
+          steps: [
+            "Credit guard (bottom of the page): tick “Credit guard on”, enter in dollars the line a customer's credit must fall under to be free (1 dollar = 10 credits), and choose which credit puts a customer under a condition: deposit promotion bonuses and coupons, claimed cashback, activities.",
+            "While a customer is under a condition, deposits (automatic or approved by staff), credit added by staff, VIP bonuses and tournament prizes wait as “Held credit” on their home page, and they top it up themselves once their credit is under the line. Claiming cashback or referral earnings, coupons, the wheel, the point shop and the welcome reward wait until they are free.",
+            "Tick “Turnover done also frees the member” to free customers who finish a promotion's or an activity's turnover without waiting for their credit to fall under the line.",
+          ],
+          careful: [
+            "Freed by falling under the line, the turnover left is cleared. Credit in Pussy888 / 918Kiss counts too; while a game's credit can't be read, the customer stays under the condition.",
+            "Once the credit guard is off, customers with held credit can top it up at once; nothing is lost.",
+          ],
         },
         {
           id: "popup",
@@ -518,7 +547,7 @@ export const manual: Manual = {
     items: [
       {
         q: "A member says they transferred, but the credit hasn't arrived",
-        a: "Open Deposits and search by name, phone or deposit number: the row shows its status and what really came in. If it isn't there, ask the member for proof of the payment and look for that amount in abateleg's console or the ABA / Woori app: the amount must match to the cent.",
+        a: "Open Deposits and search by name, phone or deposit number: the row shows its status and what really came in. If it isn't there, ask the member for proof of the payment and look for that amount in zerogatepayKH's console or the ABA / Woori app: the amount must match to the cent.",
       },
       {
         q: "A member withdrew but hasn't received the money",

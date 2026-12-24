@@ -51,6 +51,8 @@ export interface SiteSettings {
   registrationOpen: boolean;
   /** the admin's Telegram members chat with: "@name" or a https://t.me/+… link, empty while none is set */
   telegram: string;
+  /** a member must say where they heard of the site (a sign-up source) to sign up, while there are any */
+  sourceRequired: boolean;
   phone: string;
   announcement: string;
   /** The announcement in other languages; empty falls back to the Thai text. */
@@ -67,6 +69,7 @@ export const DEFAULT_SITE: SiteSettings = {
   otpRequired: false,
   registrationOpen: true,
   telegram: "",
+  sourceRequired: true,
   phone: "",
   announcement: "ยอดฝากที่อนุมัติแล้วเข้าเครดิตเกมส์ของคุณอัตโนมัติ เลือกเกมส์แล้วเล่นได้ทันทีบนเว็บ",
   announcementI18n: {

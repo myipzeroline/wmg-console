@@ -989,10 +989,84 @@ export const MIGRATIONS: Migration[] = [
     name: "payment gateway webhook secret",
     statements: ["ALTER TABLE payment_gateways ADD COLUMN IF NOT EXISTS webhook_secret TEXT NULL AFTER api_secret"],
   },
+  {
+    // Where members say they heard of the site (staff keep the list, members pick one when they sign up), who on the
+    // staff signed a member up (NULL: the member did), and the deposit channels of a gateway with several accounts
+    // (abateleg: ABA and Woori), each paying into a site bank account so its balance follows the money.
+    version: 38,
+    name: "sign-up sources, members signed up by staff, gateway channels",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS signup_sources (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(60) NOT NULL,
+        i18n TEXT NULL,
+        sort INT NOT NULL DEFAULT 0,
+        active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        archived_at BIGINT NULL,
+        KEY signup_sources_list (archived_at, sort)
+      ) ${T}`,
+      `INSERT INTO signup_sources (name, i18n, sort, active, created_at, updated_at)
+       SELECT * FROM (
+         SELECT 'Facebook' AS name, NULL AS i18n, 1 AS sort, 1 AS active, ${Date.UTC(2026, 11, 24)} AS c, ${Date.UTC(2026, 11, 24)} AS u UNION ALL
+         SELECT 'TikTok', NULL, 2, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)} UNION ALL
+         SELECT 'Telegram', NULL, 3, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)} UNION ALL
+         SELECT 'YouTube', NULL, 4, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)} UNION ALL
+         SELECT 'Google', NULL, 5, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)} UNION ALL
+         SELECT ${sqlText("เพื่อนแนะนำ")}, ${sqlText(JSON.stringify({ en: "A friend", km: "មិត្តភក្តិណែនាំ", lo: "ໝູ່ແນະນຳ", my: "သူငယ်ချင်း အကြံပြု" }))}, 6, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)} UNION ALL
+         SELECT ${sqlText("อื่นๆ")}, ${sqlText(JSON.stringify({ en: "Other", km: "ផ្សេងៗ", lo: "ອື່ນໆ", my: "အခြား" }))}, 7, 1, ${Date.UTC(2026, 11, 24)}, ${Date.UTC(2026, 11, 24)}
+       ) seed WHERE NOT EXISTS (SELECT 1 FROM signup_sources)`,
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_source_id INT NULL",
+      "ALTER TABLE users ADD KEY IF NOT EXISTS users_signup_source (signup_source_id, created_at)",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by INT NULL",
+      "ALTER TABLE payment_gateways ADD COLUMN IF NOT EXISTS channels TEXT NULL AFTER max_amount",
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS gateway_channel VARCHAR(20) NULL AFTER gateway_id",
+    ],
+  },
+  {
+    // The credit guard (domain/credit-guard.ts). On the member: the condition they are under (promotion, cashback or
+    // activity), what it came from and since when; and the credit waiting for them while they are ("เครดิตรอเติม":
+    // deposits, prizes), with the turnover and the condition it brings along when they top it up. member_conditions
+    // keeps every condition, how and when it ended. A deposit credited to held credit, and when it was topped up.
+    // The ledger's wallet for held credit.
+    version: 39,
+    name: "the credit guard: conditions and held credit",
+    statements: [
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS condition_source VARCHAR(20) NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS condition_note VARCHAR(120) NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS condition_since BIGINT NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS held_balance BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS held_turnover BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS held_source VARCHAR(20) NULL",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS held_note VARCHAR(120) NULL",
+      `CREATE TABLE IF NOT EXISTS member_conditions (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        source VARCHAR(20) NOT NULL,
+        note VARCHAR(120) NULL,
+        ref VARCHAR(40) NULL,
+        started_at BIGINT NOT NULL,
+        ended_at BIGINT NULL,
+        ended_by VARCHAR(10) NULL,
+        credit_left BIGINT NULL,
+        turnover_cleared BIGINT NULL,
+        actor_id INT NULL,
+        KEY member_conditions_user (user_id, started_at),
+        KEY member_conditions_open (ended_at, started_at),
+        CONSTRAINT member_conditions_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ${T}`,
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS held_at BIGINT NULL",
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS released_at BIGINT NULL",
+      "ALTER TABLE transactions MODIFY COLUMN wallet ENUM('balance','cashback','affiliate','held') COLLATE utf8mb4_unicode_ci NOT NULL",
+    ],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */
 export const APP_TABLES = [
+  "member_conditions",
+  "signup_sources",
   "member_welcome",
   "member_games",
   "campaign_days",

@@ -16,6 +16,8 @@ import { sendTelegramTick } from "./telegram";
 import { pushWaiting, sendBroadcastTick, sendPushTick } from "./push";
 import { reconcileMoves } from "./transfer-games";
 import { syncTransferStats, transferAlerts, TRANSFER_SYNC_EVERY } from "./transfer-stats";
+import { ambCreditAlert } from "./amb-credit";
+import { syncGatewayChannels } from "./payment-gateways";
 
 /**
  * Background work: expire deposits, credit deposits paid through a payment gateway or matched from the banks'
@@ -34,6 +36,8 @@ type State = {
   lastVerify?: number;
   lastGameStats?: number;
   lastTransferStats?: number;
+  lastAmbCredit?: number;
+  lastChannels?: number;
   ticking: boolean;
   gaming: boolean;
   paying?: boolean;
@@ -58,6 +62,10 @@ const TRANSFER_LOCK = "wmg-console:transfer-games";
 export const schedulerEnabled = () => process.env.SCHEDULER !== "off";
 
 const TICK_MS = 20_000;
+/** How often the AMB agent's credit is checked against the line staff set (games page). */
+const AMB_CREDIT_EVERY = 10 * 60_000;
+/** How often the gateways' accounts are read again (abateleg: which ABA and Woori accounts are ready). */
+const CHANNELS_EVERY = 5 * 60_000;
 /** Between ticks, how often to look for payment-gateway news: a paid deposit is credited within seconds. */
 const PAY_WATCH_MS = 3_000;
 const PRUNE_EVERY = 60 * 60_000;
@@ -99,6 +107,15 @@ export async function tick(now = Date.now()) {
         state.lastStats = now;
         // Summaries are rebuilt on read when stale, so a failure here only costs speed, never numbers.
         await job("stats rollup", () => rollupStats(now));
+      }
+      if (now - (state.lastAmbCredit ?? 0) >= AMB_CREDIT_EVERY) {
+        state.lastAmbCredit = now;
+        await job("amb credit alert", () => ambCreditAlert(now));
+      }
+      if (now - (state.lastChannels ?? 0) >= CHANNELS_EVERY) {
+        state.lastChannels = now;
+        // Which of abateleg's ABA and Woori accounts can take money now: members only see the ready ones.
+        await job("gateway channels", () => tolerateMissingColumn(() => syncGatewayChannels(), 0));
       }
       await run(
         "INSERT INTO system_status (name, `value`, updated_at) VALUES ('scheduler', ?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`), updated_at = VALUES(updated_at)",

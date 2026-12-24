@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ambAllowUnsigned, ambBetLimits, ambCallbackUrl, ambGames, ambHidden, ambLogin, ambPrefix, ambProducts, ambReady, ambReplay, ambStatus } from "./amb";
+import { ambAllowUnsigned, ambBetLimits, ambCallbackUrl, ambGames, ambHidden, ambLogin, ambPrefix, ambProducts, ambReady, ambReplay, ambStatus, creditOf } from "./amb";
 
 const KEY = "secret-key-123";
 const fetch = vi.fn();
@@ -178,5 +178,23 @@ describe("AMB client", () => {
     expect(error).toMatchObject({ name: "AmbError" });
     expect(String(error)).toContain("/seamless/betTransactionReplay failed");
     expect(String(error)).not.toMatch(/gz000777|bet-555/);
+  });
+});
+
+describe("the agent's credit at AMB (/seamless/getAgentCredit)", () => {
+  test("read whatever shape the answer has: a number, a number in text, or under a credit-like name", () => {
+    expect(creditOf(12345.67)).toBe(12345.67);
+    expect(creditOf("9800.5")).toBe(9800.5);
+    expect(creditOf({ credit: 1500 })).toBe(1500);
+    expect(creditOf({ agentCredit: "250.25", currency: "THB" })).toBe(250.25);
+    expect(creditOf({ Balance: 99 })).toBe(99);
+    expect(creditOf({ agent: { username: "x", credit: 42 } })).toBe(42);
+  });
+
+  test("none when the answer holds no credit", () => {
+    expect(creditOf(null)).toBeNull();
+    expect(creditOf({ username: "x" })).toBeNull();
+    expect(creditOf("abc")).toBeNull();
+    expect(creditOf([1, 2])).toBeNull();
   });
 });

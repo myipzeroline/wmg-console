@@ -51,6 +51,9 @@ type DepositRow = {
   bonus: number | null;
   promotion_id: number | null;
   status: "awaiting" | "pending" | "approved" | "rejected" | "expired";
+  /** migration 39: credited to the member's held credit (credit guard), and when they topped it up */
+  held_at: number | null;
+  released_at: number | null;
   method: string | null;
   slip: string | null;
   note: string | null;
@@ -114,6 +117,7 @@ export async function getDepositsPage(params: Params) {
     dIds.length
       ? q<DepositRow>(
           `SELECT d.id, d.ref, d.user_id, d.amount, d.bonus, d.promotion_id, d.status, d.method, d.slip, d.note, d.created_at, d.reviewed_at, d.reviewed_by,
+             d.held_at, d.released_at,
              d.gateway_txn_id, d.gateway_status, g.name AS g_name, g.mode AS g_mode, g.provider AS g_provider, g.logo AS g_logo,
              a.bank_code AS a_bank, a.account_no AS a_no, a.account_name AS a_name, COALESCE(e.username, e.name) AS reviewer,
              u.name, u.phone, u.bank_code AS u_bank, u.bank_account AS u_account, u.bank_name AS u_bank_name,
@@ -151,6 +155,8 @@ export async function getDepositsPage(params: Params) {
       amount: Number(d.amount),
       bonus: Number(d.bonus ?? 0),
       promo: d.promotion_id !== null,
+      /** credited to held credit while the member was under a condition (credit guard): still waiting, or topped up */
+      held: d.held_at === null ? null : d.released_at === null ? ("waiting" as const) : ("released" as const),
       /** what came in, when the bank reported it */
       received: d.n_amount === null ? null : Number(d.n_amount),
       payer: d.from_name || d.from_account ? { name: d.from_name, account: d.from_account, bank: d.from_bank } : null,

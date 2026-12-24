@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { SITE_CURRENCY, centsOfUnits, isWholeCents, unitsOfCents } from "@/lib/credits";
-import type { Callback, CheckResult, CreateOutcome, GatewayCreds, Payin, PayinState, Provider } from "./providers";
+import type { Callback, CheckResult, CreateOutcome, GatewayCreds, Payin, PayinState, Provider, ChannelAccount } from "./providers";
 
 /**
  * abateleg, the ABA KHQR payments service (~/Documents/abateleg, https://abax.chokprathan.com): it reads ABA and
@@ -80,6 +80,7 @@ export function toPayin(raw: unknown): Payin | null {
     payUrl: typeof r.pay_url === "string" && r.pay_url.startsWith("https://") ? r.pay_url : null,
     expiresAt: Number.isFinite(expires) ? expires : null,
     sandbox: false,
+    account: (typeof r.account_id === "number" || typeof r.account_id === "string") && String(r.account_id) ? { id: String(r.account_id), bank: String(r.bank ?? "ABA").toUpperCase() } : null,
   };
 }
 
@@ -122,18 +123,32 @@ async function call(
   };
 }
 
+/** The shop's accounts (ABA or Woori) as GET /v1/accounts lists them. */
+async function listAccounts(c: GatewayCreds): Promise<{ ok: true; accounts: ChannelAccount[] } | { ok: false; code: string; message: string }> {
+  const res = await call(c, "GET", "/v1/accounts");
+  if (!res.ok) return { ok: false, code: res.code, message: res.message };
+  const accounts = (Array.isArray(res.data) ? res.data : [])
+    .map(record)
+    .filter((a): a is Record<string, unknown> => !!a && Number.isInteger(a.id))
+    .map((a) => ({
+      id: String(a.id),
+      bank: String(a.bank ?? "ABA").toUpperCase().slice(0, 20),
+      label: typeof a.label === "string" ? a.label.slice(0, 100) : "",
+      name: typeof a.name === "string" ? a.name.slice(0, 100) : "",
+      ready: a.ready === true,
+    }))
+    .sort((a, b) => Number(a.id) - Number(b.id));
+  return { ok: true, accounts };
+}
+
 /** The shop's accounts that can take money now (ABA or Woori), kept a minute per key. */
 const accountCache = new Map<string, { at: number; ids: number[] }>();
 async function readyAccounts(c: GatewayCreds): Promise<{ ok: true; ids: number[] } | { ok: false; code: string; message: string }> {
   const kept = accountCache.get(c.apiKey);
   if (kept && Date.now() - kept.at < ACCOUNTS_TTL_MS) return { ok: true, ids: kept.ids };
-  const res = await call(c, "GET", "/v1/accounts");
-  if (!res.ok) return { ok: false, code: res.code, message: res.message };
-  const ids = (Array.isArray(res.data) ? res.data : [])
-    .map(record)
-    .filter((a): a is Record<string, unknown> => !!a && a.ready === true && Number.isInteger(a.id))
-    .map((a) => Number(a.id))
-    .sort((a, b) => a - b);
+  const list = await listAccounts(c);
+  if (!list.ok) return list;
+  const ids = list.accounts.filter((a) => a.ready).map((a) => Number(a.id));
   accountCache.set(c.apiKey, { at: Date.now(), ids });
   return { ok: true, ids };
 }
@@ -159,9 +174,11 @@ const FINAL = new Set([
   "no_free_amount",
 ]);
 
+/** Shown to staff and members as zerogatepayKH, the name and logo it carries for this site. */
 export const abateleg: Provider = {
-  label: "ABA KHQR (Telegram)",
-  logo: "abateleg.webp",
+  label: "zerogatepayKH",
+  logo: "zerogatepay.webp",
+  wordmark: "zerogatepay-wordmark.webp",
   webhookSecret: true,
 
   // No sandbox keys: a test install has its own address (ABATELEG_API_URL).
@@ -178,12 +195,15 @@ export const abateleg: Provider = {
     if (!isWholeCents(r.amount) || r.amount <= 0) return { ok: false, reason: "rejected", code: "invalid_request", message: "the amount is not whole cents" };
     const accounts = await readyAccounts(c);
     if (!accounts.ok) return { ok: false, reason: "rejected", code: accounts.code, message: accounts.message };
-    if (accounts.ids.length === 0) return { ok: false, reason: "rejected", code: "no_active_account", message: "no ABA or Woori account is ready to take money" };
+    // The bank the member chose: only its accounts staff show on the site.
+    const allowed = r.accountIds?.length ? new Set(r.accountIds) : null;
+    const ids = allowed ? accounts.ids.filter((id) => allowed.has(String(id))) : accounts.ids;
+    if (ids.length === 0) return { ok: false, reason: "rejected", code: "no_active_account", message: "no account of that bank is ready to take money" };
     const body: Record<string, unknown> = {
       order_ref: r.ref,
       amount: (centsOfUnits(r.amount) / 100).toFixed(2),
       currency: SITE_CURRENCY,
-      account_id: pick(accounts.ids, r.ref),
+      account_id: pick(ids, r.ref),
       ttl_sec: TTL_SEC,
       customer_ref: r.customerKey,
     };
@@ -196,6 +216,8 @@ export const abateleg: Provider = {
     // Anything else (no answer, already paid, in progress, a reference in use) may have created it: look it up first.
     return { ok: false, reason: FINAL.has(res.code) ? "rejected" : "unknown", code: res.code, message: res.message };
   },
+
+  channels: listAccounts,
 
   async getPayin(c, by) {
     const res = by.txnId

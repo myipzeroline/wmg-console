@@ -100,6 +100,7 @@ export const shell: typeof th = {
     popup: "ປັອບອັບປະກາດ",
     push: "ສົ່ງແຈ້ງເຕືອນຫາສະມາຊິກ",
     campaigns: "ລິ້ງແຄມເປນ",
+    sources: "ແຫຼ່ງທີ່ມາການສະໝັກ",
     manual: "ຄູ່ມືການນຳໃຊ້",
   },
   denied: {
@@ -148,7 +149,7 @@ export const shell: typeof th = {
     "members.delete": "ປິດ ຫຼື ເປີດບັນຊີສະມາຊິກຄືນ",
     "members.points": "ເພີ່ມ/ຫຼຸດແຕ້ມສະມາຊິກ",
     "members.block": "ບລັອກສະມາຊິກ (ບັນຊີທະນາຄານ ເບີໂທ ຊື່)",
-    "chats.view": "ອ່ານແຊັດ LINE ທີ່ບັນທຶກໄວ້",
+    "members.create": "ສະໝັກສະມາຊິກໃຫ້ລູກຄ້າຈາກຫຼັງບ້ານ",
     "finance.view": "ເບິ່ງລາຍການຝາກຖອນ",
     "finance.deposit": "ອະນຸມັດ ຫຼື ປະຕິເສດລາຍການຝາກ",
     "finance.withdraw": "ອະນຸມັດ ຫຼື ປະຕິເສດລາຍການຖອນ",

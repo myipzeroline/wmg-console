@@ -1,6 +1,7 @@
 import "server-only";
 import { DEFAULT_ACTIVITIES } from "@/domain/activities";
 import { DEFAULT_BANK_LIST } from "@/domain/banks";
+import { DEFAULT_GUARD } from "@/domain/credit-guard";
 import { DEFAULT_DEPOSIT_RULES } from "@/domain/deposit-accounts";
 import { DEFAULT_TRANSFER_GAMES } from "@/domain/transfer-games";
 import { DEFAULT_LOGIN_POPUP } from "@/domain/login-popup";
@@ -31,6 +32,10 @@ const DEFAULTS = {
   ticker: DEFAULT_TICKER,
   /** the announcements members see in a popup when they sign in (popup page) */
   loginPopup: DEFAULT_LOGIN_POPUP,
+  /** the AMB agent's credit below which the team's Telegram is told, in stored units (0: no alert; games page) */
+  amb: { lowCredit: 0 },
+  /** the credit guard: no new credit while a member is under a condition (domain/credit-guard; settings page) */
+  guard: DEFAULT_GUARD,
   /** staff chats for deposits matched from bank notifications (Telegram page); the bot token is sealed */
   telegram: { enabled: false, token: null as string | null, matchedChat: "", alertsChat: "" },
 };

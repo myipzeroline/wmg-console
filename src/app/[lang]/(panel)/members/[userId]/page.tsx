@@ -22,6 +22,8 @@ import { BankLogo } from "@/components/admin/bank-logo";
 import { MemberTransferCard, TransferMovesTable } from "@/components/admin/transfer-games";
 import { GamePlayButton } from "@/components/admin/game-play-check";
 import { getMemberTransferGames } from "@/server/data/transfer-games";
+import { SetReferrer } from "@/components/admin/set-referrer";
+import { GuardRelease } from "@/components/admin/credit-guard";
 
 export const generateMetadata = () => titled((t) => t.admin.people.member.title);
 
@@ -211,6 +213,17 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
         </Figure>
       </dl>
 
+      {data.guard && (data.guard.on || data.guard.condition || data.guard.held.amount > 0 || data.guard.history.length > 0) && (
+        <GuardSection
+          guard={data.guard}
+          d={d}
+          member={`${user.name || "-"} (${user.phone ?? `#${user.id}`})`}
+          userId={user.id}
+          turnover={Number(user.turnover_required)}
+          canRelease={data.can.adjust && !closed}
+        />
+      )}
+
       <div className={cn("mb-6 grid grid-cols-1 gap-6 lg:items-start", canAdjustAny && "lg:grid-cols-[380px_minmax(0,1fr)]")}>
         {canAdjustAny && (
           <MemberAdjust
@@ -239,13 +252,32 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
                 <span className="tnum tracking-[0.04em]">{user.bank_account ?? "-"}</span>
               </InfoRow>
               <InfoRow label={mc.accountName}>{user.bank_name ?? "-"}</InfoRow>
-              {upline && (
-                <InfoRow label={mb.upline}>
-                  <Link href={`/members/${upline.id}`} className="text-brand hover:underline">
-                    {upline.name} ({upline.phone})
-                  </Link>
-                </InfoRow>
-              )}
+              <InfoRow label={mb.upline}>
+                {upline ? (
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <Link href={`/members/${upline.id}`} className="text-brand hover:underline">
+                      {upline.name || "-"} ({upline.phone ?? `#${upline.id}`})
+                    </Link>
+                    <Link href={`/members?ref=${upline.id}`} className="text-xs text-ink-3 hover:underline">
+                      {mb.referrer.friendsOf}
+                    </Link>
+                  </span>
+                ) : data.can.edit && !closed ? (
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span className="text-ink-3">{mb.referrer.none}</span>
+                    <SetReferrer userId={user.id} member={`${user.name || "-"} (${user.phone ?? `#${user.id}`})`} />
+                  </span>
+                ) : (
+                  <span className="text-ink-3">{mb.referrer.none}</span>
+                )}
+              </InfoRow>
+              <InfoRow label={mb.referrer.friends}>
+                <Link href={`/members?ref=${user.id}`} className="text-brand hover:underline">
+                  {mb.referrer.seeFriends}
+                </Link>
+              </InfoRow>
+              <InfoRow label={mb.referrer.source}>{data.origin.source ?? <span className="text-ink-3">{mb.referrer.noSource}</span>}</InfoRow>
+              {data.origin.createdBy && <InfoRow label={mb.referrer.createdBy}>{data.origin.createdBy}</InfoRow>}
               <InfoRow label={mb.deposits}>
                 <Money satang={totals.deposits} />
               </InfoRow>
@@ -348,7 +380,9 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
                     <span className="block font-medium">
                       {d.ledger.tx[t.type as keyof typeof d.ledger.tx] ?? t.type}
                       {t.wallet !== "balance" && (
-                        <span className="ml-1.5 text-xs text-ink-3">({t.wallet === "cashback" ? mb.cashbackWallet : mb.affiliateWallet})</span>
+                        <span className="ml-1.5 text-xs text-ink-3">
+                          ({t.wallet === "cashback" ? mb.cashbackWallet : t.wallet === "held" ? mb.guard.held : mb.affiliateWallet})
+                        </span>
                       )}
                     </span>
                     <span className="block text-xs text-ink-3">
@@ -513,5 +547,117 @@ function HistoryLabel({ text, count, limit }: { text: string; count: number; lim
       {text}
       <span className="tnum rounded-full bg-panel px-2 text-xs text-ink-2">{count >= limit ? `${limit}+` : count}</span>
     </>
+  );
+}
+
+type MemberGuard = NonNullable<NonNullable<Awaited<ReturnType<typeof getMember>>>["guard"]>;
+type Dict = Awaited<ReturnType<typeof getI18n>>["t"];
+
+/**
+ * The credit guard on a member's page: the condition they are under and the line, the credit held for them and
+ * what it brings along when topped up, staff's release (members.adjust), and their latest conditions.
+ */
+function GuardSection({ guard, d, member, userId, turnover, canRelease }: { guard: MemberGuard; d: Dict; member: string; userId: number; turnover: number; canRelease: boolean }) {
+  const g = d.admin.people.member.guard;
+  const sourceName = (s: string | null) => (s && s in g.sources ? g.sources[s as keyof typeof g.sources] : (s ?? "-"));
+  const c = guard.condition;
+  const tone = c?.status === "bound" ? "warning" : "neutral";
+  const release = canRelease && (c !== null || guard.held.amount > 0);
+  return (
+    <section aria-labelledby="credit-guard" className="mb-6 rounded-card border border-line bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="credit-guard" className="text-lg font-semibold">
+            {g.title}
+          </h2>
+          <p className="text-sm text-ink-3">{guard.on ? fmt(g.line, { amount: formatBaht(guard.line) }) : g.off}</p>
+        </div>
+        {release && <GuardRelease userId={userId} member={member} held={guard.held.amount} turnover={turnover} />}
+      </div>
+      <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-control border border-line px-3 py-2.5">
+          <dt className="text-xs text-ink-3">{g.condition}</dt>
+          <dd className="mt-1 text-sm">
+            {c ? (
+              <>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge tone={tone}>{sourceName(c.source)}</Badge>
+                  {c.note && <span className="font-medium">{c.note}</span>}
+                </span>
+                <span className="mt-1 block text-xs text-ink-3">
+                  {g.status[c.status]}
+                  {c.since ? ` · ${fmt(g.since, { time: formatStamp(c.since) })}` : ""}
+                </span>
+              </>
+            ) : (
+              <span className="text-ink-3">{g.none}</span>
+            )}
+          </dd>
+        </div>
+        <div className="rounded-control border border-line px-3 py-2.5">
+          <dt className="text-xs text-ink-3">{g.held}</dt>
+          <dd className="mt-1 text-sm">
+            {guard.held.amount > 0 ? (
+              <>
+                <Money satang={guard.held.amount} className="text-base font-semibold text-warning" />
+                {guard.held.turnover > 0 && (
+                  <span className="mt-1 block text-xs text-ink-3">
+                    {guard.held.source
+                      ? fmt(g.heldBrings, { turnover: formatBaht(guard.held.turnover), source: sourceName(guard.held.source) })
+                      : fmt(g.heldTurnover, { turnover: formatBaht(guard.held.turnover) })}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-ink-3">{g.heldNone}</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+      {guard.history.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-brand">{g.history}</summary>
+          <Table className="mt-2">
+            <thead>
+              <tr>
+                <Th>{g.colSource}</Th>
+                <Th>{g.colStart}</Th>
+                <Th>{g.colEnd}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {guard.history.map((h) => (
+                <tr key={h.id}>
+                  <Td>
+                    <span className="font-medium">{sourceName(h.source)}</span>
+                    {h.note && <span className="block text-xs text-ink-3">{h.note}</span>}
+                  </Td>
+                  <Td className="whitespace-nowrap tnum">{formatStamp(h.startedAt)}</Td>
+                  <Td>
+                    {h.endedAt === null ? (
+                      <Badge tone="warning">{g.open}</Badge>
+                    ) : (
+                      <>
+                        <span className="whitespace-nowrap tnum">{formatStamp(h.endedAt)}</span>
+                        <span className="block text-xs text-ink-3">
+                          {[
+                            h.endedBy && h.endedBy in g.ended ? g.ended[h.endedBy as keyof typeof g.ended] : h.endedBy,
+                            h.actor,
+                            h.endedBy === "bust" && h.creditLeft !== null ? fmt(g.creditLeft, { amount: formatBaht(h.creditLeft) }) : null,
+                            h.turnoverCleared > 0 ? fmt(g.cleared, { amount: formatBaht(h.turnoverCleared) }) : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </details>
+      )}
+    </section>
   );
 }

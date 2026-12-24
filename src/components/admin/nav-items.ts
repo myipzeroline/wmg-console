@@ -54,6 +54,7 @@ type ItemKey =
   | "popup"
   | "push"
   | "campaigns"
+  | "sources"
   | "theme"
   | "branding"
   | "settings"
@@ -206,6 +207,8 @@ export const NAV: Section[] = [
       { href: "/push", key: "push", need: "promotions.manage" },
       // A link per advert, and what each brought: sign-ups, bank accounts, first and repeat deposits per channel
       { href: "/campaigns", key: "campaigns", need: "promotions.manage", also: ["reports.view"] },
+      // Where members heard of the site: the list they pick from when they sign up
+      { href: "/sources", key: "sources", need: "promotions.manage" },
     ],
   },
   {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ChannelList } from "@/components/admin/gateway-channels";
 import { AddGateway, CopyLink, GatewayLogoTools, GatewayTools } from "@/components/admin/payment-gateways";
 import { Table, Td, Th } from "@/components/admin/ui";
 import { Badge, Card, Money, PageHeader, SectionTitle, Skeleton, type BadgeTone } from "@/components/ui/primitives";
@@ -71,7 +72,7 @@ async function Body() {
           <li>{p.setup4}</li>
         </ol>
       </Card>
-      {data.can.manage && data.secretReady && <AddGateway providers={data.providers} />}
+      {data.can.manage && data.secretReady && <AddGateway providers={data.providers} siteAccounts={data.siteAccounts} />}
 
       <section aria-labelledby="gateways">
         <SectionTitle id="gateways">{p.list}</SectionTitle>
@@ -131,8 +132,9 @@ async function Body() {
                     {g.callback.payout && <CopyLink label={p.payoutUrl} value={g.callback.payout} />}
                   </div>
                 )}
+                {g.hasChannels && <ChannelList channels={g.channels} siteAccounts={data.siteAccounts} />}
                 {data.can.manage && <GatewayLogoTools gateway={g} />}
-                {data.can.manage && <GatewayTools gateway={g} providers={data.providers} />}
+                {data.can.manage && <GatewayTools gateway={g} providers={data.providers} siteAccounts={data.siteAccounts} />}
               </Card>
             ))}
           </div>

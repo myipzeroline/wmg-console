@@ -84,7 +84,8 @@ export const PENDING_GRACE = 90_000;
 export const NOT_FOUND_AFTER = 3 * 60_000;
 
 const clip = (s: string | null | undefined, n: number) => (s ? s.slice(0, n) : null);
-const lockName = (userId: number) => `wmg:transfer:${userId}`;
+/** One move per member at a time; the credit guard holds it too while it reads the games' credit (credit-guard.ts). */
+export const moveLock = (userId: number) => `wmg:transfer:${userId}`;
 
 /* ---------- accounts ---------- */
 
@@ -111,7 +112,7 @@ export async function ensureAccount(userId: number, product: TransferProduct, no
   const member = await q1<{ phone: string | null; role: string; status: string }>("SELECT phone, role, status FROM users WHERE id = ?", userId);
   if (!member || member.role !== "member" || member.status !== "active") return { ok: false, error: "member" };
   const r = await withLock(
-    lockName(userId),
+    moveLock(userId),
     async (): Promise<EnsureResult> => {
       const again = await accountOf(userId, product);
       if (again) return { ok: true, account: again, created: false };
@@ -292,7 +293,7 @@ export async function moveIn(userId: number, product: TransferProduct, amount: n
   if (!account) return { ok: false, error: "none" };
   if (account.status !== "active") return { ok: false, error: "disabled" };
   const r = await withLock(
-    lockName(userId),
+    moveLock(userId),
     async (): Promise<MoveResult> => {
       if ((await openMoves(userId)).length > 0) return { ok: false, error: "open" };
       const now = Date.now();
@@ -386,7 +387,7 @@ export async function moveOut(userId: number, product: TransferProduct, amount: 
   const account = await accountOf(userId, product);
   if (!account) return { ok: false, error: "none" };
   const r = await withLock(
-    lockName(userId),
+    moveLock(userId),
     async (): Promise<MoveResult> => {
       if ((await openMoves(userId)).length > 0) return { ok: false, error: "open" };
       const member = await q1<{ status: string; role: string }>("SELECT status, role FROM users WHERE id = ?", userId);

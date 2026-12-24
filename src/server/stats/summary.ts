@@ -40,10 +40,12 @@ export async function queues() {
 
 /** Money members hold in the website's wallets (the games play with the main balance itself). */
 export async function liabilities() {
-  const r = await q1<{ b: number | null; c: number | null; a: number | null; n: number }>(
-    "SELECT SUM(balance) AS b, SUM(cashback_balance) AS c, SUM(affiliate_balance) AS a, COUNT(*) AS n FROM users WHERE role = 'member' AND is_simulated = 0",
+  const r = await q1<{ b: number | null; c: number | null; a: number | null; h: number | null; n: number }>(
+    `SELECT SUM(balance) AS b, SUM(cashback_balance) AS c, SUM(affiliate_balance) AS a, SUM(held_balance) AS h, COUNT(*) AS n
+     FROM users WHERE role = 'member' AND is_simulated = 0`,
   );
-  return { balance: Number(r?.b ?? 0), cashback: Number(r?.c ?? 0), affiliate: Number(r?.a ?? 0), members: Number(r?.n ?? 0) };
+  // held: credit the credit guard holds for members under a condition (migration 39), theirs all the same
+  return { balance: Number(r?.b ?? 0), cashback: Number(r?.c ?? 0), affiliate: Number(r?.a ?? 0), held: Number(r?.h ?? 0), members: Number(r?.n ?? 0) };
 }
 
 /**

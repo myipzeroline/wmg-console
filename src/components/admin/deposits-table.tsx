@@ -95,7 +95,18 @@ function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: Deposi
           )}
         </RefCell>
       </Td>
-      <StatusCell badge={<Badge tone={STATUS_TONE[r.status] ?? "neutral"}>{dp.status[r.status]}</Badge>}>
+      <StatusCell
+        badge={
+          <>
+            <Badge tone={STATUS_TONE[r.status] ?? "neutral"}>{dp.status[r.status]}</Badge>
+            {r.held && (
+              <Badge tone={r.held === "waiting" ? "warning" : "outline"}>
+                {dp.held[r.held]}
+              </Badge>
+            )}
+          </>
+        }
+      >
         {r.creditedAt !== null || r.status === "pending" || r.status === "awaiting" ? (
           <span className="text-xs whitespace-nowrap text-ink-3">
             {r.creditedAt !== null ? durationText(r.creditedAt - r.createdAt, m) : fmt(m.waited, { time: durationText(d.serverNow - r.createdAt, m) })}

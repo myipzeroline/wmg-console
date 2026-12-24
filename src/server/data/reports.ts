@@ -14,28 +14,7 @@ import { serverI18n } from "@/i18n/server";
 import { requireEmployee } from "@/server/session";
 import { requestRef } from "@/domain/reference";
 import { NOW_REPORTS, OPENING_PERIOD, REPORT_EXTRA, type ReportId } from "@/domain/reports";
-import {
-  checkins,
-  commissions,
-  expenses,
-  firstDeposits,
-  levelUps,
-  memberEdits,
-  missions,
-  monthly,
-  noDeposit,
-  points,
-  promoClaims,
-  providers,
-  redemptions,
-  signIns,
-  sources,
-  topMoney,
-  turnover,
-  vouchers,
-  welcome,
-  wheel,
-} from "./reports-more";
+import { checkins, commissions, expenses, firstDeposits, levelUps, memberEdits, missions, monthly, noDeposit, points, promoClaims, providers, redemptions, referrers, signIns, signupSources, sources, topMoney, turnover, vouchers, welcome, wheel } from "./reports-more";
 import { getSettings } from "@/server/services/settings";
 import { ambPrefix } from "@/server/amb";
 import { ambUsername, productName } from "@/domain/game-products";
@@ -637,6 +616,10 @@ export async function getReport(id: ReportId, input: { period?: string; from?: s
         return topMoney(range, viewer, R);
       case "sources":
         return sources(range, R);
+      case "signupsources":
+        return signupSources(range, R);
+      case "referrers":
+        return referrers(range, viewer, R);
       case "firstdeposits":
         return firstDeposits(range, viewer, R);
       case "nodeposit":

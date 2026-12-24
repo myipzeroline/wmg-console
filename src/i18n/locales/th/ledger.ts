@@ -15,6 +15,7 @@ export const ledger = {
     game_in: "เติมเครดิตเข้าเกมส์",
     game_out: "ดึงเครดิตออกจากเกมส์",
     level_bonus: "โบนัสเลื่อนระดับ VIP",
+    held_release: "เติมเครดิตรอเติม",
   },
   banks: {
     aba: { name: "ABA Bank", short: "ABA" },

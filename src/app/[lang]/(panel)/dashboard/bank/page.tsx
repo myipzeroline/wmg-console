@@ -196,9 +196,14 @@ async function DashboardBody({ searchParams }: { searchParams: PageProps<"/[lang
           <Card className="p-4">
             <h2 className="mb-3 font-semibold text-ink">{db.owed}</h2>
             <p className="text-3xl font-semibold text-ink">
-              <Money satang={d.owed.balance + d.owed.cashback + d.owed.affiliate} decimals="auto" />
+              <Money satang={d.owed.balance + d.owed.cashback + d.owed.affiliate + d.owed.held} decimals="auto" />
             </p>
             <p className="mt-1 text-sm text-ink-2">{fmt(db.owedNote, { n: formatNumber(d.owed.members) })}</p>
+            {d.owed.held > 0 && (
+              <p className="mt-1 text-sm text-ink-2">
+                {t.admin.ops.ledger.wallets.held}: <Money satang={d.owed.held} decimals="auto" />
+              </p>
+            )}
             <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-line pt-3 text-sm">
               <div>
                 <dt className="text-ink-3">{db.mainWallet}</dt>

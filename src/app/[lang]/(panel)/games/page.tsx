@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { GameTable } from "@/components/admin/game-table";
+import { AmbCreditLine } from "@/components/admin/amb-credit";
 import { GameSyncButton } from "@/components/admin/games-admin";
 import { Table, Td, Th } from "@/components/admin/ui";
 import { CopyButton } from "@/components/ui/action-button";
@@ -10,6 +11,7 @@ import { CATEGORIES } from "@/domain/game-products";
 import { fmt, formatDate, formatDateTime, formatNumber } from "@/i18n/format";
 import { getI18n, titled } from "@/i18n/rsc";
 import { getAdminGames } from "@/server/data/admin";
+import { ambCreditNow } from "@/server/services/amb-credit";
 
 export const generateMetadata = () => titled((t) => t.admin.content.games.title);
 
@@ -28,6 +30,8 @@ export default async function AdminGamesPage() {
 async function GamesBody() {
   const [data, { lang, t }] = await Promise.all([getAdminGames(), getI18n()]);
   const ga = t.admin.content.games;
+  // After the page's own permission check (getAdminGames): AMB's answer is kept a minute.
+  const credit = await ambCreditNow();
   return (
     <div className="flex flex-col gap-8">
       {!data.ready && <p className="rounded-card border border-warning bg-warning-soft px-4 py-3 text-sm">{ga.notReady}</p>}
@@ -50,6 +54,26 @@ async function GamesBody() {
           </div>
           {data.callbackUrl && <CopyButton text={data.callbackUrl} />}
         </div>
+        {credit.state !== "off" && (
+          <div className="flex w-full flex-wrap items-start gap-4 border-t border-line pt-3 text-sm">
+            <div className="mr-auto min-w-0">
+              <p className="text-ink-3">{ga.ambCredit}</p>
+              {credit.state === "ok" ? (
+                <p className={credit.low ? "font-semibold text-danger" : "font-semibold"}>
+                  <span className="tnum text-lg">{fmt(ga.ambCreditValue, { credits: (credit.units / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</span>{" "}
+                  <span className="tnum font-normal text-ink-3">(<Money satang={credit.units} />)</span>
+                  {credit.low && <span className="ml-2 text-xs">{ga.ambLow}</span>}
+                </p>
+              ) : credit.state === "ip" ? (
+                <p className="text-warning">{fmt(ga.ambCreditIp, { ip: credit.ip })}</p>
+              ) : (
+                <p className="text-warning">{fmt(ga.ambCreditError, { message: credit.message })}</p>
+              )}
+              <p className="text-xs text-ink-3">{fmt(ga.ambCreditAt, { time: formatDateTime(credit.at, lang) })}</p>
+            </div>
+            <AmbCreditLine line={credit.line} />
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="game-products">

@@ -1,7 +1,8 @@
 import "server-only";
 import { q1, run, tx } from "@/server/db";
 
-export type WalletKind = "balance" | "cashback" | "affiliate";
+/** "held": credit waiting while a member is under the credit guard's condition (เครดิตรอเติม, credit-guard.ts) */
+export type WalletKind = "balance" | "cashback" | "affiliate" | "held";
 
 /**
  * Ledger types. With AMB's seamless wallet the games play with the main balance itself: money that reaches the main
@@ -24,12 +25,15 @@ export type TxType =
   /** credit won with points (lucky wheel, point shop) */
   | "game"
   /** paid once when a member reaches a VIP level */
-  | "level_bonus";
+  | "level_bonus"
+  /** held credit topped up into the main balance: out of "held", into "balance", under one reference */
+  | "held_release";
 
 export const WALLET_COLUMN: Record<WalletKind, string> = {
   balance: "balance",
   cashback: "cashback_balance",
   affiliate: "affiliate_balance",
+  held: "held_balance",
 };
 
 export class InsufficientFundsError extends Error {

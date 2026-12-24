@@ -62,6 +62,13 @@ export function MemberTable({ members, view, lang, t }: { members: Row[]; view: 
                     <span className="tnum whitespace-nowrap text-ink-2">{m.phone ?? "-"}</span>
                     {m.gameUser ? <span className="font-mono">{m.gameUser}</span> : <Badge tone="outline">{mm.noGame}</Badge>}
                   </span>
+                  {(m.referrer || m.source || m.createdBy) && (
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
+                      {m.referrer && <span className="truncate">{fmt(mm.row.referredBy, { name: m.referrer.name || m.referrer.phone || `#${m.referrer.id}` })}</span>}
+                      {m.source && <Badge tone="outline">{m.source}</Badge>}
+                      {m.createdBy && <span className="truncate">{fmt(mm.row.byStaff, { name: m.createdBy })}</span>}
+                    </span>
+                  )}
                 </span>
               </span>
               <span className="flex items-center justify-between gap-3 xl:block">

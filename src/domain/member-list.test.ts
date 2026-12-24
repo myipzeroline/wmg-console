@@ -1,12 +1,21 @@
 import { describe, expect, test } from "vitest";
-import { memberListHref, memberSearchWhere, parseMemberList } from "./member-list";
+import { memberFilterWhere, memberListHref, memberSearchWhere, parseMemberList } from "./member-list";
 
 test("an empty address is the first page of everyone, newest first", () => {
-  expect(parseMemberList({})).toEqual({ q: "", status: "all", sort: "joined", limit: 50, page: 1 });
+  expect(parseMemberList({})).toEqual({ q: "", status: "all", sort: "joined", limit: 50, page: 1, ref: null, refLevel: 1, source: null });
 });
 
 test("unknown or repeated values fall back to the defaults", () => {
-  expect(parseMemberList({ status: "x", sort: "id;drop", page: "-2", q: ["a", "b"] })).toEqual({ q: "", status: "all", sort: "joined", limit: 50, page: 1 });
+  expect(parseMemberList({ status: "x", sort: "id;drop", page: "-2", q: ["a", "b"] })).toEqual({
+    q: "",
+    status: "all",
+    sort: "joined",
+    limit: 50,
+    page: 1,
+    ref: null,
+    refLevel: 1,
+    source: null,
+  });
   expect(parseMemberList({ page: "1.5" }).page).toBe(1);
 });
 
@@ -69,5 +78,31 @@ describe("the search box", () => {
 
   test("LIKE wildcards typed in the box are taken literally", () => {
     expect(memberSearchWhere("50%_x")?.params[0]).toBe("%50\\%\\_x%");
+  });
+});
+
+describe("one referrer's friends, one sign-up source", () => {
+  test("read from the address; a level-2 view needs a referrer; source 0 is 'none given'", () => {
+    expect(parseMemberList({ ref: "42" })).toMatchObject({ ref: 42, refLevel: 1 });
+    expect(parseMemberList({ ref: "42", level: "2" })).toMatchObject({ ref: 42, refLevel: 2 });
+    expect(parseMemberList({ level: "2" })).toMatchObject({ ref: null, refLevel: 1 });
+    expect(parseMemberList({ ref: "0" }).ref).toBeNull();
+    expect(parseMemberList({ ref: "x1" }).ref).toBeNull();
+    expect(parseMemberList({ source: "0" }).source).toBe(0);
+    expect(parseMemberList({ source: "3" }).source).toBe(3);
+    expect(parseMemberList({ source: "-3" }).source).toBeNull();
+  });
+
+  test("kept in links, and a change of either starts again at page 1", () => {
+    const view = parseMemberList({ ref: "42", level: "2", source: "3", page: "2" });
+    expect(memberListHref(view, { page: 3 })).toBe("/members?ref=42&level=2&source=3&page=3");
+    expect(memberListHref(view, { ref: null })).toBe("/members?source=3");
+  });
+
+  test("as a condition: the referrer at the level asked, the source or none", () => {
+    expect(memberFilterWhere({ ref: null, refLevel: 1, source: null })).toBeNull();
+    expect(memberFilterWhere({ ref: 42, refLevel: 1, source: null })).toEqual({ sql: "u.upline1_id = ?", params: [42] });
+    expect(memberFilterWhere({ ref: 42, refLevel: 2, source: 3 })).toEqual({ sql: "u.upline2_id = ? AND u.signup_source_id = ?", params: [42, 3] });
+    expect(memberFilterWhere({ ref: null, refLevel: 1, source: 0 })).toEqual({ sql: "u.signup_source_id IS NULL", params: [] });
   });
 });

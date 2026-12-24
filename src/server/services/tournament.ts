@@ -3,8 +3,8 @@ import { placings, type TournamentSettings } from "@/domain/activities";
 import { WEEK_GRACE_MS } from "@/domain/weekly-cashback";
 import { addDays, dayStartMs } from "@/core/rules/time";
 import { q, q1, run, tolerateMissingTable, tx } from "@/server/db";
+import { giveCredit, guarded } from "./credit-guard";
 import { getSetting } from "./settings";
-import { move } from "./wallet";
 
 /**
  * The weekly tournament's money side. Standings come from the daily stats summed from the games' transactions.
@@ -116,23 +116,33 @@ export async function settleWeek(weekKey: string, actorId: number, now = Date.no
  * Pay one settled place: the prize into the member's main balance as an activity prize (with its turnover),
  * playable at once. The row moves from pending to paid in the same transaction, so it pays once.
  */
-export async function payPlace(id: number, actorId: number, now = Date.now()): Promise<{ ok: true; userId: number; prize: number; week: string; rank: number } | { ok: false; error: "gone" | "inactive" }> {
-  const paid = await tx(async () => {
-    const r = await q1<{ user_id: number; prize: number; turnover_x: number; week_key: string; place: number; status: string }>(
-      "SELECT user_id, prize, turnover_x, week_key, place, status FROM tournament_results WHERE id = ? FOR UPDATE",
-      id,
-    );
-    if (!r || r.status !== "pending") return { ok: false as const, error: "gone" as const };
-    const userId = Number(r.user_id);
-    const u = await q1<{ status: string }>("SELECT status FROM users WHERE id = ? FOR UPDATE", userId);
-    if (u?.status !== "active") return { ok: false as const, error: "inactive" as const };
-    const prize = Number(r.prize);
-    await run("UPDATE tournament_results SET status = 'paid', decided_by = ?, decided_at = ? WHERE id = ?", actorId, now, id);
-    await move(userId, "balance", prize, "game", { ref: `TN${r.week_key}-${r.place}`, note: `รางวัลทัวร์นาเมนต์ อันดับ ${r.place} สัปดาห์ ${r.week_key}`, now, actorId });
-    if (Number(r.turnover_x) > 0) await run("UPDATE users SET turnover_required = turnover_required + ? WHERE id = ?", prize * Number(r.turnover_x), userId);
-    return { ok: true as const, userId, prize, week: r.week_key, rank: Number(r.place) };
-  });
-  return paid;
+export async function payPlace(
+  id: number,
+  actorId: number,
+  now = Date.now(),
+): Promise<{ ok: true; userId: number; prize: number; week: string; rank: number; held: boolean } | { ok: false; error: "gone" | "inactive" }> {
+  const owner = await q1<{ user_id: number }>("SELECT user_id FROM tournament_results WHERE id = ?", id);
+  if (!owner) return { ok: false, error: "gone" };
+  const userId = Number(owner.user_id);
+  // The member's row is locked first; under a condition, the prize waits as held credit (credit-guard.ts).
+  return guarded(
+    userId,
+    async (guard) => {
+      const r = await q1<{ user_id: number; prize: number; turnover_x: number; week_key: string; place: number; status: string }>(
+        "SELECT user_id, prize, turnover_x, week_key, place, status FROM tournament_results WHERE id = ? FOR UPDATE",
+        id,
+      );
+      if (!r || r.status !== "pending" || Number(r.user_id) !== userId) return { ok: false as const, error: "gone" as const };
+      const u = await q1<{ status: string }>("SELECT status FROM users WHERE id = ?", userId);
+      if (u?.status !== "active") return { ok: false as const, error: "inactive" as const };
+      const prize = Number(r.prize);
+      await run("UPDATE tournament_results SET status = 'paid', decided_by = ?, decided_at = ? WHERE id = ?", actorId, now, id);
+      const note = `รางวัลทัวร์นาเมนต์ อันดับ ${r.place} สัปดาห์ ${r.week_key}`;
+      const into = await giveCredit(guard, userId, prize, "game", { ref: `TN${r.week_key}-${r.place}`, note, actorId, turnover: prize * Math.max(0, Number(r.turnover_x)), source: "activity" });
+      return { ok: true as const, userId, prize, week: r.week_key, rank: Number(r.place), held: into === "held" };
+    },
+    { now },
+  );
 }
 
 /** Decide not to pay a settled place (say, play that broke the rules), with the reason. */

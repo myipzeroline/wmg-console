@@ -100,6 +100,7 @@ export const shell: typeof th = {
     popup: "ផុបអាប់សេចក្តីប្រកាស",
     push: "ផ្ញើការជូនដំណឹងទៅសមាជិក",
     campaigns: "តំណយុទ្ធនាការ",
+    sources: "ប្រភពនៃការចុះឈ្មោះ",
     manual: "សៀវភៅណែនាំ",
   },
   denied: {
@@ -148,7 +149,7 @@ export const shell: typeof th = {
     "members.delete": "បិទ ឬបើកគណនីសមាជិកឡើងវិញ",
     "members.points": "បន្ថែម ឬកាត់ពិន្ទុសមាជិក",
     "members.block": "ហាមឃាត់សមាជិក (គណនីធនាគារ ទូរស័ព្ទ ឈ្មោះ)",
-    "chats.view": "អានការជជែក LINE ដែលបានរក្សាទុក",
+    "members.create": "ចុះឈ្មោះសមាជិកឱ្យអតិថិជនពីផ្ទៃខាងក្រោយ",
     "finance.view": "មើលការដាក់ និងដកប្រាក់",
     "finance.deposit": "អនុម័ត ឬបដិសេធការដាក់ប្រាក់",
     "finance.withdraw": "អនុម័ត ឬបដិសេធការដកប្រាក់",

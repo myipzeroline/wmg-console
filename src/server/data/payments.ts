@@ -6,6 +6,8 @@ import { q, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { gameSecretReady } from "@/server/game-secret";
 import { memberSiteUrl } from "@/server/member-site";
 import { PROVIDER_IDS, providerOf, type CheckResult } from "@/server/payments/providers";
+import { hasSandbox } from "@/server/payments/rules";
+import { readChannels, type GatewayChannel } from "@/server/payments/channels";
 import { openGatewaySecret } from "@/server/payments/secret";
 import { can } from "@/server/services/employee-auth";
 import { requireEmployee } from "@/server/session";
@@ -41,6 +43,10 @@ export interface GatewayView {
   logoSrc: string | null;
   /** an uploaded logo rather than the provider's own */
   customLogo: boolean;
+  /** the provider has several accounts of its own members can pick between (abateleg: ABA and Woori) */
+  hasChannels: boolean;
+  /** those accounts as last read, with staff's choices */
+  channels: GatewayChannel[];
 }
 
 /** An uploaded logo, else the provider's own (public/static/gateways). */
@@ -82,6 +88,7 @@ type Row = {
   checked_at: number | null;
   check_result: string | null;
   logo: string | null;
+  channels: string | null;
 };
 
 function readCheck(raw: string | null): CheckResult | null {
@@ -104,7 +111,7 @@ export async function getPaymentsPage() {
   const rows = await tolerateMissingTable(
     () =>
       q<Row>(
-        "SELECT id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, sort, checked_at, check_result, logo FROM payment_gateways WHERE archived_at IS NULL ORDER BY sort, id",
+        "SELECT id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, sort, checked_at, check_result, logo, channels FROM payment_gateways WHERE archived_at IS NULL ORDER BY sort, id",
       ),
     [],
   );
@@ -133,8 +140,17 @@ export async function getPaymentsPage() {
       check: readCheck(r.check_result),
       logoSrc: gatewayLogoSrc(r.provider, r.logo),
       customLogo: !!r.logo,
+      hasChannels: !!providerOf(r.provider)?.channels,
+      channels: readChannels(r.channels),
     };
   });
+  // The site bank accounts a channel can pay into (their balance follows the deposits credited through it); this
+  // page's viewers (banks.view) see them on the bank accounts page too.
+  const siteAccounts = (
+    await q<{ id: number; bank_code: string; account_no: string; account_name: string; kind: string }>(
+      "SELECT id, bank_code, account_no, account_name, kind FROM bank_accounts WHERE archived_at IS NULL ORDER BY sort, id",
+    )
+  ).map((a) => ({ id: Number(a.id), bankCode: a.bank_code, accountNo: a.account_no, accountName: a.account_name, kind: a.kind }));
   const fullPhone = can(viewer, "members.contact");
   // Before migration 17 there is neither the table nor the deposit columns.
   const recent = await tolerateMissingTable(
@@ -167,9 +183,21 @@ export async function getPaymentsPage() {
     https: site?.startsWith("https://") ?? false,
     providers: PROVIDER_IDS.map((id) => {
       const provider = providerOf(id);
-      return { id, label: provider?.label ?? id, min: dollarsOfUnits(provider?.limits.min ?? 0), max: dollarsOfUnits(provider?.limits.max ?? 0), webhookSecret: !!provider?.webhookSecret };
+      return {
+        id,
+        label: provider?.label ?? id,
+        min: dollarsOfUnits(provider?.limits.min ?? 0),
+        max: dollarsOfUnits(provider?.limits.max ?? 0),
+        webhookSecret: !!provider?.webhookSecret,
+        /** it has sandbox keys (abateleg has none: live only) */
+        sandbox: hasSandbox(id),
+        /** it has several accounts members pick between (abateleg: ABA, Woori) */
+        channels: !!provider?.channels,
+      };
     }),
     gateways,
+    /** the site bank accounts a deposit channel can pay into (staff who set gateways up) */
+    siteAccounts,
     recent: recent.map(
       (d): GatewayDepositView => ({
         id: d.id,

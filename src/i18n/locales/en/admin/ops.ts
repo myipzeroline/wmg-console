@@ -20,7 +20,7 @@ export const ops: typeof th = {
     newer: "Newer",
     older: "Older",
     page: "Page {n}",
-    wallets: { balance: "Main wallet", cashback: "Cashback", affiliate: "Referral" },
+    wallets: { balance: "Main wallet", cashback: "Cashback", affiliate: "Referral", held: "Held credit" },
   },
   money: {
     perPage: "Per page",
@@ -38,9 +38,10 @@ export const ops: typeof th = {
     hours: "{h} h {m} min",
     days: "{n} days",
     deposits: {
+      held: { waiting: "Held credit", released: "Held, topped up" },
       title: "Deposits",
       description:
-        "Members' deposits. KHQR payments abateleg confirms are credited by themselves; check, credit and refuse deposits from here.",
+        "Members' deposits. KHQR payments zerogatepayKH confirms are credited by themselves; check, credit and refuse deposits from here.",
       search: "Search a deposit number, member name or phone, payer name or amount",
       reviewHint: "Every deposit waiting to be checked, whatever the period",
       views: {

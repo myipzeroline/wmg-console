@@ -16,6 +16,7 @@ export const ledger: typeof th = {
     game_in: "Credit moved into the game",
     game_out: "Credit taken out of the game",
     level_bonus: "VIP level-up bonus",
+    held_release: "Held credit topped up",
   },
   banks: {
     aba: { name: "ABA Bank", short: "ABA" },

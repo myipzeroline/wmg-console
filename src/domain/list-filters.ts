@@ -23,9 +23,9 @@ const pageEntry = (page: number): [string, string] => ["page", page > 1 ? String
 
 export const TX_TYPES = [
   "deposit", "bonus", "withdraw", "withdraw_refund", "game_in", "game_out", "cashback_earn",
-  "cashback_claim", "aff_earn", "aff_transfer", "voucher", "adjust", "game", "level_bonus",
+  "cashback_claim", "aff_earn", "aff_transfer", "voucher", "adjust", "game", "level_bonus", "held_release",
 ] as const;
-export const WALLETS = ["balance", "cashback", "affiliate"] as const;
+export const WALLETS = ["balance", "cashback", "affiliate", "held"] as const;
 
 export interface LedgerFilter {
   /** the first and the last minute shown, Bangkok "YYYY-MM-DDTHH:MM" (the last counted in full) */

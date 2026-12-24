@@ -14,6 +14,8 @@ export const REPORTS = [
   "adjustments",
   "registrations",
   "sources",
+  "signupsources",
+  "referrers",
   "firstdeposits",
   "nodeposit",
   "turnover",
@@ -50,7 +52,7 @@ export const isReportId = (v: unknown): v is ReportId => (REPORTS as readonly st
  */
 export const REPORT_MENUS = {
   money: ["daily", "monthly", "expenses", "finance", "topmoney", "adjustments"],
-  members: ["registrations", "sources", "firstdeposits", "nodeposit", "turnover", "players", "memberedits", "signins"],
+  members: ["registrations", "sources", "signupsources", "referrers", "firstdeposits", "nodeposit", "turnover", "players", "memberedits", "signins"],
   promotions: ["promotions", "promoclaims", "vouchers", "rewards", "commissions", "weeklycashback"],
   activities: ["activities", "wheel", "checkins", "missions", "redemptions", "levelups", "welcome", "points", "tournament"],
   games: ["bets", "providers"],

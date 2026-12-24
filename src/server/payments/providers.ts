@@ -33,7 +33,12 @@ export type Payin = {
   /** epoch ms */
   expiresAt: number | null;
   sandbox: boolean;
+  /** the account of the gateway's that takes this payment, for gateways with several (abateleg: ABA, Woori) */
+  account?: { id: string; bank: string } | null;
 };
+
+/** One of a gateway's own accounts members may pay into (abateleg: an ABA or Woori account with its KHQR). */
+export type ChannelAccount = { id: string; bank: string; label: string; name: string; ready: boolean };
 
 export type PayinRequest = {
   ref: string;
@@ -44,6 +49,8 @@ export type PayinRequest = {
   customerKey: string;
   /** where the pay page sends the member afterwards (https only) */
   returnUrl: string | null;
+  /** only these of the gateway's accounts may take it (the bank the member chose); empty or none: any ready one */
+  accountIds?: string[];
 };
 
 /**
@@ -94,6 +101,8 @@ export interface Provider {
   label: string;
   /** built-in logo file (member site public/gateways/, back office public/static/gateways/), used until staff upload one */
   logo: string;
+  /** the name drawn as a picture, wide, for where there is room (same folders); dark ink, to sit on white */
+  wordmark?: string;
   /** it signs callbacks with a webhook secret of its own, which staff type in beside the API keys */
   webhookSecret?: boolean;
   isSandboxKey(apiKey: string): boolean;
@@ -111,6 +120,8 @@ export interface Provider {
   readCallback(body: unknown, headers: Headers): Callback | null;
   /** keys work; organization name and the deposit range in satang */
   check(c: GatewayCreds): Promise<CheckResult>;
+  /** the gateway's accounts members can pay into, for gateways with several (staff choose which to show) */
+  channels?(c: GatewayCreds): Promise<{ ok: true; accounts: ChannelAccount[] } | { ok: false; code: string; message: string }>;
   /** amounts (satang) the gateway pays out at all */
   payoutAmountOk(amount: number): boolean;
   /** the withdrawal range (satang) the gateway pays out */

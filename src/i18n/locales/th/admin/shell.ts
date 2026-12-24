@@ -99,6 +99,7 @@ export const shell = {
     popup: "ป๊อปอัปประกาศ",
     push: "ส่งแจ้งเตือนถึงสมาชิก",
     campaigns: "ลิงก์แคมเปญ",
+    sources: "แหล่งที่มาการสมัคร",
     manual: "คู่มือการใช้งาน",
   },
   denied: {
@@ -147,7 +148,7 @@ export const shell = {
     "members.delete": "ปิดหรือเปิดบัญชีสมาชิกอีกครั้ง",
     "members.points": "เพิ่ม/ลดแต้มสมาชิก",
     "members.block": "บล็อกสมาชิก (บัญชีธนาคาร เบอร์โทร ชื่อ)",
-    "chats.view": "อ่านแชท LINE ที่บันทึกไว้",
+    "members.create": "สมัครสมาชิกให้ลูกค้าจากหลังบ้าน",
     "finance.view": "ดูรายการฝากถอน",
     "finance.deposit": "อนุมัติหรือปฏิเสธรายการฝาก",
     "finance.withdraw": "อนุมัติหรือปฏิเสธรายการถอน",

@@ -16,7 +16,6 @@ import { z } from "zod";
 import { pointRuleProblem, pointsAdjustProblem, type PointRule } from "@/domain/points";
 import { ADJUST_CEILING, adjustLimitError } from "@/core/rules/adjust";
 import { formatBaht } from "@/core/rules/money";
-import type { Permission } from "@/domain/permissions";
 import { readCampaign, type CampaignField } from "@/domain/campaigns";
 import { isDay, isSeasonTheme, SEASONS, type Seasons } from "@/domain/seasons";
 import { BIRTHDAY_SCOPES, parseClock, STREAK_MAX, STREAK_MIN } from "@/domain/promo-rules";
@@ -26,7 +25,6 @@ import { auditText, cleanBrandText, isBrandSlot, type BrandSlot, type BrandText 
 import type { ActionResult } from "@/lib/action";
 import { json, q1, run, tolerateMissingColumn, tx } from "@/server/db";
 import type { RewardSettings, SiteSettings, WalletSettings } from "@/server/catalog";
-import { clientInfo } from "@/server/request";
 import { InsufficientPointsError, awardPoints, movePoints, pointsNotMigrated } from "@/server/services/points";
 import { audit, changes } from "@/server/services/audit";
 import { archiveCampaign, createCampaign, updateCampaign, type CampaignError } from "@/server/services/campaigns";
@@ -52,10 +50,11 @@ import { saveActivity } from "@/server/services/activity-settings";
 import { getSetting, getSettings, setSetting } from "@/server/services/settings";
 import { createStaff, deleteRole, deleteStaff, resetStaffPassword, resetStaffTotp, saveRole, updateStaff } from "@/server/services/employees";
 import { InsufficientFundsError, move } from "@/server/services/wallet";
+import { giveCredit, guarded } from "@/server/services/credit-guard";
+import { GUARD_SOURCES, GUARD_THRESHOLD_MAX, readGuard, type GuardSettings } from "@/domain/credit-guard";
 import { removeImage, saveImage } from "@/server/uploads";
 import { updateBranding } from "@/server/services/branding";
 import { invalidate } from "@/server/cache";
-import { employeeFor, getEmployee, needsTotpSetup } from "@/server/session";
 import { isCategory, isProductId } from "@/domain/game-products";
 import { MAX_BULK_PRODUCTS } from "@/domain/game-admin";
 import { BET_FIELDS, hasBetLimit, sameBetLimit, type BetLimitInput } from "@/domain/bet-limits";
@@ -101,28 +100,11 @@ import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/tran
 import { CREDITS_PER_DOLLAR, unitsOfCents, unitsOfDollars } from "@/lib/credits";
 import { money } from "@/domain/confirm";
 import { cleanTelegramContact } from "@/domain/telegram";
+import { done, gate } from "./gate";
+import { mergeChannels, type GatewayChannel } from "@/server/payments/channels";
+import { gatewayById } from "@/server/payments/gateways";
+import { providerOf } from "@/server/payments/providers";
 
-const done = (message: string): ActionResult => {
-  refresh();
-  return { ok: true, message };
-};
-
-/** The employee when they hold `need` and are not flooding the server; otherwise a refusal. `e` is the messages in the request's language. */
-async function gate(need: Permission): Promise<{ viewer: Employee; ip: string | null; e: Dict["errors"] } | { refusal: { ok: false; error: string } }> {
-  const [viewer, { t }] = await Promise.all([employeeFor(need), serverI18n()]);
-  const e = t.errors;
-  if (!viewer) {
-    const employee = await getEmployee();
-    // Employees who must first set up 2-step sign-in are told so, not that they lack the permission.
-    if (employee && !employee.mustChangePassword && (await needsTotpSetup(employee))) return { refusal: { ok: false, error: e.admin.totpRequired } };
-    // A signed-in employee trying something they may not do is worth a line in the audit log.
-    // Capped per person, so hammering a forbidden action cannot flood the log.
-    if (employee && limitLocal(`denied:${employee.id}`, 20, 60_000).ok) await audit(employee.id, "denied", `perm:${need}`).catch(() => {});
-    return { refusal: { ok: false, error: fmt(e.generic.denied, { perm: t.admin.shell.perms[need] ?? need }) } };
-  }
-  if (!limitLocal(`staff:${viewer.id}`, 120, 60_000).ok) return { refusal: { ok: false, error: e.generic.tooFast } };
-  return { viewer, ip: (await clientInfo()).ip, e };
-}
 
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 
@@ -169,13 +151,15 @@ export async function adjustBalanceAction(userId: number, amountBaht: number, no
     }
     return done(fmt(g.e.admin.adjusted, { amount: money(amount, true) }));
   }
-  await tx(async () => {
-    await move(userId, "balance", amount, "adjust", { note: reason, actorId: g.viewer.id });
+  // A member under a condition gets it as held credit, topped up once they are free (credit-guard.ts).
+  const into = await guarded(userId, async (guard) => {
+    const to = await giveCredit(guard, userId, amount, "adjust", { note: reason, actorId: g.viewer.id });
     // Credit added through the back office earns points like a deposit (a deduction takes none back).
     earned = await awardPoints(userId, amount, "topup", { note: reason, actorId: g.viewer.id });
-    await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, note: reason, points: earned }, Date.now(), g.ip);
+    await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, note: reason, points: earned, ...(to === "held" ? { held: true } : {}) }, guard.now, g.ip);
+    return to;
   });
-  const message = fmt(g.e.admin.adjusted, { amount: money(amount, true) });
+  const message = fmt(into === "held" ? g.e.admin.adjustedHeld : g.e.admin.adjusted, { amount: money(amount, true) });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
 }
 
@@ -534,6 +518,7 @@ const gatewayMessage = (e: Dict["errors"], error: GatewaySaveError): string =>
     token: e.admin.gatewayToken,
     testers: e.admin.gatewayTesters,
     limits: e.admin.gatewayLimits,
+    channels: e.admin.gatewayChannelsInvalid,
     notFound: e.admin.gatewayNotFound,
     tokenTaken: e.admin.gatewayTokenTaken,
     noSecretKey: e.admin.gatewayNoSecretKey,
@@ -550,12 +535,15 @@ function gatewayInput(raw: unknown): GatewayInput {
     mode: text("mode", 20),
     apiKey: text("apiKey", 400),
     apiSecret: text("apiSecret", 400),
+    webhookSecret: text("webhookSecret", 400),
     token: text("token", 100),
     testers: text("testers", 2000),
     minBaht: num("minBaht"),
     maxBaht: num("maxBaht"),
     active: r.active === true,
     sort: num("sort"),
+    // The accounts the gateway pays members' money into (abateleg: ABA, Woori), as the form read and staff set them.
+    ...(Array.isArray(r.channels) ? { channels: r.channels.slice(0, 50) } : {}),
   };
 }
 
@@ -604,6 +592,75 @@ export async function setGatewayLogoAction(id: number, formData: FormData | null
   return done(logo ? g.e.admin.gatewayLogoSaved : g.e.admin.gatewayLogoRemoved);
 }
 
+/** The AMB agent's credit below which the team's Telegram is told (dollars typed; 0 turns the alert off). */
+export async function saveAmbLowCreditAction(dollars: unknown): Promise<ActionResult> {
+  const g = await gate("games.manage");
+  if ("refusal" in g) return g.refusal;
+  const n = typeof dollars === "number" ? dollars : Number(String(dollars ?? "").replace(/[,\s$]/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000 || Math.round(n * 100) !== n * 100) return { ok: false, error: g.e.games.ambLowLine };
+  const amb = await getSetting("amb");
+  const lowCredit = unitsOfDollars(n);
+  if (amb.lowCredit !== lowCredit) {
+    await setSetting("amb", { ...amb, lowCredit });
+    await audit(g.viewer.id, "settings.amb", "amb", { before: { lowCredit: amb.lowCredit }, after: { lowCredit } }, Date.now(), g.ip);
+  }
+  return done(lowCredit > 0 ? g.e.games.ambLowSaved : g.e.games.ambLowOff);
+}
+
+/**
+ * The credit guard (domain/credit-guard.ts): on or off, the line a member's credit must fall under (dollars typed),
+ * which credit puts a member under a condition, and whether a promotion's or activity's turnover done frees them.
+ */
+export async function saveGuardAction(input: unknown): Promise<ActionResult> {
+  const g = await gate("settings.manage");
+  if ("refusal" in g) return g.refusal;
+  const v = (input ?? {}) as { enabled?: unknown; line?: unknown; sources?: unknown; turnoverFrees?: unknown };
+  const n = typeof v.line === "number" ? v.line : Number(String(v.line ?? "").replace(/[,\s$]/g, ""));
+  if (!Number.isFinite(n) || n <= 0 || Math.round(n * 100) !== n * 100) return { ok: false, error: g.e.admin.guardLine };
+  const threshold = unitsOfDollars(n);
+  if (threshold > GUARD_THRESHOLD_MAX) return { ok: false, error: g.e.admin.guardLine };
+  const given = (v.sources && typeof v.sources === "object" ? v.sources : {}) as Record<string, unknown>;
+  const next: GuardSettings = {
+    enabled: v.enabled === true,
+    threshold,
+    sources: Object.fromEntries(GUARD_SOURCES.map((k) => [k, given[k] === true])) as GuardSettings["sources"],
+    turnoverFrees: v.turnoverFrees === true,
+  };
+  if (next.enabled && !GUARD_SOURCES.some((k) => next.sources[k])) return { ok: false, error: g.e.admin.guardSources };
+  const current = readGuard(await getSetting("guard"));
+  const diff = changes(flat({ guard: current }), flat({ guard: next }));
+  if (Object.keys(diff.after).length > 0) {
+    await tx(async () => {
+      await setSetting("guard", next);
+      await audit(g.viewer.id, "settings.guard", "guard", diff, Date.now(), g.ip);
+    });
+  }
+  return done(g.e.admin.guardSaved);
+}
+
+/**
+ * The gateway's own accounts members can pay into (abateleg: its ABA and Woori accounts), read with the keys typed
+ * in the gateway form (or, while they are blank on a saved gateway, the stored ones), with staff's choices so far.
+ * Nothing is saved: the form saves the choices with the gateway.
+ */
+export async function previewGatewayChannelsAction(input: unknown): Promise<ActionResult<GatewayChannel[]>> {
+  const g = await gate("banks.manage");
+  if ("refusal" in g) return g.refusal;
+  if (!limitLocal(`gateway-check:${g.viewer.id}`, 10, 60_000).ok) return { ok: false, error: g.e.generic.tooFast };
+  const v = (input ?? {}) as { provider?: unknown; apiKey?: unknown; apiSecret?: unknown; gatewayId?: unknown };
+  const provider = providerOf(String(v.provider ?? ""));
+  if (!provider?.channels) return { ok: false, error: g.e.admin.gatewayNoChannels };
+  const apiKey = typeof v.apiKey === "string" ? v.apiKey.trim() : "";
+  const apiSecret = typeof v.apiSecret === "string" ? v.apiSecret.trim() : "";
+  const saved = isId(v.gatewayId) ? await gatewayById(v.gatewayId) : null;
+  const creds = apiKey && apiSecret ? { apiKey, secret: apiSecret } : saved?.provider === String(v.provider) ? saved.creds : null;
+  if (!creds) return { ok: false, error: g.e.admin.gatewayChannelsNeedKeys };
+  const listed = await provider.channels(creds);
+  if (!listed.ok) return { ok: false, error: fmt(g.e.admin.gatewayChannelsFailed, { message: `${listed.code}: ${listed.message}`.slice(0, 160) }) };
+  const channels = mergeChannels(saved?.channels ?? [], listed.accounts);
+  return { ok: true, message: fmt(g.e.admin.gatewayChannelsRead, { n: channels.length }), data: channels };
+}
+
 /** Try the stored keys against the gateway (no money moves); the page shows the answer afterwards too. */
 export async function checkGatewayAction(id: number): Promise<ActionResult> {
   const g = await gate("banks.manage");
@@ -630,8 +687,8 @@ export async function reviewDepositAction(id: number, approve: boolean, note = "
   }
   const r = await approveDeposit(id, g.viewer.id, Date.now(), g.ip);
   if (!r.ok) return { ok: false, error: r.error };
-  // Credited to the main balance, which the games play with: nothing moves anywhere else.
-  return done(g.e.admin.depositApproved);
+  // Credited to the main balance, which the games play with; or held for a member under a condition.
+  return done(r.held ? g.e.admin.depositApprovedHeld : g.e.admin.depositApproved);
 }
 
 /** Send a pending withdrawal to a payment gateway, which pays the member's account. */
@@ -1562,8 +1619,8 @@ export async function payTournamentAction(id: number): Promise<ActionResult> {
   if ("refusal" in g) return g.refusal;
   const r = await payPlace(Number(id), g.viewer.id);
   if (!r.ok) return { ok: false, error: g.e.tournament[r.error] };
-  await audit(g.viewer.id, "tournament.pay", `user:${r.userId}`, { week: r.week, place: r.rank, prize: r.prize }, Date.now(), g.ip);
-  return done(g.e.tournament.paid);
+  await audit(g.viewer.id, "tournament.pay", `user:${r.userId}`, { week: r.week, place: r.rank, prize: r.prize, ...(r.held ? { held: true } : {}) }, Date.now(), g.ip);
+  return done(r.held ? g.e.tournament.paidHeld : g.e.tournament.paid);
 }
 
 /** Decide not to pay a settled place, with the reason. Needs members.adjust. */

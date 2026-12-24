@@ -225,3 +225,49 @@ export async function ambReplay(input: { productId: string; username: string; be
   if (!web) throw new AmbError("AMB replay returned no replay link");
   return url;
 }
+
+/** Keys AMB may give the agent's credit under, most likely first. */
+const CREDIT_KEYS = ["credit", "agentcredit", "balance", "availablecredit", "creditbalance", "remaincredit", "remaining", "amount"];
+const CURRENCY_KEYS = ["currency", "currencycode"];
+
+/**
+ * The agent's credit in an answer of /seamless/getAgentCredit, whatever its shape: a number, a number in text, or
+ * an object holding one under a credit-like name (one level down too). Null when there is none.
+ */
+export function creditOf(data: unknown): number | null {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
+  const direct = num(data);
+  if (direct !== null) return direct;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const entries = Object.entries(data as Record<string, unknown>);
+  for (const key of CREDIT_KEYS) {
+    const hit = entries.find(([k]) => k.toLowerCase() === key);
+    const n = hit ? num(hit[1]) : null;
+    if (n !== null) return n;
+  }
+  for (const [, v] of entries) if (v && typeof v === "object" && !Array.isArray(v)) {
+    const inner = creditOf(v);
+    if (inner !== null) return inner;
+  }
+  return null;
+}
+
+const currencyOf = (data: unknown): string | null => {
+  if (!data || typeof data !== "object") return null;
+  const hit = Object.entries(data as Record<string, unknown>).find(([k, v]) => CURRENCY_KEYS.includes(k.toLowerCase()) && typeof v === "string");
+  return hit ? String(hit[1]).slice(0, 8).toUpperCase() : null;
+};
+
+/**
+ * What the agent has left at AMB to play with (its credit, in the agent's currency: the site's credits one to one).
+ * AMB answers this only to addresses on the agent's IP list.
+ */
+export async function ambAgentCredit(): Promise<{ credit: number; currency: string | null }> {
+  const data = await call<unknown>("GET", "/seamless/getAgentCredit");
+  const credit = creditOf(data);
+  if (credit === null) {
+    const keys = data && typeof data === "object" ? Object.keys(data as object).slice(0, 8).join(",") : typeof data;
+    throw new AmbError(`AMB /seamless/getAgentCredit: no credit in the answer (${keys})`);
+  }
+  return { credit, currency: currencyOf(data) };
+}

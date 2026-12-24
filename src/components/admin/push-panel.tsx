@@ -14,7 +14,7 @@ import { fmt, formatDateTime, formatNumber } from "@/i18n/format";
 import { cancelBroadcastAction, pushAudienceAction, sendBroadcastAction } from "@/server/actions/admin";
 import type { PushView } from "@/server/services/push";
 
-const LANG_NAMES: Record<PushLang, string> = { th: "ไทย", en: "English", km: "ខ្មែរ", lo: "ລາວ" };
+const LANG_NAMES: Record<PushLang, string> = { km: "ខ្មែរ", en: "English" };
 const STATUS_TONE = { sending: "warning", done: "success", cancelled: "outline" } as const;
 
 /**
@@ -27,12 +27,10 @@ export function PushPanel({ view }: { view: PushView }) {
   const p = t.admin.content.push;
   const ask = useConfirm();
   const { pending, run } = useRun();
-  const [tab, setTab] = useState<PushLang>("th");
+  const [tab, setTab] = useState<PushLang>("km");
   const [texts, setTexts] = useState<Record<PushLang, { title: string; body: string }>>(() => ({
-    th: { title: "", body: "" },
-    en: { title: "", body: "" },
     km: { title: "", body: "" },
-    lo: { title: "", body: "" },
+    en: { title: "", body: "" },
   }));
   const [link, setLink] = useState<BroadcastLink>("/promotions");
   const [mode, setMode] = useState<AudienceKind>("all");
@@ -70,7 +68,7 @@ export function PushPanel({ view }: { view: PushView }) {
   }, [audience, usable]);
 
   const set = (key: "title" | "body", value: string) => setTexts({ ...texts, [tab]: { ...texts[tab], [key]: value } });
-  const shown = texts[tab].title || texts[tab].body ? texts[tab] : texts.th;
+  const shown = texts[tab].title || texts[tab].body ? texts[tab] : texts.km;
   const audienceLabel = (a: string) => {
     const x = parseAudience(a);
     if (!x) return p.everyone;
@@ -174,8 +172,8 @@ export function PushPanel({ view }: { view: PushView }) {
               const answer = await ask({
                 title: p.confirm,
                 details: [
-                  [p.heading, texts.th.title || "-"],
-                  [p.message, texts.th.body || "-"],
+                  [p.heading, texts.km.title || "-"],
+                  [p.message, texts.km.body || "-"],
                   [p.link, p.links[link]],
                   [p.audience, `${audienceLabel(audience)}${reach !== null ? ` · ${fmt(p.reach, { n: formatNumber(reach) })}` : ""}`],
                 ],
@@ -183,7 +181,7 @@ export function PushPanel({ view }: { view: PushView }) {
               if (!answer.ok) return;
               run(
                 () => sendBroadcastAction({ texts, link, audience }),
-                () => setTexts({ th: { title: "", body: "" }, en: { title: "", body: "" }, km: { title: "", body: "" }, lo: { title: "", body: "" } }),
+                () => setTexts({ km: { title: "", body: "" }, en: { title: "", body: "" } }),
               );
             }}
           >
@@ -198,7 +196,7 @@ export function PushPanel({ view }: { view: PushView }) {
                   className={`min-h-9 rounded-full border px-3 text-sm ${tab === l ? "border-brand bg-brand-soft font-semibold text-brand-soft-ink" : "border-line text-ink-2 hover:bg-panel"}`}
                 >
                   {LANG_NAMES[l]}
-                  {l === "th" ? " *" : ""}
+                  {l === "km" ? " *" : ""}
                 </button>
               ))}
             </div>
@@ -208,7 +206,7 @@ export function PushPanel({ view }: { view: PushView }) {
                 id="push-title"
                 maxLength={BROADCAST_LIMITS.title}
                 value={texts[tab].title}
-                placeholder={tab === "th" ? "" : texts.th.title}
+                placeholder={tab === "km" ? "" : texts.km.title}
                 onChange={(e) => set("title", e.target.value)}
               />
             </Field>
@@ -218,7 +216,7 @@ export function PushPanel({ view }: { view: PushView }) {
                 rows={3}
                 maxLength={BROADCAST_LIMITS.body}
                 value={texts[tab].body}
-                placeholder={tab === "th" ? "" : texts.th.body}
+                placeholder={tab === "km" ? "" : texts.km.body}
                 onChange={(e) => set("body", e.target.value)}
               />
             </Field>
@@ -254,7 +252,7 @@ export function PushPanel({ view }: { view: PushView }) {
               ))}
               {usable && reach !== null && <p className="tnum text-sm font-medium text-brand">{fmt(p.reach, { n: formatNumber(reach) })}</p>}
             </fieldset>
-            <Button type="submit" loading={pending} disabled={!usable || !texts.th.title.trim() || !texts.th.body.trim()} className="self-start">
+            <Button type="submit" loading={pending} disabled={!usable || !texts.km.title.trim() || !texts.km.body.trim()} className="self-start">
               <Send className="size-4" aria-hidden="true" />
               {p.send}
             </Button>

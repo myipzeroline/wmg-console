@@ -20,6 +20,7 @@ import { change, gameTotals, jobsStalled, liabilities, moneyTotals, queues } fro
 import { transferDashboard } from "@/server/data/transfer-games";
 import { requireEmployee } from "@/server/session";
 import { contactView } from "./admin";
+import { ambCreditNow } from "@/server/services/amb-credit";
 
 /** Rows in each "latest" list. */
 const LATEST = 8;
@@ -164,6 +165,8 @@ export async function getOverview(input: { period?: string; from?: string; to?: 
   const stats: Promise<[RangeStats, RangeStats] | null> = show.money ? Promise.all([rangeStats(range, now), rangeStats(previousRange(range), now)]) : none;
   const queue: Promise<Awaited<ReturnType<typeof queues>> | null> = show.finance || show.game ? queues() : none;
   // Everything is asked at once: none of it waits on the rest.
+  // The AMB agent's credit: when it runs out, members can't play AMB's games (kept a minute).
+  const amb = show.transfer ? ambCreditNow() : none;
   const [queued, , stalled, totals, flow, channels, accounts, owed, gateway, activities, tournament, deposits, withdrawals, adjustments, transfer] =
     await Promise.all([
       queue,
@@ -230,7 +233,7 @@ export async function getOverview(input: { period?: string; from?: string; to?: 
         balance: a.balance,
         active: a.active,
       })),
-    owed: owed && owed.balance + owed.cashback + owed.affiliate,
+    owed: owed && owed.balance + owed.cashback + owed.affiliate + owed.held,
     gateway,
     activities,
     tournament: tournament && { ...tournament, top: tournament.top.map((p) => ({ ...p, phone: view.phone(p.phone) })) },
@@ -260,6 +263,8 @@ export async function getOverview(input: { period?: string; from?: string; to?: 
     /** Pussy888 / 918Kiss: the agents' credit, and the money members moved in and out over the period */
     transfer,
     /** pages the parts may link to */
+    /** the AMB agent's credit (null when the viewer may not see it) */
+    ambCredit: await amb,
     can: {
       members: has("members.view"),
       games: show.game,

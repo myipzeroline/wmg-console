@@ -88,13 +88,25 @@ describe("back-office route guards (static)", () => {
   });
 
   it("every admin action passes the permission gate before anything else", () => {
-    const source = read(join(SRC, "server", "actions", "admin.ts"));
-    const gate = source.slice(source.indexOf("async function gate("), source.indexOf("\n}\n", source.indexOf("async function gate(")));
+    const shared = read(join(SRC, "server", "actions", "gate.ts"));
+    const gate = shared.slice(shared.indexOf("async function gate("), shared.indexOf("\n}\n", shared.indexOf("async function gate(")));
     expect(gate).toMatch(/\bemployeeFor\(/);
-    const actions = exportedAsyncFunctions(source);
-    expect(actions.size).toBeGreaterThan(30);
-    const ungated = [...actions].filter(([, body]) => body.match(/await (\w+)\(/)?.[1] !== "gate").map(([name]) => name);
-    expect(ungated).toEqual([]);
+    // Every staff action file but the own-account one (checked below) takes the same gate.
+    const files = ["admin.ts", "members.ts", "sources.ts"];
+    let count = 0;
+    for (const file of files) {
+      const source = read(join(SRC, "server", "actions", file));
+      expect(source, file).toMatch(/import \{ done, gate \} from "\.\/gate";/);
+      const actions = exportedAsyncFunctions(source);
+      count += actions.size;
+      const ungated = [...actions].filter(([, body]) => body.match(/await (\w+)\(/)?.[1] !== "gate").map(([name]) => `${file} ${name}`);
+      expect(ungated).toEqual([]);
+    }
+    expect(count).toBeGreaterThan(30);
+    // A new action file has to be listed above to be checked.
+    const listed = new Set([...files, "account.ts", "auth.ts", "gate.ts", "safe-next.ts"]);
+    const unlisted = readdirSync(join(SRC, "server", "actions")).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !listed.has(f));
+    expect(unlisted).toEqual([]);
   });
 
   it("own-account actions check the session before touching data", () => {

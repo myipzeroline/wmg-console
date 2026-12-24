@@ -100,6 +100,7 @@ export const shell: typeof th = {
     popup: "Announcement popup",
     push: "Notify members",
     campaigns: "Campaign links",
+    sources: "Sign-up sources",
     manual: "User guide",
   },
   denied: {
@@ -148,7 +149,7 @@ export const shell: typeof th = {
     "members.delete": "Close or reopen member accounts",
     "members.points": "Add or deduct member points",
     "members.block": "Block members (bank account, phone, name)",
-    "chats.view": "Read recorded LINE chats",
+    "members.create": "Sign members up from the back office",
     "finance.view": "View deposits and withdrawals",
     "finance.deposit": "Approve or reject deposits",
     "finance.withdraw": "Approve or reject withdrawals",

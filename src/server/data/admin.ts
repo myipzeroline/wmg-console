@@ -7,7 +7,7 @@ import { bankList } from "@/domain/banks";
 import { tickerNotes } from "@/domain/ticker";
 import { readLoginPopup } from "@/domain/login-popup";
 import { PROVIDER_IDS, providerOf } from "@/server/payments/providers";
-import { memberSearchWhere, type MemberListView, type MemberSort } from "@/domain/member-list";
+import { memberFilterWhere, type MemberListView, memberSearchWhere, type MemberSort } from "@/domain/member-list";
 import { MEMBER_EDIT_ACTIONS, memberEditOf } from "@/domain/member-edits";
 import { addDays, dayKey, dayStartMs } from "@/core/rules/time";
 import { json, q, q1, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
@@ -22,6 +22,7 @@ import { recentStaffSignIns } from "@/server/logs";
 import { auditIntegrity } from "@/server/services/audit";
 import { bankMoves, depositsToday, listBankAccounts, rulesReady } from "@/server/services/banks";
 import { readDepositRules } from "@/domain/deposit-accounts";
+import { guardState, readGuard } from "@/domain/credit-guard";
 import { getEmployee, loginUrl, needsTotpSetup, requireEmployee } from "@/server/session";
 import { redirect } from "next/navigation";
 import { ambUsername, CATEGORIES, isCategory, type Category } from "@/domain/game-products";
@@ -32,6 +33,8 @@ import { adminProduct, listGameProducts } from "@/server/services/game-products"
 import { gameHistory } from "@/server/data/game-history";
 import { getLang } from "@/i18n/rsc";
 import { cdnReady } from "@/server/cdn";
+import { referrerById } from "@/server/data/member-search";
+import { memberSiteUrl } from "@/server/member-site";
 
 /** Whether the SMS provider the member app sends one-time codes with is configured in this environment. */
 const smsConfigured = () => {
@@ -54,12 +57,13 @@ const MEMBER_ORDER: Record<MemberSort, string> = {
   updated: "profile_updated_at DESC",
 };
 
-export async function getMembers({ q: search, status, sort, limit, page }: MemberListView) {
+export async function getMembers({ q: search, status, sort, limit, page, ref, refLevel, source }: MemberListView) {
   const viewer = await requireEmployee("members.view");
   await io();
   const found = memberSearchWhere(search);
-  const where = `u.role = 'member' AND u.is_simulated = 0 ${found ? `AND ${found.sql}` : ""}`;
-  const params = found?.params ?? [];
+  const filter = memberFilterWhere({ ref, refLevel, source });
+  const where = `u.role = 'member' AND u.is_simulated = 0 ${found ? `AND ${found.sql}` : ""} ${filter ? `AND ${filter.sql}` : ""}`;
+  const params: (string | number)[] = [...(found?.params ?? []), ...(filter?.params ?? [])];
   // Anything that is neither active nor closed counts as suspended, as the badges show it.
   const kind = "CASE WHEN u.status IN ('active','closed') THEN u.status ELSE 'suspended' END";
   const groups = await q<{ kind: "active" | "suspended" | "closed"; n: number }>(
@@ -89,6 +93,11 @@ export async function getMembers({ q: search, status, sort, limit, page }: Membe
     bank_code: string | null;
     bank_account: string | null;
     bank_name: string | null;
+    ref_id: number | null;
+    ref_name: string | null;
+    ref_phone: string | null;
+    source_name: string | null;
+    created_by_name: string | null;
   };
   // When a member's details last changed, and the staff member who changed them (none: the member did).
   const changed = {
@@ -99,8 +108,11 @@ export async function getMembers({ q: search, status, sort, limit, page }: Membe
   const read = (updated: string) =>
     q<ListRow>(
       `SELECT u.id, u.phone, u.name, u.status, u.balance, u.created_at, u.last_login_at, ${updated}, u.bank_code, u.bank_account, u.bank_name,
-              (SELECT SUM(s.bets) FROM game_daily_stats s WHERE s.user_id = u.id) AS bets
-       FROM users u WHERE ${where} ${status === "all" ? "" : `AND ${kind} = ?`}
+              (SELECT SUM(s.bets) FROM game_daily_stats s WHERE s.user_id = u.id) AS bets,
+              r.id AS ref_id, r.name AS ref_name, r.phone AS ref_phone, ss.name AS source_name,
+              (SELECT COALESCE(e.name, e.username) FROM employees e WHERE e.id = u.created_by) AS created_by_name
+       FROM users u LEFT JOIN users r ON r.id = u.upline1_id LEFT JOIN signup_sources ss ON ss.id = u.signup_source_id
+       WHERE ${where} ${status === "all" ? "" : `AND ${kind} = ?`}
        ORDER BY ${MEMBER_ORDER[sort]}, u.id DESC LIMIT ? OFFSET ?`,
       ...params,
       ...(status === "all" ? [] : [status]),
@@ -113,7 +125,10 @@ export async function getMembers({ q: search, status, sort, limit, page }: Membe
   const people = new Map<number, Identity>(
     rows.map((r) => [r.id, { phone: r.phone, bankCode: r.bank_code, bankAccount: r.bank_account, name: r.name, bankName: r.bank_name }]),
   );
-  const blocked = rows.length ? await blockedAmong(people) : new Set<number>();
+  const [blocked, referrer] = await Promise.all([
+    rows.length ? blockedAmong(people) : Promise.resolve(new Set<number>()),
+    ref !== null ? referrerById(viewer, ref) : Promise.resolve(null),
+  ]);
   const view = contactView(viewer);
   const first = (current - 1) * limit;
   // `no` is the row's position in the whole filtered list, so it carries on across pages.
@@ -137,11 +152,22 @@ export async function getMembers({ q: search, status, sort, limit, page }: Membe
       blocked: blocked.has(r.id),
       /** the member's player name at AMB (made by the aggregator on their first game) */
       gameUser: ambUsername(ambPrefix(), r.id),
+      /** who referred the member (level 1), as this viewer may see their phone */
+      referrer: r.ref_id === null ? null : { id: Number(r.ref_id), name: r.ref_name ?? "", phone: view.phone(r.ref_phone) },
+      /** the sign-up source the member named */
+      source: r.source_name,
+      /** the staff member who signed the member up; null when the member did */
+      createdBy: r.created_by_name,
     })),
     counts,
     total,
     page: current,
     pages,
+    /** the referrer the list is filtered by, to name them above it */
+    referrer,
+    can: { create: can(viewer, "members.create") },
+    /** the member site's address, for the details staff give a customer they signed up */
+    site: memberSiteUrl(),
   };
 }
 
@@ -178,12 +204,24 @@ export async function getMember(userId: number) {
     userId,
   );
   if (!user) return null;
+  // Migration 38: who on the staff signed the member up, and the source the member named.
+  const origin = await tolerateMissingColumn(
+    () =>
+      q1<{ source: string | null; created_by: string | null }>(
+        `SELECT (SELECT ss.name FROM signup_sources ss WHERE ss.id = u.signup_source_id) AS source,
+                (SELECT COALESCE(e.name, e.username) FROM employees e WHERE e.id = u.created_by) AS created_by
+         FROM users u WHERE u.id = ?`,
+        userId,
+      ),
+    undefined,
+  );
   // Migration 35: before it, no birthday to show
   const birthday = await tolerateMissingColumn(
     () => q1<{ birth_date: string | null; birth_date_set_at: number | null }>("SELECT birth_date, birth_date_set_at FROM users WHERE id = ?", userId),
     undefined,
   );
   const since = addDays(dayKey(Date.now()), -29);
+  const guard = await memberGuard(userId, Number(user.balance), Number(user.turnover_required));
   const [totals, money, days, tx, upline, adjustments, closedBy, openBets] = await Promise.all([
     q1<{ bets: number | null; house: number | null; n: number }>(
       "SELECT SUM(bets) AS bets, SUM(house_win) AS house, COUNT(*) AS n FROM game_daily_stats WHERE user_id = ?",
@@ -320,6 +358,10 @@ export async function getMember(userId: number) {
     },
     tx,
     upline: upline ? { ...upline, phone: view.phone(upline.phone) } : null,
+    /** the sign-up source the member named, and the staff member who signed them up (null: the member did) */
+    origin: { source: origin?.source ?? null, createdBy: origin?.created_by ?? null },
+    /** the credit guard: the condition the member is under, their held credit, their conditions so far (null before migration 39) */
+    guard,
     can: {
       manage: can(viewer, "members.manage"),
       adjust: can(viewer, "members.adjust"),
@@ -332,6 +374,68 @@ export async function getMember(userId: number) {
       /** editors without this see blank phone/account fields ("keep") instead of the full values */
       contact: can(viewer, "members.contact"),
     },
+  };
+}
+
+/**
+ * The member under the credit guard (domain/credit-guard.ts, migration 39): the condition they are under and whether
+ * it still binds by the main balance alone (the games' credit counts only when an action is decided), their held
+ * credit with the turnover and condition it brings along, and their latest conditions with how each ended.
+ */
+async function memberGuard(userId: number, balance: number, turnover: number) {
+  type Row = {
+    condition_source: string | null;
+    condition_note: string | null;
+    condition_since: number | null;
+    held_balance: number;
+    held_turnover: number;
+    held_source: string | null;
+    held_note: string | null;
+  };
+  const [row, history, settings, games] = await Promise.all([
+    tolerateMissingColumn(
+      () => q1<Row>("SELECT condition_source, condition_note, condition_since, held_balance, held_turnover, held_source, held_note FROM users WHERE id = ?", userId),
+      undefined,
+    ),
+    tolerateMissingTable(
+      () =>
+        q<{ id: number; source: string; note: string | null; started_at: number; ended_at: number | null; ended_by: string | null; credit_left: number | null; turnover_cleared: number | null; actor: string | null }>(
+          `SELECT c.id, c.source, c.note, c.started_at, c.ended_at, c.ended_by, c.credit_left, c.turnover_cleared, COALESCE(e.username, e.name) AS actor
+           FROM member_conditions c LEFT JOIN employees e ON e.id = c.actor_id
+           WHERE c.user_id = ? ORDER BY c.started_at DESC, c.id DESC LIMIT 10`,
+          userId,
+        ),
+      [],
+    ),
+    getSetting("guard").then(readGuard),
+    tolerateMissingTable(async () => !!(await q1("SELECT 1 AS x FROM transfer_accounts WHERE user_id = ? LIMIT 1", userId)), false),
+  ]);
+  if (!row) return null;
+  const state = guardState(settings, { source: row.condition_source, credit: balance, turnover });
+  return {
+    on: settings.enabled,
+    line: settings.threshold,
+    condition: row.condition_source
+      ? {
+          source: row.condition_source,
+          note: row.condition_note,
+          since: row.condition_since === null ? null : Number(row.condition_since),
+          /** bound: the main balance alone keeps them under it; games: under the line, Pussy888 / 918Kiss credit decides; over: already free (bust, turnover done, switched off), cleared at their next credit */
+          status: state.bound ? ("bound" as const) : state.release === "bust" && games ? ("games" as const) : ("over" as const),
+        }
+      : null,
+    held: { amount: Number(row.held_balance), turnover: Number(row.held_turnover), source: row.held_source, note: row.held_note },
+    history: history.map((c) => ({
+      id: Number(c.id),
+      source: c.source,
+      note: c.note,
+      startedAt: Number(c.started_at),
+      endedAt: c.ended_at === null ? null : Number(c.ended_at),
+      endedBy: c.ended_by,
+      creditLeft: c.credit_left === null ? null : Number(c.credit_left),
+      turnoverCleared: Number(c.turnover_cleared ?? 0),
+      actor: c.actor,
+    })),
   };
 }
 
@@ -394,6 +498,23 @@ export async function getPopupPage() {
   await io();
   const s = await getSettings();
   return { popup: readLoginPopup(s.loginPopup), theme: s.theme.id };
+}
+
+/** The credit guard's settings, and how many members it holds now (settings page). */
+export async function getGuardOverview() {
+  await requireEmployee("settings.manage");
+  await io();
+  const [settings, row] = await Promise.all([
+    getSetting("guard").then(readGuard),
+    tolerateMissingColumn(
+      () =>
+        q1<{ bound: number | string | null; held: number | string | null; amount: number | string | null }>(
+          "SELECT SUM(condition_source IS NOT NULL) AS bound, SUM(held_balance > 0) AS held, SUM(held_balance) AS amount FROM users WHERE role = 'member'",
+        ),
+      undefined,
+    ),
+  ]);
+  return { settings, now: { bound: Number(row?.bound ?? 0), held: Number(row?.held ?? 0), amount: Number(row?.amount ?? 0) } };
 }
 
 export async function getAllSettings() {

@@ -91,6 +91,8 @@ export function OverviewView({ d, t, lang }: { d: Overview; t: Dict; lang: Local
         </section>
       )}
 
+      {d.ambCredit && d.ambCredit.state !== "off" && <AmbCreditCard c={d.ambCredit} t={t} canManage={d.can.games} />}
+
       {d.transfer && d.transfer.products.length > 0 && (
         <section aria-labelledby="ov-transfer" className="flex flex-col gap-4">
           <PartHead
@@ -174,6 +176,30 @@ function moneyKpis(d: Overview, t: Dict): Kpi[] {
 }
 
 type TransferGame = NonNullable<Overview["transfer"]>["products"][number];
+
+/** The AMB agent's credit: what members can still play AMB's games with; red below the line staff set. */
+function AmbCreditCard({ c, t, canManage }: { c: NonNullable<Overview["ambCredit"]>; t: Dict; canManage: boolean }) {
+  const ga = t.admin.content.games;
+  if (c.state === "off") return null;
+  const credits = c.state === "ok" ? (c.units / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
+  const danger = c.state !== "ok" || c.low;
+  return (
+    <section aria-labelledby="ov-amb" className="flex flex-col gap-4">
+      <PartHead id="ov-amb" title={ga.ambCredit} href={canManage ? "/games" : "/"} link={ga.ambOpen} />
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
+        {c.state === "ok" ? (
+          <>
+            <p className={cn("tnum text-xl leading-tight font-semibold tracking-tight", danger ? "text-danger" : "text-ink")}>{fmt(ga.ambCreditValue, { credits: credits! })}</p>
+            <p className="tnum text-sm text-ink-3">{baht(c.units)}</p>
+            {c.low && <p className="text-sm text-danger">{fmt(ga.ambLowUnder, { amount: baht(c.line) })}</p>}
+          </>
+        ) : (
+          <p className="text-sm text-warning">{c.state === "ip" ? fmt(ga.ambCreditIp, { ip: c.ip }) : fmt(ga.ambCreditError, { message: c.message })}</p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 /**
  * One of Pussy888 and 918Kiss, on its own: its agent's credit (what members' moves in come out of), red

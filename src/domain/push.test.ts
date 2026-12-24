@@ -3,22 +3,31 @@ import { audienceKey, BROADCAST_LINKS, broadcastMessage, cleanBroadcast, parseAu
 
 describe("what a member's phone says", () => {
   test("money in, in credits, with the bonus when there is one, opening the home page to play", () => {
-    expect(pushMessage("deposit_ok", { amount: 150000, bonus: 0 }, "th")).toEqual({
-      title: "เงินเข้าแล้ว 1,500 เครดิต",
-      body: "เครดิตเข้าเรียบร้อย พร้อมเล่นทุกค่าย",
+    expect(pushMessage("deposit_ok", { amount: 150000, bonus: 0 }, "km")).toEqual({
+      title: "ប្រាក់ចូលហើយ 1,500 ក្រេឌីត",
+      body: "ក្រេឌីតចូលរួចរាល់ ត្រៀមលេងគ្រប់ក្រុមហ៊ុន",
       url: "/",
       tag: "deposit",
     });
-    expect(pushMessage("deposit_ok", { amount: 50050, bonus: 15000 }, "th").body).toBe("เครดิตเข้าเรียบร้อย พร้อมโบนัส 150 เครดิต เล่นได้ทุกค่าย");
-    expect(pushMessage("deposit_ok", { amount: 50050 }, "th").title).toBe("เงินเข้าแล้ว 500.50 เครดิต");
+    expect(pushMessage("deposit_ok", { amount: 50050, bonus: 15000 }, "en").body).toBe("It's in your credit, with a 150 credits bonus. Time to play!");
+    expect(pushMessage("deposit_ok", { amount: 50050 }, "en").title).toBe("Deposit credited: 500.50 credits");
+  });
+
+  test("a deposit held for a member under a condition says so, with the line their credit must fall under", () => {
+    expect(pushMessage("deposit_held", { amount: 150000, line: 1_000 }, "km")).toEqual({
+      title: "ប្រាក់ចូលហើយ 1,500 ក្រេឌីត (ក្រេឌីតរង់ចាំបញ្ចូល)",
+      body: "អ្នកកំពុងជាប់លក្ខខណ្ឌ បញ្ចូលក្រេឌីតបាននៅទំព័រដើម ពេលក្រេឌីតនៅសល់តិចជាង 10 ក្រេឌីត",
+      url: "/",
+      tag: "deposit",
+    });
+    expect(pushMessage("deposit_held", { amount: 150000, line: 1_000 }, "en").body).toBe("You're under a condition. Top it up on the home page once your credit is under 10 credits.");
   });
 
   test("withdrawals paid or turned down, and deposits turned down, open the wallet in the member's language", () => {
     expect(pushMessage("withdraw_ok", { amount: 200000 }, "en")).toMatchObject({ title: "Withdrawal paid: 2,000 credits", url: "/en/wallet" });
-    expect(pushMessage("withdraw_no", { amount: 200000 }, "lo").url).toBe("/lo/wallet");
-    expect(pushMessage("deposit_no", { amount: 30000 }, "km")).toMatchObject({ title: "ការដាក់ប្រាក់ 300 ក្រេឌីត មិនបានសម្រេច", url: "/km/wallet" });
-    for (const lang of ["th", "en", "km", "lo"] as const)
-      for (const kind of ["deposit_ok", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
+    expect(pushMessage("deposit_no", { amount: 30000 }, "km")).toMatchObject({ title: "ការដាក់ប្រាក់ 300 ក្រេឌីត មិនបានសម្រេច", url: "/wallet" });
+    for (const lang of ["km", "en"] as const)
+      for (const kind of ["deposit_ok", "deposit_held", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
         const m = pushMessage(kind, { amount: 100 }, lang);
         expect(m.title.length, `${kind} ${lang}`).toBeGreaterThan(3);
         expect(m.body.length, `${kind} ${lang}`).toBeGreaterThan(3);
@@ -26,10 +35,12 @@ describe("what a member's phone says", () => {
       }
   });
 
-  test("a device saved in a language the site doesn't have gets Thai", () => {
-    expect(pushLang("my")).toBe("th");
-    expect(pushLang("lo")).toBe("lo");
-    expect(pushLang(null)).toBe("th");
+  test("the site speaks Khmer and English: any other device language (Thai and Lao it once spoke too) gets Khmer", () => {
+    expect(pushLang("en")).toBe("en");
+    expect(pushLang("km")).toBe("km");
+    expect(pushLang("th")).toBe("km");
+    expect(pushLang("lo")).toBe("km");
+    expect(pushLang(null)).toBe("km");
   });
 });
 
@@ -54,21 +65,21 @@ describe("who a broadcast goes to", () => {
 
 describe("a broadcast staff write", () => {
   const input = {
-    texts: { th: { title: "  โปรใหม่  ", body: "ฝากวันนี้รับโบนัส 20%\n" }, en: { title: "", body: "" }, my: { title: "x", body: "y" } },
+    texts: { km: { title: "  ប្រូម៉ូសិនថ្មី  ", body: "ដាក់ប្រាក់ថ្ងៃនេះ ទទួលប្រាក់រង្វាន់ 20%\n" }, en: { title: "", body: "" }, th: { title: "x", body: "y" } },
     link: "/promotions",
     audience: "away:14",
   };
 
-  test("keeps the Thai text (required), languages with both lines, one of the site's own pages, and the audience", () => {
+  test("keeps the Khmer text (required), English with both lines, one of the site's own pages, and the audience", () => {
     expect(cleanBroadcast(input)).toEqual({
       ok: true,
-      texts: { th: { title: "โปรใหม่", body: "ฝากวันนี้รับโบนัส 20%" } },
+      texts: { km: { title: "ប្រូម៉ូសិនថ្មី", body: "ដាក់ប្រាក់ថ្ងៃនេះ ទទួលប្រាក់រង្វាន់ 20%" } },
       link: "/promotions",
       audience: { kind: "away", days: 14 },
     });
   });
 
-  test("refuses one without Thai, a page outside the list, or an unknown audience", () => {
+  test("refuses one without Khmer, a page outside the list, or an unknown audience", () => {
     expect(cleanBroadcast({ ...input, texts: { en: { title: "a", body: "b" } } })).toEqual({ ok: false, error: "text" });
     expect(cleanBroadcast({ ...input, link: "https://evil.example" })).toEqual({ ok: false, error: "link" });
     expect(cleanBroadcast({ ...input, audience: "vip" })).toEqual({ ok: false, error: "audience" });
@@ -76,16 +87,18 @@ describe("a broadcast staff write", () => {
   });
 
   test("cuts lines to what a phone shows", () => {
-    const r = cleanBroadcast({ ...input, texts: { th: { title: "ก".repeat(200), body: "ข".repeat(500) } } });
-    expect(r.ok && [r.texts.th!.title.length, r.texts.th!.body.length]).toEqual([60, 180]);
+    const r = cleanBroadcast({ ...input, texts: { km: { title: "ក".repeat(200), body: "ខ".repeat(500) } } });
+    expect(r.ok && [r.texts.km!.title.length, r.texts.km!.body.length]).toEqual([60, 180]);
   });
 });
 
-test("a broadcast reaches each device in its language, Thai where that one was left empty, on the page in that language", () => {
-  const texts = { th: { title: "โปรใหม่", body: "รับโบนัส" }, en: { title: "New deal", body: "Get a bonus" } };
-  expect(broadcastMessage(3, texts, "/wallet#deposit", "lo")).toEqual({ title: "โปรใหม่", body: "รับโบนัส", url: "/lo/wallet#deposit", tag: "b3" });
+test("a broadcast reaches each device in its language, Khmer where English was left empty, on the page in that language", () => {
+  const texts = { km: { title: "ប្រូម៉ូសិនថ្មី", body: "ទទួលប្រាក់រង្វាន់" }, en: { title: "New deal", body: "Get a bonus" } };
+  expect(broadcastMessage(3, texts, "/wallet#deposit", "km")).toEqual({ title: "ប្រូម៉ូសិនថ្មី", body: "ទទួលប្រាក់រង្វាន់", url: "/wallet#deposit", tag: "b3" });
   expect(broadcastMessage(3, texts, "/#activities", "en")).toEqual({ title: "New deal", body: "Get a bonus", url: "/en#activities", tag: "b3" });
-  expect(broadcastMessage(3, texts, "/#activities", "th").url).toBe("/#activities");
+  expect(broadcastMessage(3, { km: texts.km }, "/", "en").title).toBe("ប្រូម៉ូសិនថ្មី");
+  // One written before the site spoke Khmer first still goes out, in its Thai.
+  expect(broadcastMessage(3, { th: { title: "โปรใหม่", body: "รับโบนัส" } } as never, "/", "km").title).toBe("โปรใหม่");
 });
 
 test("a message the push service won't take now waits longer each time", () => {

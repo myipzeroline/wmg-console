@@ -20,7 +20,7 @@ export const ops: typeof th = {
     newer: "ໃໝ່ກວ່າ",
     older: "ເກົ່າກວ່າ",
     page: "ໜ້າ {n}",
-    wallets: { balance: "ກະເປົາຫຼັກ", cashback: "ຍອດເສຍຄືນ", affiliate: "ຄ່າແນະນຳ" },
+    wallets: { balance: "ກະເປົາຫຼັກ", cashback: "ຍອດເສຍຄືນ", affiliate: "ຄ່າແນະນຳ", held: "ເຄຣດິດລໍຖ້າເຕີມ" },
   },
   money: {
     perPage: "ຕໍ່ໜ້າ",
@@ -38,8 +38,9 @@ export const ops: typeof th = {
     hours: "{h} ຊມ. {m} ນາທີ",
     days: "{n} ມື້",
     deposits: {
+      held: { waiting: "ເຄຣດິດລໍຖ້າເຕີມ", released: "ເຕີມຈາກລໍຖ້າເຕີມແລ້ວ" },
       title: "ລາຍການຝາກ",
-      description: "ລາຍການຝາກຂອງສະມາຊິກ ຝາກຜ່ານ KHQR ທີ່ abateleg ຢືນຢັນແລ້ວ ເຄຣດິດເຂົ້າເອງ ກວດ ອະນຸມັດ ແລະ ປະຕິເສດລາຍການໄດ້ຈາກໜ້ານີ້",
+      description: "ລາຍການຝາກຂອງສະມາຊິກ ຝາກຜ່ານ KHQR ທີ່ zerogatepayKH ຢືນຢັນແລ້ວ ເຄຣດິດເຂົ້າເອງ ກວດ ອະນຸມັດ ແລະ ປະຕິເສດລາຍການໄດ້ຈາກໜ້ານີ້",
       search: "ຄົ້ນຫາ ເລກລາຍການ, ຊື່ ຫຼື ເບີສະມາຊິກ, ຊື່ຜູ້ໂອນ ຫຼື ຍອດເງິນ",
       reviewHint: "ສະແດງທຸກລາຍການທີ່ລໍຖ້າກວດ ບໍ່ຂຶ້ນກັບຊ່ວງເວລາ",
       views: {

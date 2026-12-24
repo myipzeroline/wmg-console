@@ -1,6 +1,7 @@
 import "server-only";
 import { q, q1 } from "@/server/db";
 import type { GatewayCreds } from "./providers";
+import { readChannels, type GatewayChannel } from "./channels";
 import { isProviderId, parseTesters, type ProviderId } from "./rules";
 import { openGatewaySecret } from "./secret";
 
@@ -28,6 +29,8 @@ export type Gateway = {
   active: boolean;
   /** an uploaded logo (image reference); null: the provider's own */
   logo: string | null;
+  /** its accounts members may pay into, for gateways with several (abateleg: ABA and Woori) */
+  channels: GatewayChannel[];
   /** null when the keys are missing or cannot be opened (another GAME_SECRET_KEY) */
   creds: GatewayCreds | null;
 };
@@ -46,21 +49,24 @@ type Row = {
   max_amount: number;
   active: number;
   logo: string | null;
+  channels: string | null;
 };
 
-const COLUMNS = "id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, logo";
+const COLUMNS = "id, provider, name, mode, api_key, api_secret, webhook_secret, callback_token, testers, min_amount, max_amount, active, logo, channels";
 
-/** Read with every column, or without the newer ones on a database before the back office's migrations 18 (logo) and 37 (webhook secret). */
+/**
+ * Read with every column, or without the newer ones on a database before the back office's migrations 38
+ * (channels), 37 (webhook secret) and 18 (logo), dropping one more each time the database says it lacks one.
+ */
 async function withColumns<T>(read: (columns: string) => Promise<T>): Promise<T> {
-  try {
-    return await read(COLUMNS);
-  } catch (error) {
-    if ((error as { errno?: number }).errno !== 1054) throw error;
+  const newer = [", channels", ", webhook_secret", ", logo"];
+  let columns = COLUMNS;
+  for (let i = 0; ; i++) {
     try {
-      return await read(COLUMNS.replace(", webhook_secret", ", NULL AS webhook_secret"));
-    } catch (again) {
-      if ((again as { errno?: number }).errno !== 1054) throw again;
-      return read(COLUMNS.replace(", webhook_secret", ", NULL AS webhook_secret").replace(", logo", ", NULL AS logo"));
+      return await read(columns);
+    } catch (error) {
+      if ((error as { errno?: number }).errno !== 1054 || i >= newer.length) throw error;
+      columns = columns.replace(newer[i], `, NULL AS ${newer[i].slice(2)}`);
     }
   }
 }
@@ -81,6 +87,7 @@ function toGateway(r: Row): Gateway | null {
     max: Number(r.max_amount),
     active: Number(r.active) === 1,
     logo: r.logo || null,
+    channels: readChannels(r.channels),
     creds: apiKey && secret ? { apiKey, secret, ...(webhookSecret ? { webhookSecret } : {}) } : null,
   };
 }

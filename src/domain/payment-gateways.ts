@@ -15,6 +15,8 @@ export type GatewayInput = {
   token: string;
   /** sandbox only: phone numbers allowed to use it */
   testers: string;
+  /** providers with several accounts (abateleg: ABA, Woori): each account, shown or not, and the site bank account it pays into */
+  channels?: unknown;
   minBaht: number;
   maxBaht: number;
   active: boolean;

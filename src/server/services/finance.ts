@@ -6,6 +6,7 @@ import { json, q, q1, run, tolerateMissingTable, tx } from "@/server/db";
 import { audit } from "./audit";
 import { bankMove, payoutAccounts } from "./banks";
 import { move } from "./wallet";
+import { giveCredit, guarded } from "./credit-guard";
 import { awardPoints } from "./points";
 import { canPayByHand, canRefund, leftToPay } from "@/domain/withdrawals";
 import { legacyRef } from "@/domain/reference";
@@ -180,9 +181,12 @@ export async function approveDeposit(
   now = Date.now(),
   ip: string | null = null,
   opts: { gateway?: boolean; bank?: "late" | "staff" } = {},
-): Promise<{ ok: true; ref: string } | Fail> {
+): Promise<{ ok: true; ref: string; held: boolean } | Fail> {
   const e = await errorsT();
-  return tx(async () => {
+  const owner = await q1<{ user_id: number }>("SELECT user_id FROM deposits WHERE id = ?", depositId);
+  if (!owner) return { ok: false as const, error: e.wallet.depositNotFound };
+  // The member's row is locked first (credit-guard.ts), then the deposit's.
+  return guarded(Number(owner.user_id), async (guard) => {
     const d = await q1<DepositRow>("SELECT * FROM deposits WHERE id = ? FOR UPDATE", depositId);
     if (!d) return { ok: false as const, error: e.wallet.depositNotFound };
     // Closed deposits are credited only on proof of payment: the gateway's word, or a bank notice that
@@ -193,8 +197,8 @@ export async function approveDeposit(
       (opts.bank === "staff" && (d.status === "expired" || d.status === "rejected") && d.method === "bank");
     if (d.status !== "pending" && d.status !== "awaiting" && !late) return { ok: false as const, error: e.wallet.alreadyProcessed };
     const ref = d.ref || ((await numberRequest("DP", d.id)) ?? legacyRef("DP", d.id));
-    await q1("SELECT id FROM users WHERE id = ? FOR UPDATE", d.user_id);
-    await move(d.user_id, "balance", d.amount, "deposit", { ref, note: "ฝากเงิน", now, actorId });
+    // A member under a condition gets it as held credit, topped up once they are free (credit-guard.ts).
+    const into = await giveCredit(guard, d.user_id, d.amount, "deposit", { ref, note: "ฝากเงิน", actorId });
     // Loyalty points for the deposit itself (never for the promotion bonus below).
     await awardPoints(d.user_id, d.amount, "deposit", { ref, actorId, now });
     // The money arrived in the website account the member was given: its recorded balance follows.
@@ -206,8 +210,7 @@ export async function approveDeposit(
       bonus = Math.floor((d.amount * p.bonus_percent) / 100);
       if (p.max_bonus > 0) bonus = Math.min(bonus, p.max_bonus);
       if (bonus > 0) {
-        await move(d.user_id, "balance", bonus, "bonus", { ref, note: p.title, now, actorId });
-        await run("UPDATE users SET turnover_required = turnover_required + ? WHERE id = ?", (d.amount + bonus) * p.turnover_x, d.user_id);
+        await giveCredit(guard, d.user_id, bonus, "bonus", { ref, note: p.title, actorId, turnover: (d.amount + bonus) * p.turnover_x, source: "promotion", label: p.title });
         await run(
           "INSERT INTO promotion_claims (promotion_id, user_id, deposit_id, bonus, created_at) VALUES (?, ?, ?, ?, ?)",
           p.id,
@@ -218,12 +221,14 @@ export async function approveDeposit(
         );
       }
     }
+    const held = into === "held";
     await run("UPDATE users SET first_deposit_at = ? WHERE id = ? AND first_deposit_at IS NULL", now, d.user_id);
-    await run("UPDATE deposits SET status = 'approved', bonus = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?", bonus, now, actorId, depositId);
-    await queuePush(d.user_id, "deposit_ok", { amount: d.amount, bonus }, `deposit_ok:${depositId}`, now);
-    if (actorId !== null) await audit(actorId, "deposit.approve", `deposit:${depositId}`, { amount: d.amount, bonus, bankAccount: d.bank_account_id }, now, ip);
-    return { ok: true as const, ref };
-  });
+    await run("UPDATE deposits SET status = 'approved', bonus = ?, reviewed_at = ?, reviewed_by = ?, held_at = ? WHERE id = ?", bonus, now, actorId, held ? now : null, depositId);
+    if (held) await queuePush(d.user_id, "deposit_held", { amount: d.amount, bonus, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
+    else await queuePush(d.user_id, "deposit_ok", { amount: d.amount, bonus }, `deposit_ok:${depositId}`, now);
+    if (actorId !== null) await audit(actorId, "deposit.approve", `deposit:${depositId}`, { amount: d.amount, bonus, bankAccount: d.bank_account_id, ...(held ? { held: true } : {}) }, now, ip);
+    return { ok: true as const, ref, held };
+  }, { now });
 }
 
 export async function rejectDeposit(

@@ -1,8 +1,9 @@
 import { Suspense } from "react";
+import { GuardSettingsCard } from "@/components/admin/credit-guard";
 import { SettingsForm } from "@/components/admin/forms";
 import { PageHeader, Skeleton } from "@/components/ui/primitives";
 import { getI18n, titled } from "@/i18n/rsc";
-import { getAllSettings } from "@/server/data/admin";
+import { getAllSettings, getGuardOverview } from "@/server/data/admin";
 
 export const generateMetadata = () => titled((t) => t.admin.content.settings.title);
 
@@ -19,6 +20,11 @@ export default async function AdminSettingsPage() {
 }
 
 async function SettingsBody() {
-  const { site, wallet, rewards, points, production, smsReady, levelsOn } = await getAllSettings();
-  return <SettingsForm site={site} wallet={wallet} rewards={rewards} points={points} production={production} smsReady={smsReady} levelsOn={levelsOn} />;
+  const [{ site, wallet, rewards, points, production, smsReady, levelsOn }, guard] = await Promise.all([getAllSettings(), getGuardOverview()]);
+  return (
+    <>
+      <SettingsForm site={site} wallet={wallet} rewards={rewards} points={points} production={production} smsReady={smsReady} levelsOn={levelsOn} />
+      <GuardSettingsCard settings={guard.settings} now={guard.now} />
+    </>
+  );
 }

@@ -3,10 +3,13 @@
  * broadcasts staff send. Pure, so the words and rules are tested without a database or a push service.
  */
 
-export const PUSH_LANGS = ["th", "en", "km", "lo"] as const;
+/** The member site's languages: Khmer (its default) and English. */
+export const PUSH_LANGS = ["km", "en"] as const;
 export type PushLang = (typeof PUSH_LANGS)[number];
-export type PushKind = "deposit_ok" | "deposit_no" | "withdraw_ok" | "withdraw_no";
-export type PushVars = { amount: number; bonus?: number };
+/** deposit_held: credited to held credit while the member is under a condition (credit-guard), topped up once free */
+export type PushKind = "deposit_ok" | "deposit_held" | "deposit_no" | "withdraw_ok" | "withdraw_no";
+/** `line`: deposit_held, the credit the member must fall under before topping it up */
+export type PushVars = { amount: number; bonus?: number; line?: number };
 export interface PushMessage {
   title: string;
   body: string;
@@ -16,14 +19,14 @@ export interface PushMessage {
   tag: string;
 }
 
-/** The language a device saved itself in, when the member site has it; Thai otherwise. */
-export const pushLang = (v: string | null | undefined): PushLang => ((PUSH_LANGS as readonly string[]).includes(v ?? "") ? (v as PushLang) : "th");
+/** The language a device saved itself in: English, else Khmer (devices saved in the Thai or Lao the site once spoke too). */
+export const pushLang = (v: string | null | undefined): PushLang => (v === "en" ? "en" : "km");
 
-/** A member site page in that language: "/wallet" → "/lo/wallet", "/" → "/lo". */
-const localized = (lang: PushLang, path: string) => (lang === "th" ? path : `/${lang}${path === "/" ? "" : path}`);
+/** A member site page in that language: "/wallet" → "/en/wallet", "/" → "/en"; Khmer pages have no prefix. */
+const localized = (lang: PushLang, path: string) => (lang === "km" ? path : `/${lang}${path === "/" ? "" : path}`);
 
 /** The member site's word for credits, in each language it speaks (its messages' "{amount} เครดิต"). */
-const CREDITS: Record<PushLang, string> = { th: "เครดิต", en: "credits", km: "ក្រេឌីត", lo: "ເຄຣດິດ" };
+const CREDITS: Record<PushLang, string> = { km: "ក្រេឌីត", en: "credits" };
 /** Stored units (hundredths of a credit) as the member site writes credits: 150000 → "1,500 credits", 50050 → "500.50 credits". */
 const credits = (satang: number, lang: PushLang) =>
   `${(satang / 100).toLocaleString("en-US", { minimumFractionDigits: satang % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })} ${CREDITS[lang]}`;
@@ -32,7 +35,6 @@ type Words = { title: string; body: string; bodyBonus?: string };
 
 const WORDS: Record<PushKind, Record<PushLang, Words>> = {
   deposit_ok: {
-    th: { title: "เงินเข้าแล้ว {amount}", body: "เครดิตเข้าเรียบร้อย พร้อมเล่นทุกค่าย", bodyBonus: "เครดิตเข้าเรียบร้อย พร้อมโบนัส {bonus} เล่นได้ทุกค่าย" },
     en: {
       title: "Deposit credited: {amount}",
       body: "It's in your credit. Time to play!",
@@ -43,34 +45,35 @@ const WORDS: Record<PushKind, Record<PushLang, Words>> = {
       body: "ក្រេឌីតចូលរួចរាល់ ត្រៀមលេងគ្រប់ក្រុមហ៊ុន",
       bodyBonus: "ក្រេឌីតចូលរួចរាល់ ជាមួយប្រាក់រង្វាន់ {bonus} លេងបានគ្រប់ក្រុមហ៊ុន",
     },
-    lo: { title: "ເງິນເຂົ້າແລ້ວ {amount}", body: "ເຄຣດິດເຂົ້າຮຽບຮ້ອຍ ພ້ອມຫຼິ້ນທຸກຄ່າຍ", bodyBonus: "ເຄຣດິດເຂົ້າຮຽບຮ້ອຍ ພ້ອມໂບນັດ {bonus} ຫຼິ້ນໄດ້ທຸກຄ່າຍ" },
+  },
+  deposit_held: {
+    en: { title: "Deposit received: {amount} (credit on hold)", body: "You're under a condition. Top it up on the home page once your credit is under {line}." },
+    km: { title: "ប្រាក់ចូលហើយ {amount} (ក្រេឌីតរង់ចាំបញ្ចូល)", body: "អ្នកកំពុងជាប់លក្ខខណ្ឌ បញ្ចូលក្រេឌីតបាននៅទំព័រដើម ពេលក្រេឌីតនៅសល់តិចជាង {line}" },
   },
   deposit_no: {
-    th: { title: "รายการฝาก {amount} ไม่ผ่าน", body: "แตะเพื่อดูเหตุผลและสิ่งที่ต้องทำในหน้ากระเป๋าเงิน" },
     en: { title: "Deposit of {amount} not accepted", body: "Tap to see why and what to do, in your wallet." },
     km: { title: "ការដាក់ប្រាក់ {amount} មិនបានសម្រេច", body: "ប៉ះដើម្បីមើលមូលហេតុ និងអ្វីដែលត្រូវធ្វើក្នុងទំព័រកាបូបប្រាក់" },
-    lo: { title: "ລາຍການຝາກ {amount} ບໍ່ຜ່ານ", body: "ແຕະເພື່ອເບິ່ງເຫດຜົນ ແລະ ສິ່ງທີ່ຕ້ອງເຮັດໃນໜ້າກະເປົາເງິນ" },
   },
   withdraw_ok: {
-    th: { title: "ถอนสำเร็จ {amount}", body: "โอนเข้าบัญชีของคุณแล้ว" },
     en: { title: "Withdrawal paid: {amount}", body: "It's on its way to your bank account." },
     km: { title: "ដកប្រាក់បានសម្រេច {amount}", body: "បានផ្ទេរចូលគណនីរបស់អ្នកហើយ" },
-    lo: { title: "ຖອນສຳເລັດ {amount}", body: "ໂອນເຂົ້າບັນຊີຂອງທ່ານແລ້ວ" },
   },
   withdraw_no: {
-    th: { title: "คำขอถอน {amount} ไม่ผ่าน", body: "ยอดเงินคืนเข้ากระเป๋าแล้ว แตะเพื่อดูเหตุผล" },
     en: { title: "Withdrawal of {amount} not paid", body: "The money is back in your wallet. Tap to see why." },
     km: { title: "សំណើដកប្រាក់ {amount} មិនបានសម្រេច", body: "ប្រាក់ត្រឡប់ចូលកាបូបវិញហើយ ប៉ះដើម្បីមើលមូលហេតុ" },
-    lo: { title: "ຄຳຂໍຖອນ {amount} ບໍ່ຜ່ານ", body: "ເງິນຄືນເຂົ້າກະເປົາແລ້ວ ແຕະເພື່ອເບິ່ງເຫດຜົນ" },
   },
 };
 
-const PAGE: Record<PushKind, string> = { deposit_ok: "/", deposit_no: "/wallet", withdraw_ok: "/wallet", withdraw_no: "/wallet" };
-const TAG: Record<PushKind, string> = { deposit_ok: "deposit", deposit_no: "deposit", withdraw_ok: "withdraw", withdraw_no: "withdraw" };
+const PAGE: Record<PushKind, string> = { deposit_ok: "/", deposit_held: "/", deposit_no: "/wallet", withdraw_ok: "/wallet", withdraw_no: "/wallet" };
+const TAG: Record<PushKind, string> = { deposit_ok: "deposit", deposit_held: "deposit", deposit_no: "deposit", withdraw_ok: "withdraw", withdraw_no: "withdraw" };
 
 export function pushMessage(kind: PushKind, vars: PushVars, lang: PushLang): PushMessage {
   const w = WORDS[kind][lang];
-  const fill = (s: string) => s.replace("{amount}", credits(vars.amount, lang)).replace("{bonus}", credits(vars.bonus ?? 0, lang));
+  const fill = (s: string) =>
+    s
+      .replace("{amount}", credits(vars.amount, lang))
+      .replace("{bonus}", credits(vars.bonus ?? 0, lang))
+      .replace("{line}", credits(vars.line ?? 0, lang));
   return { title: fill(w.title), body: fill(vars.bonus && w.bodyBonus ? w.bodyBonus : w.body), url: localized(lang, PAGE[kind]), tag: TAG[kind] };
 }
 
@@ -132,7 +135,7 @@ export type CleanBroadcast = { ok: true; texts: BroadcastTexts; link: BroadcastL
 
 const line = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
 
-/** Thai is required (it stands in for any language left empty); other languages count when both lines are written. */
+/** Khmer is required (it stands in for English left empty); English counts when both lines are written. */
 export function cleanBroadcast(input: { texts?: unknown; link?: unknown; audience?: unknown }): CleanBroadcast {
   const raw = typeof input.texts === "object" && input.texts !== null ? (input.texts as Record<string, { title?: unknown; body?: unknown } | undefined>) : {};
   const texts: BroadcastTexts = {};
@@ -141,16 +144,21 @@ export function cleanBroadcast(input: { texts?: unknown; link?: unknown; audienc
     const body = line(raw[lang]?.body, BROADCAST_LIMITS.body);
     if (title && body) texts[lang] = { title, body };
   }
-  if (!texts.th) return { ok: false, error: "text" };
+  if (!texts.km) return { ok: false, error: "text" };
   if (!(BROADCAST_LINKS as readonly unknown[]).includes(input.link)) return { ok: false, error: "link" };
   const audience = parseAudience(input.audience);
   if (!audience) return { ok: false, error: "audience" };
   return { ok: true, texts, link: input.link as BroadcastLink, audience };
 }
 
-/** A broadcast in one device's language, Thai where that language was left empty. */
+/** What a broadcast says in one language: that language, else Khmer, else (one written before) its Thai. */
+export function broadcastWords(texts: BroadcastTexts, lang: PushLang = "km"): { title: string; body: string } {
+  return texts[lang] ?? texts.km ?? (texts as Record<string, { title: string; body: string } | undefined>).th ?? { title: "", body: "" };
+}
+
+/** A broadcast in one device's language, Khmer where English was left empty. */
 export function broadcastMessage(id: number, texts: BroadcastTexts, link: string, lang: PushLang): PushMessage {
-  const words = texts[lang] ?? texts.th ?? { title: "", body: "" };
+  const words = broadcastWords(texts, lang);
   const [path, hash] = link.split("#");
   return { ...words, url: `${localized(lang, path || "/")}${hash ? `#${hash}` : ""}`, tag: `b${id}` };
 }

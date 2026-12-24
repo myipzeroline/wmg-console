@@ -1,7 +1,9 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { gatewayInputProblem, type GatewayError, type GatewayInput } from "@/domain/payment-gateways";
-import { q1, run, tx } from "@/server/db";
+import { q, q1, run, tx } from "@/server/db";
+import { refreshMemberSite } from "@/server/member-site";
+import { mergeChannels, readChannels, type GatewayChannel } from "@/server/payments/channels";
 import { gameSecretReady } from "@/server/game-secret";
 import { gatewayById } from "@/server/payments/gateways";
 import { isSandboxKey, parseTesters, providerOf, type CheckResult, type ProviderId } from "@/server/payments/providers";
@@ -12,7 +14,7 @@ import { unitsOfDollars } from "@/lib/credits";
 
 /** Staff manage payment gateways here. Keys go in sealed and never come back out (only the last 4 characters of the API key). */
 
-export type GatewaySaveError = GatewayError | "notFound" | "tokenTaken" | "noSecretKey";
+export type GatewaySaveError = GatewayError | "notFound" | "tokenTaken" | "noSecretKey" | "channels";
 
 type Actor = { id: number; ip: string | null };
 
@@ -30,6 +32,7 @@ type Row = {
   max_amount: number;
   active: number;
   sort: number;
+  channels?: string | null;
 };
 
 /** 24 characters of A-Z a-z 0-9 _ - (144 random bits). */
@@ -47,8 +50,20 @@ const shown = (r: Pick<Row, "provider" | "name" | "mode" | "callback_token" | "t
   sort: Number(r.sort),
 });
 
+/** A site bank account staff linked a channel to is gone: nothing of the save stays. */
+class ChannelsInvalid extends Error {}
+
 export async function saveGateway(id: number | null, input: GatewayInput, actor: Actor, now = Date.now()): Promise<{ ok: true; id: number } | { ok: false; error: GatewaySaveError }> {
   if (!gameSecretReady()) return { ok: false, error: "noSecretKey" };
+  try {
+    return await saveGatewayTx(id, input, actor, now);
+  } catch (error) {
+    if (error instanceof ChannelsInvalid) return { ok: false, error: "channels" };
+    throw error;
+  }
+}
+
+async function saveGatewayTx(id: number | null, input: GatewayInput, actor: Actor, now: number): Promise<{ ok: true; id: number } | { ok: false; error: GatewaySaveError }> {
   return tx(async () => {
     const row = id === null ? null : ((await q1<Row>("SELECT * FROM payment_gateways WHERE id = ? AND archived_at IS NULL FOR UPDATE", id)) ?? null);
     if (id !== null && !row) return { ok: false as const, error: "notFound" as const };
@@ -122,11 +137,31 @@ export async function saveGateway(id: number | null, input: GatewayInput, actor:
     if (secret) await run("UPDATE payment_gateways SET api_secret = ? WHERE id = ?", sealGatewaySecret(gid, "api_secret", secret), gid);
     if (hook) await run("UPDATE payment_gateways SET webhook_secret = ? WHERE id = ?", sealGatewaySecret(gid, "webhook_secret", hook), gid);
     if (key || secret) await run("UPDATE payment_gateways SET checked_at = NULL, check_result = NULL WHERE id = ?", gid);
+    // The accounts members pay into (abateleg: ABA, Woori) and the site bank account each one pays into.
+    const storedChannels = readChannels(row?.channels ?? null);
+    let channels = storedChannels;
+    if (input.channels !== undefined && providerOf(provider)?.channels) {
+      channels = readChannels(JSON.stringify(input.channels));
+      const linked = channels.map((c) => c.bankAccountId).filter((x): x is number => x !== null);
+      if (linked.length > 0) {
+        const real = new Set((await q<{ id: number }>("SELECT id FROM bank_accounts WHERE archived_at IS NULL AND id IN (?)", linked)).map((a) => Number(a.id)));
+        if (linked.some((x) => !real.has(x))) throw new ChannelsInvalid();
+      }
+      await run("UPDATE payment_gateways SET channels = ? WHERE id = ?", JSON.stringify(channels), gid);
+    }
+    const channelView = (list: GatewayChannel[]) =>
+      list.map((c) => `${c.bank} ${c.label || c.accountId}${c.show ? "" : " (hidden)"}${c.bankAccountId ? ` → bank account ${c.bankAccountId}` : ""}`).join(", ");
 
     // The log says that keys changed, never what they are.
-    const after = { ...shown(next), key: key ? `…${key.slice(-4)}` : storedKey ? `…${storedKey.slice(-4)}` : "", secret: secret ? "changed" : "kept", webhookSecret: hook ? "changed" : storedHook ? "kept" : "none" };
+    const after = {
+      ...shown(next),
+      key: key ? `…${key.slice(-4)}` : storedKey ? `…${storedKey.slice(-4)}` : "",
+      secret: secret ? "changed" : "kept",
+      webhookSecret: hook ? "changed" : storedHook ? "kept" : "none",
+      channels: channelView(channels),
+    };
     if (row) {
-      const before = { ...shown(row), key: storedKey ? `…${storedKey.slice(-4)}` : "", secret: "kept" };
+      const before = { ...shown(row), key: storedKey ? `…${storedKey.slice(-4)}` : "", secret: "kept", channels: channelView(storedChannels) };
       await audit(actor.id, "gateway.update", `gateway:${gid}`, changes(before, after), now, actor.ip);
     } else {
       await audit(actor.id, "gateway.create", `gateway:${gid}`, { after: { ...after, secret: "set" } }, now, actor.ip);
@@ -172,4 +207,27 @@ export async function checkGateway(id: number, now = Date.now()): Promise<CheckR
   const kept = result.ok ? { ...result, org: result.org.slice(0, 80) } : { ...result, code: result.code.slice(0, 60), message: result.message.slice(0, 120) };
   await run("UPDATE payment_gateways SET checked_at = ?, check_result = ? WHERE id = ?", now, JSON.stringify(kept), id);
   return result;
+}
+
+/**
+ * Keep each gateway's channels up to date with the gateway (abateleg: which of its ABA and Woori accounts can take
+ * money now): read every few minutes by the scheduler. Staff's choices stay; only the gateway's own state changes,
+ * so nothing is audited. Members' sites hear of a change at once.
+ */
+export async function syncGatewayChannels(): Promise<number> {
+  const rows = await q<{ id: number }>("SELECT id FROM payment_gateways WHERE archived_at IS NULL AND active = 1");
+  let changed = 0;
+  for (const { id } of rows) {
+    const gw = await gatewayById(Number(id));
+    const provider = gw ? providerOf(gw.provider) : null;
+    if (!gw?.creds || !provider?.channels) continue;
+    const listed = await provider.channels(gw.creds);
+    if (!listed.ok) continue;
+    const next = mergeChannels(gw.channels, listed.accounts);
+    if (JSON.stringify(next) === JSON.stringify(gw.channels)) continue;
+    await run("UPDATE payment_gateways SET channels = ? WHERE id = ?", JSON.stringify(next), gw.id);
+    changed++;
+  }
+  if (changed > 0) refreshMemberSite(["settings"]);
+  return changed;
 }

@@ -1,9 +1,9 @@
 import "server-only";
 import { levelFor, memberLevelOf, type LevelSettings, type LevelTier } from "@/domain/activities";
 import { addDays, dayKey } from "@/core/rules/time";
-import { q, q1, run, tx } from "@/server/db";
+import { q, q1, run } from "@/server/db";
+import { giveCredit, guarded, guardSettings } from "./credit-guard";
 import { getSetting } from "./settings";
-import { move } from "./wallet";
 
 /**
  * VIP levels (settings: activities.levels). A member's level follows their lifetime wagers in the games
@@ -62,14 +62,16 @@ export async function promoteMembers(now = Date.now()): Promise<number> {
   );
   if (full) lastFullPass = now;
   let moved = 0;
+  const rules = await guardSettings();
   for (const r of rows) {
     const userId = Number(r.user_id);
     const bets = Number(r.bets);
     const target = levelFor(levels.tiers, bets);
     const reached = Number(r.reached ?? 0);
     if (target <= reached) continue;
-    const bonus = await tx(async () => {
-      const u = await q1<{ status: string }>("SELECT status FROM users WHERE id = ? FOR UPDATE", userId);
+    // A member under a condition gets the bonus as held credit, topped up once they are free (credit-guard.ts).
+    const bonus = await guarded(userId, async (guard) => {
+      const u = await q1<{ status: string }>("SELECT status FROM users WHERE id = ?", userId);
       if (u?.status !== "active") return null;
       let total = 0;
       let added = 0;
@@ -91,11 +93,11 @@ export async function promoteMembers(now = Date.now()): Promise<number> {
       }
       if (added === 0) return null;
       if (total > 0) {
-        await move(userId, "balance", total, "level_bonus", { ref: `LV${target}`, note: `โบนัสเลื่อนระดับ ${levels.tiers[target].name}`, now });
-        if (levels.turnoverX > 0) await run("UPDATE users SET turnover_required = turnover_required + ? WHERE id = ?", total * levels.turnoverX, userId);
+        const note = `โบนัสเลื่อนระดับ ${levels.tiers[target].name}`;
+        await giveCredit(guard, userId, total, "level_bonus", { ref: `LV${target}`, note, turnover: total * Math.max(0, levels.turnoverX), source: "activity" });
       }
       return total;
-    });
+    }, { now, settings: rules });
     if (bonus === null) continue;
     moved++;
   }

@@ -17,6 +17,9 @@ export const NEEDS_WEBHOOK_SECRET: ReadonlySet<ProviderId> = new Set<ProviderId>
 /** Providers that mark sandbox API keys with a prefix (abateleg has none: a test install has its own address). */
 const SANDBOX_KEY_PREFIX: Partial<Record<ProviderId, string>> = {};
 
+/** The provider has sandbox keys at all (staff may add a gateway of it in sandbox mode). */
+export const hasSandbox = (provider: ProviderId) => !!SANDBOX_KEY_PREFIX[provider];
+
 export const isSandboxKey = (provider: ProviderId, apiKey: string) => {
   const prefix = SANDBOX_KEY_PREFIX[provider];
   return !!prefix && apiKey.startsWith(prefix);

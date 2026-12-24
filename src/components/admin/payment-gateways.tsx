@@ -9,12 +9,17 @@ import { useI18n } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
 import type { AnyActionResult } from "@/lib/action";
 import type { GatewayView } from "@/server/data/payments";
+import type { GatewayChannel } from "@/server/payments/channels";
+import { ChannelFields, type SiteAccount } from "@/components/admin/gateway-channels";
 import { archiveGatewayAction, checkGatewayAction, renewGatewayTokenAction, saveGatewayAction, setGatewayLogoAction } from "@/server/actions/admin";
 
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
-/** min/max: the provider's own deposit range in baht, used when the gateway's are 0 */
-type Providers = { id: string; label: string; min: number; max: number; webhookSecret?: boolean }[];
+/**
+ * min/max: the provider's own deposit range in dollars, used when the gateway's are 0; sandbox: it has sandbox keys
+ * (abateleg has none); channels: it has several accounts members pick between (abateleg: ABA, Woori)
+ */
+type Providers = { id: string; label: string; min: number; max: number; webhookSecret?: boolean; sandbox?: boolean; channels?: boolean }[];
 
 /** Same behaviour as the other back-office forms: a toast with the server's message, then `after`. */
 function useRun() {
@@ -35,15 +40,28 @@ function useRun() {
 const digits = (text: string) => Math.round(Number(text.replace(/\D/g, "")) || 0);
 
 /** Add (gateway null) or edit a payment gateway. Keys are write-only: blank keeps what is stored. */
-export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayView | null; providers: Providers; onDone?: () => void }) {
+export function GatewayForm({
+  gateway,
+  providers,
+  siteAccounts,
+  onDone,
+}: {
+  gateway: GatewayView | null;
+  providers: Providers;
+  siteAccounts: SiteAccount[];
+  onDone?: () => void;
+}) {
   const { t } = useI18n();
   const p = t.admin.content.payments;
   const ask = useConfirm();
   const { pending, run } = useRun();
+  const first = providers.find((x) => x.id === gateway?.provider) ?? providers[0];
+  const [channels, setChannels] = useState<GatewayChannel[]>(gateway?.channels ?? []);
   const [v, setV] = useState({
     provider: gateway?.provider ?? providers[0]?.id ?? "",
     name: gateway?.name ?? "",
-    mode: gateway?.mode ?? ("sandbox" as "sandbox" | "live"),
+    // A provider without sandbox keys (abateleg) is live only.
+    mode: gateway?.mode ?? (first?.sandbox ? "sandbox" : "live") as "sandbox" | "live",
     apiKey: "",
     apiSecret: "",
     webhookSecret: "",
@@ -75,6 +93,21 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
             [p.apiSecret, v.apiSecret.trim() ? p.secretNew : gateway?.hasSecret ? p.secretKept : "-"],
             ...(chosen?.webhookSecret ? ([[p.webhookSecret, v.webhookSecret.trim() ? p.secretNew : gateway?.hasWebhookSecret ? p.secretKept : "-"]] as [string, string][]) : []),
             [p.limits, `${limit(v.minBaht)} – ${limit(v.maxBaht)}`],
+            ...(chosen?.channels
+              ? ([
+                  [
+                    p.channels.title,
+                    channels.length
+                      ? channels
+                          .map((c) => {
+                            const site = siteAccounts.find((a) => a.id === c.bankAccountId);
+                            return `${c.label || c.bank}${c.show ? "" : ` (${p.channels.hidden})`} → ${site ? site.accountNo : p.channels.notLinked}`;
+                          })
+                          .join(" · ")
+                      : p.channels.empty,
+                  ],
+                ] as [string, string][])
+              : []),
             ...(live ? [] : ([[p.testers, v.testers.trim() || "-"]] as [string, string][])),
             [p.status, v.active ? p.on : p.off],
           ],
@@ -82,7 +115,7 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
         });
         if (!answer.ok) return;
         run(
-          () => saveGatewayAction(gateway?.id ?? null, v),
+          () => saveGatewayAction(gateway?.id ?? null, chosen?.channels ? { ...v, channels } : v),
           () => {
             setV((x) => ({ ...x, apiKey: "", apiSecret: "", webhookSecret: "", token: "" }));
             onDone?.();
@@ -92,7 +125,15 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
     >
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-ink-3">{p.provider}</span>
-        <select value={v.provider} onChange={(e) => setV({ ...v, provider: e.target.value })} className={box}>
+        <select
+          value={v.provider}
+          onChange={(e) => {
+            const next = providers.find((x) => x.id === e.target.value);
+            setV({ ...v, provider: e.target.value, mode: next?.sandbox ? v.mode : "live" });
+            setChannels([]);
+          }}
+          className={box}
+        >
           {providers.map((x) => (
             <option key={x.id} value={x.id}>
               {x.label}
@@ -106,11 +147,13 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
       </label>
       <label className="flex flex-col gap-1 text-sm sm:col-span-2">
         <span className="text-xs text-ink-3">{p.mode}</span>
-        <select value={v.mode} onChange={(e) => setV({ ...v, mode: e.target.value as "sandbox" | "live" })} className={box}>
-          <option value="sandbox">{p.modes.sandbox}</option>
+        <select value={v.mode} onChange={(e) => setV({ ...v, mode: e.target.value as "sandbox" | "live" })} disabled={!chosen?.sandbox} className={box}>
+          {chosen?.sandbox && <option value="sandbox">{p.modes.sandbox}</option>}
           <option value="live">{p.modes.live}</option>
         </select>
-        <span className={`text-xs ${v.mode === "sandbox" ? "text-warning" : "text-ink-3"}`}>{v.mode === "sandbox" ? p.sandboxNote : p.liveNote}</span>
+        <span className={`text-xs ${v.mode === "sandbox" ? "text-warning" : "text-ink-3"}`}>
+          {v.mode === "sandbox" ? p.sandboxNote : chosen?.sandbox ? p.liveNote : p.liveOnlyNote}
+        </span>
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-ink-3">{p.apiKey}</span>
@@ -151,6 +194,17 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
           />
           <span className="text-xs text-ink-3">{gateway?.hasWebhookSecret ? p.secretStored : p.webhookSecretHint}</span>
         </label>
+      )}
+      {chosen?.channels && (
+        <ChannelFields
+          provider={v.provider}
+          gatewayId={gateway?.id ?? null}
+          apiKey={v.apiKey}
+          apiSecret={v.apiSecret}
+          channels={channels}
+          onChange={setChannels}
+          siteAccounts={siteAccounts}
+        />
       )}
       <label className="flex flex-col gap-1 text-sm sm:col-span-2">
         <span className="text-xs text-ink-3">{p.token}</span>
@@ -205,13 +259,13 @@ export function GatewayForm({ gateway, providers, onDone }: { gateway: GatewayVi
   );
 }
 
-export function AddGateway({ providers }: { providers: Providers }) {
+export function AddGateway({ providers, siteAccounts }: { providers: Providers; siteAccounts: SiteAccount[] }) {
   const p = useI18n().t.admin.content.payments;
   const [open, setOpen] = useState(false);
   return open ? (
     <div className="rounded-card border border-line bg-surface p-5">
       <p className="mb-3 text-sm font-semibold">{p.add}</p>
-      <GatewayForm gateway={null} providers={providers} onDone={() => setOpen(false)} />
+      <GatewayForm gateway={null} providers={providers} siteAccounts={siteAccounts} onDone={() => setOpen(false)} />
     </div>
   ) : (
     <Button size="sm" onClick={() => setOpen(true)} className="self-start">
@@ -251,7 +305,7 @@ export function CopyLink({ label, value }: { label: string; value: string }) {
 }
 
 /** Test, edit, new callback token and delete, under one gateway. */
-export function GatewayTools({ gateway, providers }: { gateway: GatewayView; providers: Providers }) {
+export function GatewayTools({ gateway, providers, siteAccounts }: { gateway: GatewayView; providers: Providers; siteAccounts: SiteAccount[] }) {
   const p = useI18n().t.admin.content.payments;
   const ask = useConfirm();
   const { pending, run } = useRun();
@@ -289,7 +343,7 @@ export function GatewayTools({ gateway, providers }: { gateway: GatewayView; pro
           {p.archive}
         </Button>
       </div>
-      {editing && <GatewayForm gateway={gateway} providers={providers} onDone={() => setEditing(false)} />}
+      {editing && <GatewayForm gateway={gateway} providers={providers} siteAccounts={siteAccounts} onDone={() => setEditing(false)} />}
     </div>
   );
 }

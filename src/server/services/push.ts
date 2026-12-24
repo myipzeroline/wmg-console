@@ -12,6 +12,7 @@ import {
   type PushKind,
   type PushMessage,
   type PushVars,
+  broadcastWords,
 } from "@/domain/push";
 import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { bkkDay } from "@/domain/promo-rules";
@@ -255,7 +256,7 @@ export async function createBroadcast(
       now,
     )
   ).lastId;
-  await audit(actor.id, "push.broadcast", `push_broadcast:${id}`, { title: b.texts.th?.title, audience: audienceKey(b.audience), link: b.link }, now, actor.ip);
+  await audit(actor.id, "push.broadcast", `push_broadcast:${id}`, { title: broadcastWords(b.texts).title, audience: audienceKey(b.audience), link: b.link }, now, actor.ip);
   return id;
 }
 
@@ -328,7 +329,7 @@ export async function pushView(): Promise<PushView> {
     failed: Number(counts.failed),
     broadcasts: rows.map((r) => ({
       id: Number(r.id),
-      title: json.parse<BroadcastTexts>(r.texts, {}).th?.title ?? "",
+      title: broadcastWords(json.parse<BroadcastTexts>(r.texts, {})).title,
       audience: r.audience,
       link: r.link,
       status: r.status,

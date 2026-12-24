@@ -4,6 +4,7 @@ import { dayKey, dayStartMs } from "@/core/rules/time";
 import { productName } from "@/domain/game-products";
 import { MEMBER_EDIT_ACTIONS, memberEditOf, type EditField } from "@/domain/member-edits";
 import { wholeDaysOf, type DateRange } from "@/domain/periods";
+import { readSourceI18n, sourceName } from "@/domain/signup-sources";
 import { deviceOf, maskTyped } from "@/domain/report-text";
 import { isTransferGameId, TRANSFER_GAME_NAME } from "@/domain/transfer-games";
 import type { Locale } from "@/i18n/config";
@@ -929,5 +930,143 @@ export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict
     }),
     truncated: rows.length > MAX_ROWS,
     note: R.commissions.note,
+  };
+}
+
+/**
+ * Sign-up sources members named (the Sign-up sources page's list, picked at sign-up): the members who signed up
+ * in the period per source, how many of them staff signed up, added a bank account and have deposited, and what
+ * they deposited so far. Beside the campaign-link report (sources), which goes by the link clicked.
+ */
+export async function signupSources(r: DateRange, R: ReportsDict): Promise<ReportTable> {
+  const c = R.signupsources.cols;
+  type Key = { source_id: number | null };
+  const [groups, sums] = await Promise.all([
+    tolerateMissingTable(
+      () =>
+        q<Key & { name: string | null; i18n: string | null; signups: number; by_staff: number | null; banked: number | null; deposited: number | null }>(
+          `SELECT u.signup_source_id AS source_id, s.name, s.i18n, COUNT(*) AS signups, SUM(u.created_by IS NOT NULL) AS by_staff,
+                  SUM(u.bank_account IS NOT NULL AND u.bank_account <> '') AS banked,
+                  SUM(EXISTS (SELECT 1 FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved')) AS deposited
+           FROM users u LEFT JOIN signup_sources s ON s.id = u.signup_source_id
+           WHERE u.role = 'member' AND u.is_simulated = 0 AND u.created_at >= ? AND u.created_at < ?
+           GROUP BY u.signup_source_id, s.name, s.i18n`,
+          r.startMs,
+          r.endMs,
+        ),
+      [],
+    ),
+    tolerateMissingTable(
+      () =>
+        q<Key & { total: number | null }>(
+          `SELECT u.signup_source_id AS source_id, SUM(d.amount) AS total
+           FROM users u JOIN deposits d ON d.user_id = u.id AND d.status = 'approved'
+           WHERE u.role = 'member' AND u.is_simulated = 0 AND u.created_at >= ? AND u.created_at < ?
+           GROUP BY u.signup_source_id`,
+          r.startMs,
+          r.endMs,
+        ),
+      [],
+    ),
+  ]);
+  const total = new Map(sums.map((x) => [x.source_id === null ? null : Number(x.source_id), Number(x.total ?? 0)]));
+  const rows = groups.map((g) => {
+    const id = g.source_id === null ? null : Number(g.source_id);
+    const signups = Number(g.signups);
+    const deposited = Number(g.deposited ?? 0);
+    return {
+      source: id === null ? R.signupsources.none : g.name !== null ? sourceName({ name: g.name, i18n: readSourceI18n(g.i18n) }, R.lang) : `#${id}`,
+      signups,
+      byStaff: Number(g.by_staff ?? 0),
+      banked: Number(g.banked ?? 0),
+      deposited,
+      rate: signups > 0 ? deposited / signups : null,
+      depositSum: total.get(id) ?? 0,
+    };
+  });
+  return {
+    columns: [
+      { key: "source", label: c.source, kind: "text" },
+      { key: "signups", label: c.signups, kind: "int", total: true },
+      { key: "byStaff", label: c.byStaff, kind: "int", total: true },
+      { key: "banked", label: c.banked, kind: "int", total: true },
+      { key: "deposited", label: c.deposited, kind: "int", total: true },
+      { key: "rate", label: c.rate, kind: "pct" },
+      { key: "depositSum", label: c.depositSum, kind: "baht", total: true },
+    ],
+    rows: rows.sort((a, b) => b.signups - a.signups),
+    note: R.signupsources.note,
+  };
+}
+
+/**
+ * Referrers: every member who has referred someone, with what their friends (level 1) did in the period: who
+ * signed up, who first deposited, how much they deposited and played; and the referral commission paid to the
+ * referrer in the period. The member list filtered by a referrer (members?ref=<id>) lists the friends.
+ */
+export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+  const c = R.referrers.cols;
+  const view = contactView(viewer);
+  const days = { from: dayKey(r.startMs), to: dayKey(r.endMs - 1) };
+  const rows = await q<{
+    id: number;
+    name: string;
+    phone: string | null;
+    ref_code: string;
+    friends: number;
+    new_friends: number;
+    first_deposits: number;
+    friend_deposits: number | null;
+    friend_bets: number | null;
+    commission: number | null;
+  }>(
+    `SELECT u.id, u.name, u.phone, u.ref_code,
+            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends,
+            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.created_at >= ? AND f.created_at < ?) AS new_friends,
+            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.first_deposit_at >= ? AND f.first_deposit_at < ?) AS first_deposits,
+            (SELECT SUM(d.amount) FROM deposits d JOIN users f ON f.id = d.user_id
+              WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ?) AS friend_deposits,
+            (SELECT SUM(s.bets) FROM game_daily_stats s JOIN users f ON f.id = s.user_id
+              WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND s.day_key >= ? AND s.day_key <= ?) AS friend_bets,
+            (SELECT SUM(t.amount) FROM transactions t WHERE t.user_id = u.id AND t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ?) AS commission
+     FROM users u
+     WHERE u.role = 'member' AND u.is_simulated = 0 AND EXISTS (SELECT 1 FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0)
+     ORDER BY commission DESC, new_friends DESC, friends DESC, u.id DESC LIMIT ${MAX_ROWS + 1}`,
+    r.startMs,
+    r.endMs,
+    r.startMs,
+    r.endMs,
+    r.startMs,
+    r.endMs,
+    days.from,
+    days.to,
+    r.startMs,
+    r.endMs,
+  );
+  return {
+    columns: [
+      { key: "name", label: c.name, kind: "text" },
+      { key: "phone", label: c.phone, kind: "text" },
+      { key: "code", label: c.code, kind: "text" },
+      { key: "friends", label: c.friends, kind: "int", total: true },
+      { key: "newFriends", label: c.newFriends, kind: "int", total: true },
+      { key: "firstDeposits", label: c.firstDeposits, kind: "int", total: true },
+      { key: "deposits", label: c.deposits, kind: "baht", total: true },
+      { key: "bets", label: c.bets, kind: "baht", total: true },
+      { key: "commission", label: c.commission, kind: "baht", total: true },
+    ],
+    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+      name: x.name || `#${x.id}`,
+      phone: view.phone(x.phone),
+      code: x.ref_code,
+      friends: Number(x.friends),
+      newFriends: Number(x.new_friends),
+      firstDeposits: Number(x.first_deposits),
+      deposits: Number(x.friend_deposits ?? 0),
+      bets: Number(x.friend_bets ?? 0),
+      commission: Number(x.commission ?? 0),
+    })),
+    truncated: rows.length > MAX_ROWS,
+    note: R.referrers.note,
   };
 }
