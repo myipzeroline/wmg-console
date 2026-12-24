@@ -34,7 +34,7 @@ export function cdnConfig(env: Record<string, string | undefined> = process.env)
     }
   }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(cloud) || !key || !secret) return null;
-  const folder = (env.CLOUDINARY_FOLDER?.trim() || "genz").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "genz";
+  const folder = (env.CLOUDINARY_FOLDER?.trim() || "wmg").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "wmg";
   return { cloud, key, secret, folder };
 }
 

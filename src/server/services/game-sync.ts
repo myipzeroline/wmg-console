@@ -102,7 +102,7 @@ export async function syncCatalog(now = Date.now()): Promise<SyncResult> {
 }
 
 /** One sync at a time across every instance. */
-export const runSync = (now = Date.now()) => withLock("genz-console:games-sync", () => syncCatalog(now));
+export const runSync = (now = Date.now()) => withLock("wmg-console:games-sync", () => syncCatalog(now));
 
 const EVERY = 24 * 60 * 60_000;
 /** While no sync succeeds, the scheduler leaves this long between attempts (the button is not held back). */

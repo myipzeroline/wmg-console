@@ -39,7 +39,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 export const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /* ---- cookie and lifetimes ---- */
-export const EMPLOYEE_COOKIE_BASE = "genz_console_session";
+export const EMPLOYEE_COOKIE_BASE = "wmg_console_session";
 /** `__Host-` pins the cookie to this exact host over HTTPS (no Domain, Path=/, Secure). */
 export const EMPLOYEE_COOKIE = process.env.NODE_ENV === "production" ? `__Host-${EMPLOYEE_COOKIE_BASE}` : EMPLOYEE_COOKIE_BASE;
 export const EMPLOYEE_SESSION_TTL = 12 * HOUR;

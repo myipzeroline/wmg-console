@@ -84,7 +84,7 @@ export const PENDING_GRACE = 90_000;
 export const NOT_FOUND_AFTER = 3 * 60_000;
 
 const clip = (s: string | null | undefined, n: number) => (s ? s.slice(0, n) : null);
-const lockName = (userId: number) => `genz:transfer:${userId}`;
+const lockName = (userId: number) => `wmg:transfer:${userId}`;
 
 /* ---------- accounts ---------- */
 
@@ -139,7 +139,7 @@ export async function ensureAccount(userId: number, product: TransferProduct, no
           continue;
         }
         try {
-          await addPlayer(product, { username, password, name: `M${userId}`, tel: member.phone ?? "", memo: `genz uid ${userId}` });
+          await addPlayer(product, { username, password, name: `M${userId}`, tel: member.phone ?? "", memo: `wmg uid ${userId}` });
           return { ok: true, account: (await accountOf(userId, product))!, created: true };
         } catch (error) {
           await run("DELETE FROM transfer_accounts WHERE user_id = ? AND product = ? AND username = ?", userId, product, username);
@@ -163,7 +163,7 @@ export async function repairAccount(userId: number, product: TransferProduct): P
   if (await getUser(product, account.username)) return true;
   const kept = openPassword(product, userId, account.password_enc);
   const password = kept ?? newGamePassword();
-  await addPlayer(product, { username: account.username, password, name: `M${userId}`, memo: `genz uid ${userId}` });
+  await addPlayer(product, { username: account.username, password, name: `M${userId}`, memo: `wmg uid ${userId}` });
   if (!kept) {
     await run(
       "UPDATE transfer_accounts SET password_enc = ?, updated_at = ? WHERE user_id = ? AND product = ?",
@@ -191,7 +191,7 @@ export async function setPassword(userId: number, product: TransferProduct, pass
   const old = openPassword(product, userId, account.password_enc);
   if (!old) return { ok: false, error: "unreadable" };
   try {
-    await changePassword(product, account.username, old, password, { name: `M${userId}`, memo: `genz uid ${userId}` });
+    await changePassword(product, account.username, old, password, { name: `M${userId}`, memo: `wmg uid ${userId}` });
   } catch (error) {
     return { ok: false, error: "api", message: error instanceof Error ? error.message : String(error) };
   }

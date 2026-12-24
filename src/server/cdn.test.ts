@@ -5,7 +5,7 @@ const { cdnConfig, cdnDestroy, cdnSignature } = await import("./cdn");
 
 describe("the image CDN", () => {
   test("reads Cloudinary's API environment variable", () => {
-    expect(cdnConfig({ CLOUDINARY_URL: "cloudinary://123456789012345:abcdEFGH_ij@my-cloud" })).toEqual({ cloud: "my-cloud", key: "123456789012345", secret: "abcdEFGH_ij", folder: "genz" });
+    expect(cdnConfig({ CLOUDINARY_URL: "cloudinary://123456789012345:abcdEFGH_ij@my-cloud" })).toEqual({ cloud: "my-cloud", key: "123456789012345", secret: "abcdEFGH_ij", folder: "wmg" });
     expect(cdnConfig({ CLOUDINARY_URL: "cloudinary://k:s@c", CLOUDINARY_FOLDER: "site-a" })?.folder).toBe("site-a");
     expect(cdnConfig({})).toBeNull();
     expect(cdnConfig({ CLOUDINARY_URL: "https://k:s@c" })).toBeNull();
@@ -15,7 +15,7 @@ describe("the image CDN", () => {
   test("or its three parts, which wait for the cloud name before anything goes there", () => {
     const parts = { CLOUDINARY_API_KEY: "123456789012345", CLOUDINARY_API_SECRET: "abcdEFGH_ij" };
     expect(cdnConfig(parts)).toBeNull();
-    expect(cdnConfig({ ...parts, CLOUDINARY_CLOUD_NAME: "my-cloud" })).toEqual({ cloud: "my-cloud", key: "123456789012345", secret: "abcdEFGH_ij", folder: "genz" });
+    expect(cdnConfig({ ...parts, CLOUDINARY_CLOUD_NAME: "my-cloud" })).toEqual({ cloud: "my-cloud", key: "123456789012345", secret: "abcdEFGH_ij", folder: "wmg" });
     expect(cdnConfig({ ...parts, CLOUDINARY_CLOUD_NAME: "bad name!" })).toBeNull();
   });
 
@@ -42,10 +42,10 @@ describe("the image CDN", () => {
     test("deletes its own", async () => {
       process.env = { ...saved, CLOUDINARY_URL: "cloudinary://123456789012345:abcdEFGH_ij@my-cloud", CLOUDINARY_FOLDER: "" };
       const fetch = sent();
-      await cdnDestroy(address("genz"));
+      await cdnDestroy(address("wmg"));
       expect(fetch).toHaveBeenCalledTimes(1);
       const body = (fetch.mock.calls[0] as unknown as [string, { body: FormData }])[1].body;
-      expect(body.get("public_id")).toBe("genz/banner-3-ab12cd34ef56ab78");
+      expect(body.get("public_id")).toBe("wmg/banner-3-ab12cd34ef56ab78");
     });
   });
 

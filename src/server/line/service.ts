@@ -30,7 +30,7 @@ export function startLine() {
 
   void outsideTx(() =>
     serveLine({
-      withLock: async (fn) => void (await withLock("genz-console:line", fn)),
+      withLock: async (fn) => void (await withLock("wmg-console:line", fn)),
       session() {
         const driver = createDriver(key, device);
         const runner = createRunner({

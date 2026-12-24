@@ -3,7 +3,7 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, matchAcceptLanguage, type Loca
 import { isPublicPath, sessionGate, type SessionGate } from "@/server/proxy-auth";
 
 /** Must match EMPLOYEE_COOKIE in services/employee-auth (the `__Host-` prefix applies over HTTPS in production). */
-const COOKIE = process.env.NODE_ENV === "production" ? "__Host-genz_console_session" : "genz_console_session";
+const COOKIE = process.env.NODE_ENV === "production" ? "__Host-wmg_console_session" : "wmg_console_session";
 
 /** Clears a session cookie; a `__Host-` cookie only clears with the same Secure, Path=/ attributes. */
 const expire = (name: string) => ({
@@ -28,7 +28,7 @@ function toLogin(request: NextRequest, logicalPath: string, ended: string | null
  * Every page request passes through here.
  *
  * Language: URLs stay unprefixed (/members) and are rewritten internally to /{locale}/members, the
- * locale coming from the genz_console_locale cookie, then Accept-Language, then Thai. A prefixed URL (/en/members)
+ * locale coming from the wmg_console_locale cookie, then Accept-Language, then Thai. A prefixed URL (/en/members)
  * also works and remembers its language. The page's language is forwarded to the server in
  * `x-locale` so Server Actions answer in the same language.
  *

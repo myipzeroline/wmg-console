@@ -1,9 +1,9 @@
 {
-  "name": "genz-console",
+  "name": "wmg-console",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 5200",
+    "dev": "next dev -p 5300",
     "build": "next build",
     "start": "next start -p 3910",
     "lint": "eslint",

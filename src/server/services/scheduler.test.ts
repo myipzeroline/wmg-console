@@ -5,7 +5,7 @@ import { LOCK_NAME, schedulerEnabled } from "@/server/services/scheduler";
 describe("scheduler config", () => {
   afterEach(() => vi.unstubAllEnvs());
   it("uses a lock name different from the member app's", () => {
-    expect(LOCK_NAME).toBe("genz-console:scheduler");
+    expect(LOCK_NAME).toBe("wmg-console:scheduler");
   });
   it("is off when SCHEDULER=off and on otherwise", () => {
     vi.stubEnv("SCHEDULER", "off");

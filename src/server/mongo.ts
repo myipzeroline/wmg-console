@@ -31,7 +31,7 @@ function settings(): { url: string; name: string } | null {
   // Under vitest only an explicit test URL counts, so a test can never reach the shared cluster.
   const url = process.env.VITEST ? process.env.TEST_MONGODB_URL : process.env.MONGODB_URL;
   if (!url) return null;
-  const name = process.env.VITEST ? process.env.TEST_MONGODB_DB || "genz_test" : process.env.MONGODB_DB || "genz";
+  const name = process.env.VITEST ? process.env.TEST_MONGODB_DB || "wmg_test" : process.env.MONGODB_DB || "wmg";
   return { url, name };
 }
 
@@ -46,7 +46,7 @@ export async function mongoDb(): Promise<Db | null> {
   if (!s) return null;
   if (state.failedAt && Date.now() - state.failedAt < RETRY_AFTER_MS) return null;
   state.connecting ??= (async () => {
-    const client = new MongoClient(s.url, { appName: "genz-console", serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, maxPoolSize: 20 });
+    const client = new MongoClient(s.url, { appName: "wmg-console", serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, maxPoolSize: 20 });
     try {
       await client.connect();
       state.client = client;

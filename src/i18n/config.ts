@@ -2,7 +2,7 @@
 export const LOCALES = ["th", "en", "lo", "my", "km"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "th";
-export const LOCALE_COOKIE = "genz_console_locale";
+export const LOCALE_COOKIE = "wmg_console_locale";
 
 export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);
 

@@ -23,7 +23,7 @@ import { syncTransferStats, transferAlerts, TRANSFER_SYNC_EVERY } from "./transf
  * LINE notifications (and tell the staff's Telegram), copy AMB SuperAPI's game catalog (daily), settle
  * Pussy888 and 918Kiss credit moves and read their reports, sum the games' transactions into daily figures, pay referral commission and weekly cashback, seal the audit log, and clean
  * up old rows. Every app instance runs the timer, but MariaDB named locks let only one of them do each kind of
- * work at a time. The lock names are server-wide (not per database): they start with genz-console so a site
+ * work at a time. The lock names are server-wide (not per database): they start with wmg-console so a site
  * sharing the MariaDB server never waits on these.
  */
 type State = {
@@ -50,13 +50,13 @@ const state = ((globalThis as unknown as { __genzScheduler?: State }).__genzSche
   gaming: false,
 });
 
-export const LOCK_NAME = "genz-console:scheduler";
-const GAME_LOCK = "genz-console:game";
-const PAY_LOCK = "genz-console:payments";
-const BANK_LOCK = "genz-console:bank-notices";
-const TELEGRAM_LOCK = "genz-console:telegram";
-const PUSH_LOCK = "genz-console:push";
-const TRANSFER_LOCK = "genz-console:transfer-games";
+export const LOCK_NAME = "wmg-console:scheduler";
+const GAME_LOCK = "wmg-console:game";
+const PAY_LOCK = "wmg-console:payments";
+const BANK_LOCK = "wmg-console:bank-notices";
+const TELEGRAM_LOCK = "wmg-console:telegram";
+const PUSH_LOCK = "wmg-console:push";
+const TRANSFER_LOCK = "wmg-console:transfer-games";
 /** Set SCHEDULER=off to run this instance without background work. */
 export const schedulerEnabled = () => process.env.SCHEDULER !== "off";
 

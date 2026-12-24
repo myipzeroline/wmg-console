@@ -6,7 +6,7 @@ import { APP_TABLES, MIGRATIONS } from "./migrations";
 /** Apply pending admin migrations. Own version table and lock: never collides with the member app's migrator. */
 export async function migrate(log: (line: string) => void = () => {}): Promise<number> {
   const result = await withLock(
-    "genz-console:migrate",
+    "wmg-console:migrate",
     async () => {
       await run(`CREATE TABLE IF NOT EXISTS schema_migrations_admin (
         version INT NOT NULL PRIMARY KEY,
