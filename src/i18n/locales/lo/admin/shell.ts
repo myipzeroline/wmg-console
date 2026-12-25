@@ -225,6 +225,7 @@ export const shell: typeof th = {
   rows: "{n} ແຖວ",
   members: "{n} ຄົນ",
   items_: "{n} ລາຍການ",
+  credits: "{n} ເຄຣດິດ",
   bathUnit: "$",
   unlimited: "ບໍ່ໝົດອາຍຸ",
   confirm: {

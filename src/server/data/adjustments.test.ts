@@ -79,6 +79,13 @@ describe("the credit adjustments page", () => {
     expect(full.canExport).toBe(true);
   });
 
+  test("each row comes with the reference the member's history shows (none on adjustments from before)", async () => {
+    answer = (sql) => (sql.includes("COUNT(") ? [SUMMARY] : [{ ...row(0), ref: "0194f1d2-7c3a-7b11-8000-0123456789ab" }, { ...row(1), ref: null }]);
+    const d = await getAdjustments("credit", {});
+    expect(pageCall().sql).toContain("t.ref");
+    expect(d.rows.map((r) => r.ref)).toEqual(["0194f1d2-7c3a-7b11-8000-0123456789ab", null]);
+  });
+
   test("the CSV reads up to its limit from the first page, whatever page the screen was on", async () => {
     await getAdjustments("credit", { page: "3" }, 20_000);
     expect(pageCall().params.slice(-2)).toEqual([20_001, 0]);

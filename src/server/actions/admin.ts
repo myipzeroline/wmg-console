@@ -97,9 +97,11 @@ import { LOG_MAX_DAYS, logPeriod } from "@/domain/transfer-audit";
 import type { MoneyAlert } from "@/domain/money-alerts";
 import { waitingAlerts } from "@/server/services/money-alerts";
 import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/transfer-api";
-import { CREDITS_PER_DOLLAR, unitsOfCents, unitsOfDollars } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, formatCredits, unitsOfCents, unitsOfDollars } from "@/lib/credits";
+import { uuidv7 } from "@/domain/uuid";
 import { money } from "@/domain/confirm";
 import { cleanTelegramContact } from "@/domain/telegram";
+import { cleanLiveChat } from "@/domain/live-chat";
 import { done, gate } from "./gate";
 import { mergeChannels, type GatewayChannel } from "@/server/payments/channels";
 import { gatewayById } from "@/server/payments/gateways";
@@ -120,16 +122,25 @@ function flat(obj: Record<string, unknown>, prefix = ""): Record<string, unknown
 
 /* ---------- members ---------- */
 
-export async function adjustBalanceAction(userId: number, amountBaht: number, note: string): Promise<ActionResult> {
+/**
+ * Add or deduct a member's credit by hand. `units` is the signed credit staff typed, in stored units (hundredths
+ * of a credit: 500 credits are 50000). Named for credits since staff stopped typing dollars: a page still open
+ * from before sent dollars to the old name and finds no action, instead of having a tenth of it credited.
+ * The credit and the points it earns share one reference, which the member's history shows and staff can search.
+ */
+export async function adjustCreditAction(userId: number, units: number, note: string): Promise<ActionResult> {
   const g = await gate("members.adjust");
   if ("refusal" in g) return g.refusal;
   if (!isId(userId)) return { ok: false, error: g.e.admin.memberNotFound };
-  const amount = unitsOfDollars(Number(amountBaht));
-  if (!Number.isInteger(amount)) return { ok: false, error: g.e.admin.adjustAmount };
+  const amount = Number(units);
+  if (!Number.isSafeInteger(amount)) return { ok: false, error: g.e.admin.adjustAmount };
   const { wallet } = await getSettings();
   const limit = adjustLimitError(amount, wallet);
   if (limit === "zero") return { ok: false, error: g.e.admin.adjustAmount };
-  if (limit) return { ok: false, error: fmt(g.e.admin.adjustLimit, { min: formatBaht(wallet.adjustMin), max: formatBaht(wallet.adjustMax) }) };
+  if (limit) {
+    const bounds = { min: formatCredits(wallet.adjustMin), max: formatCredits(wallet.adjustMax), minDollars: money(wallet.adjustMin), maxDollars: money(wallet.adjustMax) };
+    return { ok: false, error: fmt(g.e.admin.adjustLimit, bounds) };
+  }
   const reason = String(note ?? "")
     .trim()
     .slice(0, 120);
@@ -137,29 +148,41 @@ export async function adjustBalanceAction(userId: number, amountBaht: number, no
   const target = await q1<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = ?", userId);
   if (target?.role !== "member") return { ok: false, error: g.e.admin.adjustMemberOnly };
   if (target.status === "closed") return { ok: false, error: g.e.admin.memberAlreadyClosed };
+  const now = Date.now();
+  const ref = uuidv7(now);
+  const credits = amount / 100;
+  const dollars = money(Math.abs(amount));
   let earned = 0;
   if (amount < 0) {
     // The games play with the main balance itself (AMB seamless): a deduction comes straight off it.
     try {
       await tx(async () => {
-        await move(userId, "balance", amount, "adjust", { note: reason, actorId: g.viewer.id });
-        await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, note: reason, points: 0 }, Date.now(), g.ip);
+        await move(userId, "balance", amount, "adjust", { ref, note: reason, now, actorId: g.viewer.id });
+        await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, credits, ref, note: reason, points: 0 }, now, g.ip);
       });
     } catch (e) {
       if (e instanceof InsufficientFundsError) return { ok: false, error: g.e.admin.adjustInsufficient };
       throw e;
     }
-    return done(fmt(g.e.admin.adjusted, { amount: money(amount, true) }));
+    return done(fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars }));
   }
   // A member under a condition gets it as held credit, topped up once they are free (credit-guard.ts).
-  const into = await guarded(userId, async (guard) => {
-    const to = await giveCredit(guard, userId, amount, "adjust", { note: reason, actorId: g.viewer.id });
-    // Credit added through the back office earns points like a deposit (a deduction takes none back).
-    earned = await awardPoints(userId, amount, "topup", { note: reason, actorId: g.viewer.id });
-    await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, note: reason, points: earned, ...(to === "held" ? { held: true } : {}) }, guard.now, g.ip);
-    return to;
-  });
-  const message = fmt(into === "held" ? g.e.admin.adjustedHeld : g.e.admin.adjusted, { amount: money(amount, true) });
+  const into = await guarded(
+    userId,
+    async (guard) => {
+      const to = await giveCredit(guard, userId, amount, "adjust", { ref, note: reason, actorId: g.viewer.id });
+      // Credit added through the back office earns points like a deposit (a deduction takes none back).
+      earned = await awardPoints(userId, amount, "topup", { ref, note: reason, actorId: g.viewer.id, now: guard.now });
+      const detail = { amount, credits, ref, note: reason, points: earned, ...(to === "held" ? { held: true } : {}) };
+      await audit(g.viewer.id, "member.adjust", `user:${userId}`, detail, guard.now, g.ip);
+      return to;
+    },
+    { now },
+  );
+  const message =
+    into === "held"
+      ? fmt(g.e.admin.adjustedHeld, { credits: formatCredits(amount), dollars })
+      : fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
 }
 
@@ -892,6 +915,8 @@ export async function saveSettingsAction(input: {
   wallet: WalletSettings;
   rewards: RewardSettings;
   points: PointRule;
+  /** the live chat as staff pasted it (the provider's <script> tag or its address); left out: unchanged */
+  liveChat?: string;
 }): Promise<ActionResult> {
   const g = await gate("settings.manage");
   if ("refusal" in g) return g.refusal;
@@ -921,6 +946,9 @@ export async function saveSettingsAction(input: {
   const telegram = cleanTelegramContact(site.telegram);
   if (telegram === null) return { ok: false, error: g.e.admin.settingsTelegram };
   const current = await getSettings();
+  // Kept as the widget's https address and data-… settings only: the member site builds the tag itself.
+  const liveChat = input.liveChat === undefined ? (current.site.liveChat ?? null) : cleanLiveChat(input.liveChat);
+  if (liveChat === "invalid") return { ok: false, error: g.e.admin.settingsLiveChat };
   const nextSite: SiteSettings = {
     ...current.site,
     demoMode: !!site.demoMode,
@@ -937,6 +965,7 @@ export async function saveSettingsAction(input: {
     staffTotpRequired: !!site.staffTotpRequired,
     gameAndroidUrl: httpsUrl(site.gameAndroidUrl),
     gameIosUrl: httpsUrl(site.gameIosUrl),
+    liveChat,
   };
   if ((site.gameAndroidUrl && !nextSite.gameAndroidUrl) || (site.gameIosUrl && !nextSite.gameIosUrl)) return { ok: false, error: g.e.admin.settingsUrl };
   if (current.install.mode === "production" && nextSite.demoMode) {

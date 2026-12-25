@@ -366,7 +366,7 @@ export const reports: typeof th = {
     credit: {
       title: "Credit adjustments",
       description: "Every time staff added or deducted a member's credit, every member on one page, with the reason and who did it. Searchable.",
-      search: "Search a member's name, phone or username, staff, reason or amount",
+      search: "Search a member's name, phone or username, staff, reason, reference or credits",
       empty: "No credit added or deducted in this period",
     },
     points: {
@@ -379,6 +379,6 @@ export const reports: typeof th = {
     tiles: { added: "Added", deducted: "Deducted", net: "Net", members: "Members", entries: "{n} entries", people: "{n} members" },
     cols: { time: "Time", member: "Member", amount: "Amount", balance: "Before → after", staff: "Staff", reason: "Reason" },
     heldNote: "Held credit badge: the member was under a condition, so the credit added went to their held credit; that row's before → after is the held balance, not the main wallet.",
-    csv: { phone: "Phone", before: "Before", after: "After", into: "Into" },
+    csv: { phone: "Phone", before: "Before", after: "After", into: "Into", ref: "Reference", credits: "Credits", dollars: "Value", creditsBefore: "Credits before", creditsAfter: "Credits after" },
   },
 };

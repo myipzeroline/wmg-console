@@ -21,7 +21,8 @@ import type { AnyActionResult } from "@/lib/action";
 import type { RewardSettings, SiteSettings, WalletSettings } from "@/server/catalog";
 import { imageSrc } from "@/domain/media-ref";
 import { closeMemberAction, createVoucherAction, reopenMemberAction, resetMemberPasswordAction, reviewDepositAction, reviewWithdrawalAction, savePromotionAction, saveSettingsAction, setMemberBirthdayAction, setMemberStatusAction, setPromotionImageAction, toggleVoucherAction, updateMemberAction } from "@/server/actions/admin";
-import { dollarsOfUnits, unitsOfDollars } from "@/lib/credits";
+import { dollarsOfUnits, formatCredits, unitsOfDollars } from "@/lib/credits";
+import { cleanLiveChat, liveChatSnippet } from "@/domain/live-chat";
 
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
@@ -789,6 +790,12 @@ export function SettingsForm({
   const [w, setW] = useState(wallet);
   const [r, setR] = useState(rewards);
   const [pt, setPt] = useState(points);
+  // The live chat as staff paste it (the provider's <script> tag); what is kept of it is the address and data-….
+  const [chat, setChat] = useState(liveChatSnippet(site.liveChat));
+  const chatOf = (text: string) => {
+    const c = cleanLiveChat(text);
+    return c === "invalid" ? text : (c?.src ?? "");
+  };
   // What the page last saved: the confirmation compares against it, and it moves forward after each save.
   const [saved, setSaved] = useState({ site, wallet, rewards, points });
   const baht = (n: number) => String(dollarsOfUnits(n));
@@ -802,6 +809,7 @@ export function SettingsForm({
     const a = saved;
     return changedRows<string>([
       { label: "Telegram", before: a.site.telegram, after: s.telegram },
+      { label: st.liveChat, before: a.site.liveChat?.src ?? "", after: chatOf(chat) },
       { label: st.phone, before: a.site.phone, after: s.phone },
       { label: st.registration, before: onOff(a.site.registrationOpen), after: onOff(s.registrationOpen) },
       { label: st.otp, before: onOff(a.site.otpRequired), after: onOff(s.otpRequired) },
@@ -831,6 +839,11 @@ export function SettingsForm({
       className="flex flex-col gap-6"
       onSubmit={async (e) => {
         e.preventDefault();
+        const kept = cleanLiveChat(chat);
+        if (kept === "invalid") {
+          toast.error(t.errors.admin.settingsLiveChat);
+          return;
+        }
         const rows = changes();
         if (rows.length === 0) {
           toast.info(t.admin.shell.confirm.noChanges);
@@ -842,10 +855,14 @@ export function SettingsForm({
           note: t.admin.shell.confirm.saveSettingsNote,
         });
         if (!answer.ok) return;
-        const next = { site: s, wallet: w, rewards: r, points: pt };
+        const next = { site: { ...s, liveChat: kept }, wallet: w, rewards: r, points: pt };
         run(
-          () => saveSettingsAction(next),
-          () => setSaved(next),
+          () => saveSettingsAction({ ...next, liveChat: chat }),
+          () => {
+            setS(next.site);
+            setChat(liveChatSnippet(kept));
+            setSaved(next);
+          },
         );
       }}
     >
@@ -867,6 +884,19 @@ export function SettingsForm({
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-3">{st.phone}</span>
             <input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className={box} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+            <span className="text-xs text-ink-3">{st.liveChat}</span>
+            <textarea
+              value={chat}
+              onChange={(e) => setChat(e.target.value)}
+              placeholder='<script src="https://…" data-widget-key="…" defer></script>'
+              rows={3}
+              spellCheck={false}
+              autoComplete="off"
+              className={`${box} py-2 font-mono text-xs`}
+            />
+            <span className="text-xs text-ink-3">{st.liveChatHint}</span>
           </label>
           {/* The home-page announcement lives on the ticker page now (several, with times). */}
           <p className="text-xs text-ink-3 sm:col-span-2">
@@ -904,8 +934,9 @@ export function SettingsForm({
           <Num label={st.withdrawMin} value={baht(w.withdrawMin)} onChange={(v) => setW({ ...w, withdrawMin: satang(v) })} />
           <Num label={st.withdrawMax} value={baht(w.withdrawMax)} onChange={(v) => setW({ ...w, withdrawMax: satang(v) })} />
           <Num label={st.withdrawPerDay} value={String(w.withdrawPerDay)} onChange={(v) => setW({ ...w, withdrawPerDay: Math.round(Number(v) || 0) })} />
-          <Num label={st.adjustMin} value={baht(w.adjustMin)} onChange={(v) => setW({ ...w, adjustMin: satang(v) })} />
-          <Num label={st.adjustMax} value={baht(w.adjustMax)} onChange={(v) => setW({ ...w, adjustMax: satang(v) })} />
+          {/* Staff type a member's adjustment in credits: the limits, in dollars here, say what they are in credits. */}
+          <Num label={st.adjustMin} value={baht(w.adjustMin)} onChange={(v) => setW({ ...w, adjustMin: satang(v) })} hint={fmt(st.inCredits, { n: formatCredits(w.adjustMin) })} />
+          <Num label={st.adjustMax} value={baht(w.adjustMax)} onChange={(v) => setW({ ...w, adjustMax: satang(v) })} hint={fmt(st.inCredits, { n: formatCredits(w.adjustMax) })} />
         </div>
         <div className="mt-4 flex flex-col gap-2.5 text-sm">
           <Check checked={w.slipRequired} onChange={(v) => setW({ ...w, slipRequired: v })}>
@@ -962,7 +993,7 @@ export function SettingsForm({
  * A number field that keeps what was typed ("1." while typing 1.5) and reports every keystroke, so
  * pressing Enter saves, and the confirmation shows, the value on screen rather than the last one blurred.
  */
-function Num({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function Num({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
   const [text, setText] = useState(value);
   return (
     <label className="flex flex-col gap-1 text-sm">
@@ -976,6 +1007,7 @@ function Num({ label, value, onChange }: { label: string; value: string; onChang
         }}
         className={`${box} tnum text-right`}
       />
+      {hint && <span className="tnum text-right text-xs text-ink-3">{hint}</span>}
     </label>
   );
 }

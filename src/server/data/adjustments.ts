@@ -44,7 +44,7 @@ export async function getAdjustments(kind: AdjustKind, params: Params, limit?: n
     ),
     read(() =>
       q<AdjustRaw>(
-        `SELECT ${a}.id, ${a}.created_at AS at, ${a}.user_id, u.name, u.phone, ${wallet} AS wallet, ${a}.amount, ${a}.balance_after AS after,
+        `SELECT ${a}.id, ${a}.created_at AS at, ${a}.user_id, u.name, u.phone, ${wallet} AS wallet, ${a}.amount, ${a}.balance_after AS after, ${a}.ref,
            ${a}.note, COALESCE(s.username, s.name) AS staff
          FROM ${from} WHERE ${where.sql} ORDER BY ${a}.created_at DESC, ${a}.id DESC LIMIT ? OFFSET ?`,
         ...where.params,

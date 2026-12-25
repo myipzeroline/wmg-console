@@ -1,3 +1,4 @@
+import type { LiveChat } from "@/domain/live-chat";
 import { DEFAULT_ADJUST_LIMITS } from "@/core/rules/adjust";
 
 /** Defaults of the settings staff edit on /settings (stored in `settings`, merged over these). */
@@ -62,6 +63,8 @@ export interface SiteSettings {
   /** Kept from the pussy888 days (an app to download); AMB's games open on the site, so these are no longer shown. */
   gameAndroidUrl: string;
   gameIosUrl: string;
+  /** the chat provider's widget on the member site (domain/live-chat.ts), null for none */
+  liveChat: LiveChat | null;
 }
 
 export const DEFAULT_SITE: SiteSettings = {
@@ -82,4 +85,5 @@ export const DEFAULT_SITE: SiteSettings = {
   // Unused since games open on the site (AMB SuperAPI).
   gameAndroidUrl: "",
   gameIosUrl: "",
+  liveChat: null,
 };

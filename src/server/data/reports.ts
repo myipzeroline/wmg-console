@@ -24,7 +24,8 @@ import { activityBuckets, NONE } from "@/server/stats/activities";
 import { results as tournamentResults } from "@/server/services/tournament";
 import { formatBaht } from "@/core/rules/money";
 
-export type ColumnKind = "text" | "int" | "baht" | "pct" | "datetime" | "date";
+/** `credits`: stored units shown as credits, as staff type a member's credit adjustment (no unit in a CSV header). */
+export type ColumnKind = "text" | "int" | "baht" | "credits" | "pct" | "datetime" | "date";
 export interface ReportColumn {
   key: string;
   label: string;

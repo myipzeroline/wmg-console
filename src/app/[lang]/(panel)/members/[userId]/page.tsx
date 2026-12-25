@@ -9,7 +9,8 @@ import { MemberEditList } from "@/components/admin/member-edit-list";
 import { ModalButton } from "@/components/admin/modal-button";
 import { Figure, Table, Td, Th } from "@/components/admin/ui";
 import { CopyButton } from "@/components/ui/action-button";
-import { Badge, Card, InfoRow, Money, PageHeader, SectionTitle, Skeleton } from "@/components/ui/primitives";
+import { Badge, Card, CreditChange, CreditMoney, InfoRow, Money, PageHeader, SectionTitle, Skeleton } from "@/components/ui/primitives";
+import { KeyRef } from "@/components/admin/money-cells";
 import { formatBaht } from "@/core/rules/money";
 import { txActor, type TxActor } from "@/domain/tx-actor";
 import { fmt, formatDate, formatStamp } from "@/i18n/format";
@@ -493,13 +494,30 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
                   <tbody className="divide-y divide-line">
                     {adjustments.map((a) => (
                       <tr key={a.id} className="align-top">
-                        <td className="tnum px-4 py-2 whitespace-nowrap text-ink-2">{formatStamp(a.created_at)}</td>
+                        <td className="tnum px-4 py-2 whitespace-nowrap text-ink-2">
+                          {formatStamp(a.created_at)}
+                          {a.ref && (
+                            <span className="mt-0.5 block text-xs text-ink-3">
+                              <KeyRef text={a.ref} m={d.admin.ops.money} />
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2">{a.staff ?? "-"}</td>
                         <td className="px-4 py-2 text-right">
-                          <Money satang={a.amount} sign className={a.amount > 0 ? "font-semibold text-success" : "font-semibold text-danger"} />
+                          {/* In credits, as staff typed them, with their dollars under them. */}
+                          <CreditMoney
+                            units={a.amount}
+                            unit={d.admin.shell.credits}
+                            sign
+                            className={a.amount > 0 ? "font-semibold text-success" : "font-semibold text-danger"}
+                          />
                         </td>
-                        <td className="tnum px-4 py-2 text-right whitespace-nowrap text-ink-2">
-                          <Money satang={a.before} /> → <Money satang={a.balance_after} />
+                        <td className="px-4 py-2 text-right whitespace-nowrap text-ink-2">
+                          <span className="inline-flex items-center gap-2">
+                            {/* Credit the guard held: before and after are the held credit, not the main wallet. */}
+                            {a.wallet === "held" && <Badge tone="warning">{mb.guard.held}</Badge>}
+                            <CreditChange before={a.before} after={Number(a.balance_after)} unit={d.admin.shell.credits} />
+                          </span>
                         </td>
                         <td className="px-4 py-2 break-words text-ink-2">{a.note ?? "-"}</td>
                       </tr>

@@ -11,6 +11,7 @@ import type { Locale } from "@/i18n/config";
 import { fmt, formatDate, formatNumber, formatPeriod, formatStamp } from "@/i18n/format";
 import { getI18n } from "@/i18n/rsc";
 import { cn } from "@/lib/cn";
+import { formatCredits } from "@/lib/credits";
 import { isReportId } from "@/domain/reports";
 import { getReport, type ReportCell, type ReportColumn } from "@/server/data/reports";
 
@@ -28,13 +29,15 @@ export default function ReportPage({ params, searchParams }: PageProps<"/[lang]/
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const numeric = (k: ReportColumn["kind"]) => k === "int" || k === "baht" || k === "pct";
+const numeric = (k: ReportColumn["kind"]) => k === "int" || k === "baht" || k === "credits" || k === "pct";
 
 function show(value: ReportCell, kind: ReportColumn["kind"], lang: Locale) {
   if (value === null || value === undefined || value === "") return "-";
   switch (kind) {
     case "baht":
       return formatBaht(Number(value), { decimals: "auto" });
+    case "credits":
+      return formatCredits(Number(value));
     case "int":
       return formatNumber(Number(value));
     case "pct":

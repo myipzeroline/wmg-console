@@ -14,6 +14,9 @@ function cell(value: ReportCell, kind: ReportColumn["kind"]): string {
     case "baht":
       out = (dollarsOfUnits(Number(value))).toFixed(2);
       break;
+    case "credits":
+      out = (Number(value) / 100).toFixed(2);
+      break;
     case "int":
       out = String(Math.trunc(Number(value)));
       break;

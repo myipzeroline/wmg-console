@@ -1,18 +1,19 @@
 import { NAV_ITEMS } from "@/components/admin/nav-items";
 import type { Locale } from "@/i18n/config";
 import { manual as en } from "./en";
+import { manual as km } from "./km";
 import { manual as th } from "./th";
 import type { Manual } from "./types";
 
 /**
- * The guide is written in Thai and English. Lao readers get the Thai one (closest to their own), Khmer and
- * Burmese readers the English one, with a line in their language saying so.
+ * The guide is written in Thai, English and Khmer. Lao readers get the Thai one (closest to their own), Burmese
+ * readers the English one, with a line in their language saying so.
  */
 const FALLBACK: Record<Locale, { manual: Manual; notice: string | null }> = {
   th: { manual: th, notice: null },
   en: { manual: en, notice: null },
   lo: { manual: th, notice: "ຄູ່ມືນີ້ຍັງບໍ່ມີພາສາລາວ ຈຶ່ງສະແດງເປັນພາສາໄທ" },
-  km: { manual: en, notice: "សៀវភៅណែនាំនេះមិនទាន់មានជាភាសាខ្មែរនៅឡើយទេ ដូច្នេះបង្ហាញជាភាសាអង់គ្លេស" },
+  km: { manual: km, notice: null },
   my: { manual: en, notice: "ဤလမ်းညွှန်ကို မြန်မာဘာသာဖြင့် မရရှိသေးသဖြင့် အင်္ဂလိပ်ဘာသာဖြင့် ပြသထားပါသည်" },
 };
 

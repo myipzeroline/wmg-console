@@ -258,9 +258,10 @@ export async function getMember(userId: number) {
     user.upline1_id
       ? q1<{ id: number; phone: string | null; name: string }>("SELECT id, phone, name FROM users WHERE id = ?", user.upline1_id)
       : Promise.resolve(undefined),
-    // Every staff change to this member's balance: who, how much, and why.
-    q<{ id: number; amount: number; balance_after: number; note: string | null; created_at: number; staff: string | null }>(
-      `SELECT t.id, t.amount, t.balance_after, t.note, t.created_at, COALESCE(s.username, s.name) AS staff
+    // Every staff change to this member's balance: who, how much, and why; where it went (credit the guard held
+    // is staff's too) and its reference (none on those made before adjustments had one).
+    q<{ id: number; wallet: string; amount: number; balance_after: number; ref: string | null; note: string | null; created_at: number; staff: string | null }>(
+      `SELECT t.id, t.wallet, t.amount, t.balance_after, t.ref, t.note, t.created_at, COALESCE(s.username, s.name) AS staff
        FROM transactions t LEFT JOIN employees s ON s.id = t.actor_id
        WHERE t.user_id = ? AND t.type = 'adjust' ORDER BY t.id DESC LIMIT 50`,
       userId,

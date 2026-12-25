@@ -225,6 +225,7 @@ export const shell: typeof th = {
   rows: "{n} rows",
   members: "{n} people",
   items_: "{n} items",
+  credits: "{n} credits",
   bathUnit: "$",
   unlimited: "No expiry",
   confirm: {

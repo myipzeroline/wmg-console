@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { NAV_ITEMS } from "@/components/admin/nav-items";
 import enDict from "@/i18n/locales/en";
+import kmDict from "@/i18n/locales/km";
 import thDict from "@/i18n/locales/th";
 import { closedPages, manualFor } from ".";
 import { manual as en } from "./en";
+import { manual as km } from "./km";
 import { manual as th } from "./th";
 import type { Manual } from "./types";
 
@@ -21,6 +23,7 @@ describe("the back-office user guide", () => {
       faq: [m.faq.id, m.faq.items.length],
     });
     expect(shape(en)).toEqual(shape(th));
+    expect(shape(km)).toEqual(shape(th));
   });
 
   test("every menu page is explained (the reports in one entry), and every page it links to exists", () => {
@@ -40,6 +43,7 @@ describe("the back-office user guide", () => {
     for (const [m, dict] of [
       [th, thDict],
       [en, enDict],
+      [km, kmDict],
     ] as const) {
       const screen = strings(dict).join("\n");
       expect(quoted(m).length).toBeGreaterThan(20);
@@ -47,13 +51,13 @@ describe("the back-office user guide", () => {
     }
   });
 
-  test("readers get it in their language; Lao readers in Thai, Khmer and Burmese readers in English, told so", () => {
+  test("readers get it in their language; Lao readers in Thai, Burmese readers in English, told so", () => {
     expect(manualFor("th")).toEqual({ manual: th, notice: null });
     expect(manualFor("en")).toEqual({ manual: en, notice: null });
+    expect(manualFor("km")).toEqual({ manual: km, notice: null });
     expect(manualFor("lo").manual).toBe(th);
-    expect(manualFor("km").manual).toBe(en);
     expect(manualFor("my").manual).toBe(en);
-    for (const lang of ["lo", "km", "my"] as const) expect(manualFor(lang).notice).toMatch(/\S/);
+    for (const lang of ["lo", "my"] as const) expect(manualFor(lang).notice).toMatch(/\S/);
   });
 
   test("the pages a staff member can't open are marked; their own account pages never are", () => {

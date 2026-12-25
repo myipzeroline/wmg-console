@@ -1,21 +1,24 @@
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { NoCell } from "@/components/admin/money-cells";
+import { KeyRef, NoCell } from "@/components/admin/money-cells";
 import { MoneyToolbar } from "@/components/admin/money-toolbar";
 import { Pager } from "@/components/admin/pager";
 import { Figure, Table, Td, Th } from "@/components/admin/ui";
-import { Badge, Card, Money, PageHeader } from "@/components/ui/primitives";
+import { Badge, Card, CreditChange, CreditMoney, PageHeader } from "@/components/ui/primitives";
+import { money } from "@/domain/confirm";
 import { ADJUST_PATH, ADJUST_VIEWS, type AdjustKind } from "@/domain/adjust-lists";
 import { listQuery } from "@/domain/money-lists";
 import type { Dict } from "@/i18n/dictionaries";
 import { fmt, formatNumber, formatStamp } from "@/i18n/format";
 import { cn } from "@/lib/cn";
+import { formatCredits } from "@/lib/credits";
 import type { Adjustments } from "@/server/data/adjustments";
 
 /**
  * An adjustment report (the page reads `d` with getAdjustments): every member's credit or points staff added or
  * took by hand over the period, newest first, with what was added and taken in all; searchable by member, staff
- * member, reason or amount, and paged. A member's name opens their page.
+ * member, reason, reference or amount, and paged. A member's name opens their page. Credit reads in credits, as
+ * staff typed it, with what it is in dollars under it.
  */
 export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
   const kind: AdjustKind = d.kind;
@@ -26,13 +29,21 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
   const s = d.summary;
   const path = ADJUST_PATH[kind];
   const first = (f.page - 1) * f.per;
-  // Credit in dollars, points as a count of points.
+  const unit = t.admin.shell.credits;
+  // Credit in credits with its dollars under it, points as a count of points.
   const amount = (v: number, o: { sign?: boolean; className?: string } = {}) =>
     kind === "credit" ? (
-      <Money satang={v} sign={o.sign} className={o.className} />
+      <CreditMoney units={v} unit={unit} sign={o.sign} className={o.className} />
     ) : (
       <span className={cn("tnum", o.className)}>{fmt(m.all.points, { n: `${o.sign && v > 0 ? "+" : ""}${formatNumber(v)}` })}</span>
     );
+  // A tile: credit as credits, its dollars beside the count of entries; points as points.
+  const tile = (v: number) =>
+    kind === "credit" ? unit.replace("{n}", formatCredits(v, { sign: true })) : fmt(m.all.points, { n: `${v > 0 ? "+" : ""}${formatNumber(v)}` });
+  const entries = (v: number, n: number) => {
+    const count = fmt(ad.tiles.entries, { n: formatNumber(n) });
+    return kind === "credit" ? `${money(Math.abs(v))} · ${count}` : count;
+  };
   return (
     <>
       <PageHeader
@@ -61,13 +72,15 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
         note={d.rows.some((r) => r.held) ? ad.heldNote : null}
       />
       <dl className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Figure label={ad.tiles.added} tone={s.added > 0 ? "good" : undefined} hint={fmt(ad.tiles.entries, { n: formatNumber(s.adds) })}>
-          {amount(s.added, { sign: true })}
+        <Figure label={ad.tiles.added} tone={s.added > 0 ? "good" : undefined} hint={entries(s.added, s.adds)}>
+          {tile(s.added)}
         </Figure>
-        <Figure label={ad.tiles.deducted} tone={s.deducted < 0 ? "bad" : undefined} hint={fmt(ad.tiles.entries, { n: formatNumber(s.deducts) })}>
-          {amount(s.deducted, { sign: true })}
+        <Figure label={ad.tiles.deducted} tone={s.deducted < 0 ? "bad" : undefined} hint={entries(s.deducted, s.deducts)}>
+          {tile(s.deducted)}
         </Figure>
-        <Figure label={ad.tiles.net}>{amount(s.net, { sign: true })}</Figure>
+        <Figure label={ad.tiles.net} hint={kind === "credit" ? money(s.net) : undefined}>
+          {tile(s.net)}
+        </Figure>
         <Figure label={ad.tiles.members} hint={fmt(ad.tiles.entries, { n: formatNumber(s.n) })}>
           {fmt(ad.tiles.people, { n: formatNumber(s.members) })}
         </Figure>
@@ -98,7 +111,15 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
               return (
                 <tr key={r.id}>
                   <NoCell no={first + i + 1} />
-                  <Td className="tnum whitespace-nowrap text-ink-2">{formatStamp(r.at)}</Td>
+                  <Td className="tnum whitespace-nowrap text-ink-2">
+                    {formatStamp(r.at)}
+                    {/* The reference the member's history shows, to find what a member quotes. */}
+                    {r.ref && (
+                      <span className="mt-0.5 block text-xs text-ink-3">
+                        <KeyRef text={r.ref} m={m} />
+                      </span>
+                    )}
+                  </Td>
                   <Td>
                     {d.members ? (
                       <Link href={`/members/${r.userId}`} className="block hover:text-brand">
@@ -112,13 +133,17 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
                     {amount(r.amount, { sign: true, className: r.amount < 0 ? "font-semibold text-danger" : "font-semibold text-success" })}
                   </Td>
                   <Td align="right" className="whitespace-nowrap text-ink-2">
-                    {/* Credit the guard held: before and after are the held credit, not the main wallet. */}
-                    {r.held && (
-                      <Badge tone="warning" className="mr-2">
-                        {t.admin.ops.ledger.wallets.held}
-                      </Badge>
-                    )}
-                    {amount(r.before)} → {amount(r.after)}
+                    <span className="inline-flex items-center gap-2">
+                      {/* Credit the guard held: before and after are the held credit, not the main wallet. */}
+                      {r.held && <Badge tone="warning">{t.admin.ops.ledger.wallets.held}</Badge>}
+                      {kind === "credit" ? (
+                        <CreditChange before={r.before} after={r.after} unit={unit} />
+                      ) : (
+                        <>
+                          {amount(r.before)} → {amount(r.after)}
+                        </>
+                      )}
+                    </span>
                   </Td>
                   <Td className="text-ink-2">{r.staff ?? "-"}</Td>
                   <Td className="max-w-80 break-words text-ink-2">{r.note || "-"}</Td>

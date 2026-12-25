@@ -40,6 +40,18 @@ export function centsOfDollarText(text: string): number | null {
   return cents > 0 ? cents : null;
 }
 
+/**
+ * "500", "1,000.5" or "0.05" credits → stored units (50000, 100050, 5); null unless a positive amount with at most
+ * two decimals. Read from the digits, never by multiplying a float ("1.15" is 115, not 114.99…).
+ */
+export function unitsOfCreditText(text: string): number | null {
+  const t = text.replace(/[\s,]/g, "");
+  if (!/^(\d{1,9}(\.\d{0,2})?|\.\d{1,2})$/.test(t)) return null;
+  const [whole, part = ""] = t.split(".");
+  const units = Number(whole || "0") * 100 + Number(part.padEnd(2, "0"));
+  return units > 0 ? units : null;
+}
+
 const grouped = (n: number, digits: number) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** "$1,234.50" (cents always shown); `sign` puts + before a gain. */

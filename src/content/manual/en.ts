@@ -36,7 +36,11 @@ export const manual: Manual = {
       },
       {
         title: "Dollars and credits",
-        text: "Every amount in the back office is in dollars ($), shown and typed. The member site shows balances in credits. By default $1 = 10 credits: a $10 deposit gives 100 credits, and 1,000 credits withdraw as $100 (the owner sets the rate in NEXT_PUBLIC_CREDITS_PER_DOLLAR, the same on both sites). AMB's providers play the site's credits as they are; for Pussy888 and 918Kiss, 10 site credits are 1 credit in the game. Providers' bet limits are entered in credits.",
+        text: "Every amount in the back office is in dollars ($), shown and typed, except a member's credit adjustments, which are typed and shown in credits with the dollars beside them. The member site shows balances in credits. By default $1 = 10 credits: a $10 deposit gives 100 credits, and 1,000 credits withdraw as $100 (the owner sets the rate in NEXT_PUBLIC_CREDITS_PER_DOLLAR, the same on both sites). AMB's providers play the site's credits as they are; for Pussy888 and 918Kiss, 10 site credits are 1 credit in the game. Providers' bet limits are entered in credits.",
+      },
+      {
+        title: "Times",
+        text: "Every date and time in the back office, in its reports and in the jobs it runs by itself (cashback, referral commission) is Cambodia time, the same as Thailand's (UTC+7). A day runs from 00:00 to 23:59.",
       },
       {
         title: "Everything is recorded",
@@ -55,6 +59,7 @@ export const manual: Manual = {
       "Withdrawals, the “To pay” tab: pay or refuse every withdrawal waiting. The number on the menu is how many aren't finished.",
       "When a deposit or withdrawal comes in, an alert shows at the top right of every page, with a sound (deposits and withdrawals sound different). Press its button, such as “Check it” or “Pay it”, to open it at once; the alert goes by itself once the item is handled. Turn the sound off, turn on desktop notifications, or press “Try an alert” from the bell button at the top.",
       "Game providers: look at game amounts not fully taken back (the number on the Game providers menu) and follow up with the member.",
+      "Every Monday after 06:00: open Promotion reports › Weekly cashback and check last week's cashback was paid. If customers lost but nothing is listed, tell the system admin. Never add the credit by hand.",
       "Before handing over your shift: compare the balances under Site bank accounts with the banking apps. If they don't match, tell your supervisor.",
     ],
   },
@@ -179,7 +184,7 @@ export const manual: Manual = {
           what: "Find members and see their details: the main balance (played with), turnover still required, points, money history, points history, game play, and the game username.",
           steps: [
             "Search by phone, name or username, then press the name to open the member.",
-            "“Adjust”: choose credit or points, add or deduct, then enter the amount and a reason (at least 3 characters). Every member's adjustments are together under Member reports › Credit adjustments and Points adjustments.",
+            "“Adjust”: add or deduct a member's credit and points (step by step in the section Adding and deducting a member's credit and points, below). Every member's adjustments are together under Member reports › Credit adjustments and Points adjustments.",
             "“Edit details”: change the name, phone or bank account. A reason is always required. The birthday changes with “Edit birthday” (members enter theirs once).",
             "“Set password”: set a new site password for a member who forgot theirs.",
             "The games part: see the game username, bets waiting for a result, and the latest games. Members have no separate game account or password: the game system makes the player on their first game.",
@@ -198,6 +203,30 @@ export const manual: Manual = {
           ],
         },
         {
+          id: "member-adjust",
+          href: null,
+          title: "Adding and deducting a member's credit and points",
+          what: "For when you have to add or take a member's credit, or add or take their points, yourself: a deposit that didn't arrive, making something up to a customer, or putting a mistake right. It is done on the member's page, in the “Adjust” box. Credit needs the permission to adjust member balances; points need the one to add or deduct member points.",
+          steps: [
+            "Open All members, find the customer by phone, name or username, and press the name to open their member page. Make sure it is the right person.",
+            "In the “Adjust” box choose “Credit” or “Points”, then “Add” or “Deduct”.",
+            "Enter the amount. Credit is typed in credits, not dollars, to two decimals; under the field you see what it is in dollars ($1 = 10 credits). Or press a quick button: 100 / 500 / 1,000 / 5,000. Points are whole numbers.",
+            "Give a reason of at least 3 characters, such as a deposit that didn't arrive with the deposit's number. Only staff see it, never the customer.",
+            "Check the summary under it: the balance before → after in credits with dollars, and the points the customer will earn, since credit added through the back office earns points like a deposit.",
+            "Press “Save adjustment” (or “Save points”), check the details in the confirmation once more, and confirm.",
+            "See the result: the message says what was adjusted. This member's history is under the credit adjustment and points history buttons on the member page; everyone's is under Member reports › Credit adjustments and Points adjustments, searchable by reference.",
+            "The customer sees it in their history on the site, in Promos & activities with the By staff filter, with its reference, but never the reason.",
+          ],
+          careful: [
+            "Each adjustment must be between the smallest and largest set in Site settings. Points: at most 1,000,000 at a time.",
+            "You can deduct no more credit than the customer's main balance. Deduct more and the balance after shows red and the system won't save it. Credit left in Pussy888 / 918Kiss has to be moved out first.",
+            "A customer under a credit guard condition: credit you add goes to “Held credit”, not the main balance. The customer tops it up themselves once free, or staff free them on the member page.",
+            "Adjusted by mistake: never fix it any other way. Make the opposite adjustment for the same amount, with a reason saying which one it corrects, quoting its reference.",
+            "Never add credit in place of cashback or referral commission the system hasn't paid yet: it pays it later by itself and the customer would get it twice.",
+            "If saving shows an error that the action can't be found, the page was left open from before the system was updated. Refresh the page and do it again.",
+          ],
+        },
+        {
           id: "blocklist",
           href: "/blocklist",
           title: "Blocked members",
@@ -209,6 +238,25 @@ export const manual: Manual = {
           href: "/referrals",
           title: "Referrals",
           what: "Members who brought others to sign up, ordered by the commission they earned. Press a name to see their line (levels 1 and 2).",
+        },
+        {
+          id: "cashback",
+          href: null,
+          title: "Cashback and referral commission",
+          what: "Worked out and paid by the system itself: staff press nothing. The money goes into the customer's own wallets, not their main balance, and the customer claims it into the main balance on the site. All times are Cambodia time.",
+          steps: [
+            "Cashback: worked out once a week from the customer's net loss in the games, Monday 00:00 to Sunday 23:59. A week the customer won or broke even pays nothing.",
+            "Paid every Monday at 06:00 into the customer's cashback wallet (the system waits 6 hours after the week ends, so Sunday's bets are all settled first).",
+            "The rate: with “VIP levels” on (Point activities page), the rate of the customer's level; with them off, “Weekly net-loss cashback (%)” in Site settings. For example, a net loss of 1,000 credits at 5% pays back 50 credits.",
+            "Referral commission: worked out once a day from the turnover of the friends the customer brought, levels 1 and 2, at the rates in Site settings. Paid at 06:00 the next day into the customer's referral wallet.",
+            "Not claimed yet: nothing is lost and nothing expires. Each new payment adds to the same wallet, and one claim takes it all; at least 1 credit is needed. Claimed money is in the main balance at once, with no turnover.",
+            "Each customer's amounts: the “Cashback / referral” figure on the member page is what they haven't claimed. Everything paid, for everyone, is under Promotion reports › Weekly cashback and Referral commission paid.",
+          ],
+          careful: [
+            "With the credit guard on, a customer under a condition can't claim cashback or referral earnings until they are free; meanwhile the money stays where it is, nothing is lost. If “Claimed cashback” is ticked, claiming cashback puts the customer under a condition again.",
+            "A changed rate applies to the payments not yet made: the system uses the rate at the time it pays, not when the customer played.",
+            "If the back-office server was down, the payments it missed are made by themselves once it is back. Never add the credit by hand instead: the customer would be paid twice.",
+          ],
         },
       ],
     },
@@ -238,7 +286,7 @@ export const manual: Manual = {
           id: "reports-all",
           href: "/reports/daily",
           title: "All reports",
-          what: "The reports sit in five menus: Finance reports (All transactions, Member wallet movements, Daily profit and loss, Monthly summary, Promo & reward costs, Deposits and withdrawals, Top 100 depositors), Member reports (Credit adjustments and Points adjustments: every member's on one page, searchable by member, staff, reason or amount, added or deducted alone; then New members and first deposits, Sign-up sources, First-deposit members, Members who never deposited, Turnover still owed, Top players, Member edit history, Failed member sign-ins), Promotion reports (Promotions and vouchers, Promotions claimed, Coupons used, Cashback and referrals, Referral commission paid, Weekly cashback), Activity reports (the Daily activity summary, then each activity's own records to check: Wheel spins, Daily check-ins, Missions done, Point shop trades, VIP level-ups, Welcome rewards, Point movements, Weekly tournament) and Game reports (Game bets, By game provider, the Pussy888 and 918Kiss reports). Staff activity is under the Staff menu.",
+          what: "The reports sit in five menus: Finance reports (All transactions, Member wallet movements, Daily profit and loss, Monthly summary, Promo & reward costs, Deposits and withdrawals, Top 100 depositors), Member reports (Credit adjustments and Points adjustments: every member's on one page, searchable by member, staff, reason, reference or credits (put $ in front to search dollars), added or deducted alone; then New members and first deposits, Sign-up sources, First-deposit members, Members who never deposited, Turnover still owed, Top players, Member edit history, Failed member sign-ins), Promotion reports (Promotions and vouchers, Promotions claimed, Coupons used, Cashback and referrals, Referral commission paid, Weekly cashback), Activity reports (the Daily activity summary, then each activity's own records to check: Wheel spins, Daily check-ins, Missions done, Point shop trades, VIP level-ups, Welcome rewards, Point movements, Weekly tournament) and Game reports (Game bets, By game provider, the Pussy888 and 918Kiss reports). Staff activity is under the Staff menu.",
           steps: [
             "Open a report from the menu, then choose the period. The monthly summary opens on “This year”; the turnover still owed is as of now, with no period to choose.",
             "Each table has a totals row at the bottom.",
@@ -341,6 +389,7 @@ export const manual: Manual = {
             "Every save asks you to confirm, and is recorded in the Activity log.",
             "Credit won from activities must meet its turnover before it can be withdrawn.",
             "The welcome reward is claimed once per member. Always set a minimum first deposit and a turnover, so nobody signs up several accounts to collect it.",
+            "With “VIP levels” on, weekly cashback uses each level's rate instead of the one in Site settings.",
           ],
         },
         {
@@ -444,11 +493,13 @@ export const manual: Manual = {
           title: "Site settings",
           what: "The admin's Telegram members chat with (the site's only contact channel), whether sign-ups are open, minimum and maximum deposits and withdrawals in dollars, the cashback rate, and referral commission.",
           steps: [
+            "“Live chat”: paste the <script> code from the chat provider and save. The chat button shows on every page of the member site the next time a customer opens a page. Paste new code any time to change the provider or the key; empty the field and save to turn the chat off.",
             "Credit guard (bottom of the page): tick “Credit guard on”, enter in dollars the line a customer's credit must fall under to be free (1 dollar = 10 credits), and choose which credit puts a customer under a condition: deposit promotion bonuses and coupons, claimed cashback, activities.",
             "While a customer is under a condition, deposits (automatic or approved by staff), credit added by staff, VIP bonuses and tournament prizes wait as “Held credit” on their home page, and they top it up themselves once their credit is under the line. Claiming cashback or referral earnings, coupons, the wheel, the point shop and the welcome reward wait until they are free.",
             "Tick “Turnover done also frees the member” to free customers who finish a promotion's or an activity's turnover without waiting for their credit to fall under the line.",
           ],
           careful: [
+            "Live chat keeps only the script's https address and the code's data-… settings, and refuses any other code in the tag, so nothing unknown runs on customers' pages. Once it is on, open the member site on a phone and check the chat button doesn't cover the bottom menu.",
             "Freed by falling under the line, the turnover left is cleared. Credit in Pussy888 / 918Kiss counts too; while a game's credit can't be read, the customer stays under the condition.",
             "Once the credit guard is off, customers with held credit can top it up at once; nothing is lost.",
           ],
@@ -581,6 +632,18 @@ export const manual: Manual = {
       {
         q: "A member sends a reference to check",
         a: "Open “Look up a reference”, paste the whole number and press “Search”: you see whose entry it is, the amount and where it stands. Answer the member from that.",
+      },
+      {
+        q: "A member asks when cashback arrives, or why they got none",
+        a: "It arrives every Monday at 06:00 for the week just ended (Monday to Sunday), into the cashback wallet, and the member claims it themselves. Unclaimed, it isn't lost: it adds up with the next one. None means they made no net loss that week. Check Promotion reports › Weekly cashback.",
+      },
+      {
+        q: "A member can't claim cashback or referral earnings",
+        a: "There must be at least 1 credit. If the member is under a credit guard condition (see their member page), their credit has to fall under the line before they can claim; until then the money stays where it is, nothing is lost.",
+      },
+      {
+        q: "A member asks about credit an admin added or took",
+        a: "On the member site: History › Promos & activities, with the By staff filter, shows the credit, the points it earned and the reference (members never see the reason staff typed). If the member sends the reference, search it under Member reports › Credit adjustments.",
       },
       { q: "I can't see some menus", a: "Your role doesn't have the permission yet. Ask the owner or the person who manages staff." },
     ],

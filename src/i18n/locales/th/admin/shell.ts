@@ -224,6 +224,7 @@ export const shell = {
   rows: "{n} แถว",
   members: "{n} คน",
   items_: "{n} รายการ",
+  credits: "{n} เครดิต",
   bathUnit: "$",
   unlimited: "ไม่หมดอายุ",
   confirm: {

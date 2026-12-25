@@ -231,6 +231,7 @@ export const shell: typeof th = {
   rows: "{n} တန်း",
   members: "{n} ဦး",
   items_: "{n} ခု",
+  credits: "{n} ခရက်ဒစ်",
   bathUnit: "$",
   unlimited: "သက်တမ်းမကုန်",
   confirm: {

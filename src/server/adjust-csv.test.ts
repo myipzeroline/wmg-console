@@ -32,8 +32,8 @@ const ROUTES = {
 
 const SUMMARY = { n: 2, adds: 1, added: 5_000, deducts: 1, deducted: -1_500, members: 2 };
 const ROWS = [
-  { id: 2, at: 2_000, user_id: 3, name: "Dara", phone: "012345678", wallet: "held", amount: 5_000, after: 5_000, note: "ฝากไม่เข้า", staff: "admin1" },
-  { id: 1, at: 1_000, user_id: 4, name: "Sok", phone: "098765432", wallet: "balance", amount: -1_500, after: 3_500, note: "=SUM(A1)", staff: null },
+  { id: 2, at: 2_000, user_id: 3, name: "Dara", phone: "012345678", wallet: "held", amount: 5_000, after: 5_000, note: "ฝากไม่เข้า", staff: "admin1", ref: "0194f1d2-7c3a-7b11-8000-0123456789ab" },
+  { id: 1, at: 1_000, user_id: 4, name: "Sok", phone: "098765432", wallet: "balance", amount: -1_500, after: 3_500, note: "=SUM(A1)", staff: null, ref: null },
 ];
 const get = (kind: "credit" | "points", query = "") => ROUTES[kind].GET(new Request(`http://console.test/reports/x/export${query}`));
 const lines = async (res: Response) => (await res.text()).replace(/^﻿/, "").trim().split("\r\n");
@@ -55,14 +55,16 @@ describe("the adjustment reports' CSV", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
-  test("credit: each row with where the credit went (held credit or the main wallet), in dollars; phones masked without the right to contact members; text never runs as a formula", async () => {
+  test("credit: each row with its reference, the credits staff typed and what they are in dollars, where the credit went (held credit or the main wallet); phones masked without the right to contact members; text never runs as a formula", async () => {
     const res = await get("credit", "?view=all&period=yesterday");
     expect(res.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     expect(res.headers.get("Content-Disposition")).toMatch(/^attachment; filename="adjustments-credit-all-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv"$/);
     const [head, held, main] = await lines(res);
-    expect(head).toBe("เวลา,สมาชิก,เบอร์โทร,จำนวน (USD),ก่อนปรับ (USD),หลังปรับ (USD),เข้า,พนักงาน,เหตุผล");
-    expect(held.split(",").slice(1)).toEqual(["Dara", "012-xxx-678", "5.00", "0.00", "5.00", "เครดิตรอเติม", "admin1", "ฝากไม่เข้า"]);
-    expect(main.split(",").slice(1)).toEqual(["Sok", "098-xxx-432", "-1.50", "5.00", "3.50", "กระเป๋าหลัก", "", "'=SUM(A1)"]);
+    expect(head).toBe("เวลา,เลขที่รายการ,สมาชิก,เบอร์โทร,จำนวนเครดิต,มูลค่า (USD),เครดิตก่อนปรับ,เครดิตหลังปรับ,เข้า,พนักงาน,เหตุผล");
+    // 5,000 stored units are 50 credits, $5 at 10 credits a dollar.
+    expect(held.split(",").slice(1)).toEqual(["0194f1d2-7c3a-7b11-8000-0123456789ab", "Dara", "012-xxx-678", "50.00", "5.00", "0.00", "50.00", "เครดิตรอเติม", "admin1", "ฝากไม่เข้า"]);
+    // An adjustment from before references: an empty cell.
+    expect(main.split(",").slice(1)).toEqual(["", "Sok", "098-xxx-432", "-15.00", "-1.50", "50.00", "35.00", "กระเป๋าหลัก", "", "'=SUM(A1)"]);
   });
 
   test("points: whole points, no wallet column", async () => {

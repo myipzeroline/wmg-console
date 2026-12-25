@@ -1,14 +1,17 @@
 import { expect, test } from "vitest";
 import { cleanAdjustInput, signedAdjust } from "./member-adjust";
 
-test("the add/deduct switch decides the sign", () => {
-  expect(signedAdjust("credit", "add", "500")).toBe(500);
-  expect(signedAdjust("credit", "deduct", "500")).toBe(-500);
+test("the add/deduct switch decides the sign; credit is typed in credits and sent as stored units (hundredths of a credit)", () => {
+  expect(signedAdjust("credit", "add", "500")).toBe(50_000);
+  expect(signedAdjust("credit", "deduct", "500")).toBe(-50_000);
   expect(signedAdjust("points", "deduct", "10")).toBe(-10);
 });
 
-test("credit takes satang, points are whole numbers", () => {
-  expect(signedAdjust("credit", "add", "12.50")).toBe(12.5);
+test("credit keeps two decimals exactly, points are whole numbers", () => {
+  expect(signedAdjust("credit", "add", "12.50")).toBe(1_250);
+  // Read from the digits: a float multiply would send 114.99… for 1.15 credits.
+  expect(signedAdjust("credit", "add", "1.15")).toBe(115);
+  expect(signedAdjust("credit", "deduct", "0.05")).toBe(-5);
   expect(signedAdjust("points", "add", "1.5")).toBeNull();
 });
 

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { formatBaht } from "@/core/rules/money";
+import { money } from "@/domain/confirm";
 import { cn } from "@/lib/cn";
+import { formatCredits } from "@/lib/credits";
 
 /* ---------- Badge ---------- */
 
@@ -51,6 +53,34 @@ export function Money({
   return (
     <span className={cn("tnum whitespace-nowrap", className)}>
       {unit === "symbol" ? (text.startsWith("-") || text.startsWith("+") ? `${text[0]}$${text.slice(1)}` : `$${text}`) : text}
+    </span>
+  );
+}
+
+/** What credit is worth, in the small line under it. */
+const dollarsLine = "text-xs font-normal text-ink-3";
+
+/**
+ * Credit as staff count it (a member's credit adjustment), with what it is in dollars under it: "+500 เครดิต"
+ * over "$50.00". `unit` is the dictionary's "{n} credits" (t.admin.shell.credits); `className` styles the credits.
+ */
+export function CreditMoney({ units, unit, sign = false, className }: { units: number; unit: string; sign?: boolean; className?: string }) {
+  return (
+    <span className="tnum inline-flex flex-col items-end whitespace-nowrap leading-tight">
+      <span className={className}>{unit.replace("{n}", formatCredits(units, { sign }))}</span>
+      <span className={dollarsLine}>{money(Math.abs(units))}</span>
+    </span>
+  );
+}
+
+/** A member's credit before and after an adjustment: "1,000 → 1,500 เครดิต" over "$100.00 → $150.00". */
+export function CreditChange({ before, after, unit }: { before: number; after: number; unit: string }) {
+  return (
+    <span className="tnum inline-flex flex-col items-end whitespace-nowrap leading-tight">
+      <span>{unit.replace("{n}", `${formatCredits(before)} → ${formatCredits(after)}`)}</span>
+      <span className={dollarsLine}>
+        {money(before)} → {money(after)}
+      </span>
     </span>
   );
 }

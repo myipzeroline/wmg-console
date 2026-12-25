@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { BankLogo } from "@/components/admin/bank-logo";
 import { CardEmpty, DashCard, Headline } from "@/components/admin/outcome-cards";
-import { Badge, Money, type BadgeTone } from "@/components/ui/primitives";
+import { Badge, CreditMoney, Money, type BadgeTone } from "@/components/ui/primitives";
 import { formatBaht } from "@/core/rules/money";
 import { shareLabel } from "@/domain/flow";
 import type { Locale } from "@/i18n/config";
@@ -476,7 +476,8 @@ export function LatestAdjustments({ d, t }: { d: Overview; t: Dict }) {
         person: <Person {...x} link={d.can.members} />,
         meta: [x.staff ? fmt(ov.by, { name: x.staff }) : null, whenOf(x.at)].filter(Boolean).join(" · "),
         note: x.note || undefined,
-        amount: <Money satang={x.amount} sign decimals="auto" className={x.amount < 0 ? "text-danger" : "text-success"} />,
+        // In credits, as staff typed them, with their dollars under them.
+        amount: <CreditMoney units={x.amount} unit={t.admin.shell.credits} sign className={x.amount < 0 ? "text-danger" : "text-success"} />,
       }))}
     />
   );

@@ -5,13 +5,15 @@ import { useState } from "react";
 import { useConfirm } from "@/components/admin/confirm";
 import { useRun } from "@/components/admin/forms";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/primitives";
-import { money, toSatang } from "@/domain/confirm";
+import { Card, CreditChange, CreditMoney } from "@/components/ui/primitives";
+import { creditsChangeText, creditsText, money } from "@/domain/confirm";
 import { cleanAdjustInput, QUICK_AMOUNTS, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
 import { pointsFor, type PointRule } from "@/domain/points";
 import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { cn } from "@/lib/cn";
-import { adjustBalanceAction, adjustPointsAction } from "@/server/actions/admin";
+import { CREDITS_PER_DOLLAR, formatCredits } from "@/lib/credits";
+import { adjustCreditAction, adjustPointsAction } from "@/server/actions/admin";
 
 const box = "rounded-control border border-line-strong bg-surface px-3";
 const n = (v: number) => v.toLocaleString("en-US");
@@ -48,7 +50,10 @@ function Switch<T extends string>({
   );
 }
 
-/** Add or deduct a member's credit or points: pick, type an amount and a reason, then confirm. */
+/**
+ * Add or deduct a member's credit or points: pick, type an amount and a reason, then confirm. Credit is typed in
+ * credits, as staff and members count it, with what it is in dollars shown as it is typed.
+ */
 export function MemberAdjust({
   userId,
   balance,
@@ -58,7 +63,7 @@ export function MemberAdjust({
   canPoints,
 }: {
   userId: number;
-  /** current main balance in satang */
+  /** current main balance in stored units (hundredths of a credit) */
   balance: number;
   points: number;
   /** the points rule, to show what a credit top-up earns */
@@ -69,6 +74,7 @@ export function MemberAdjust({
   const { t } = useI18n();
   const m = t.admin.content.member;
   const k = t.admin.shell.confirm;
+  const unit = t.admin.shell.credits;
   const ask = useConfirm();
   const { pending, run } = useRun();
   const [kind, setKind] = useState<AdjustKind>(canCredit ? "credit" : "points");
@@ -77,13 +83,12 @@ export function MemberAdjust({
   const [note, setNote] = useState("");
 
   const credit = kind === "credit";
+  // Credit: signed stored units (500 credits → 50000); points: signed points.
   const delta = signedAdjust(kind, direction, amount);
-  const satang = credit && delta !== null ? (toSatang(delta) ?? 0) : 0;
   const before = credit ? balance : points;
-  const after = before + (credit ? satang : (delta ?? 0));
-  const show = (v: number) => (credit ? money(v) : n(v));
-  const signed = credit ? money(satang, true) : `${(delta ?? 0) > 0 ? "+" : ""}${n(delta ?? 0)}`;
-  const earned = credit ? pointsFor(satang, pointRule) : 0;
+  const after = before + (delta ?? 0);
+  const signed = credit ? unit.replace("{n}", formatCredits(delta ?? 0, { sign: true })) : `${(delta ?? 0) > 0 ? "+" : ""}${n(delta ?? 0)}`;
+  const earned = credit && delta !== null ? pointsFor(delta, pointRule) : 0;
   const ready = delta !== null && note.trim().length >= 3;
   const clear = () => {
     setAmount("");
@@ -102,8 +107,8 @@ export function MemberAdjust({
             title: credit ? (adding ? k.adjustAdd : k.adjustDeduct) : adding ? k.pointsAdd : k.pointsDeduct,
             tone: adding ? "default" : "danger",
             details: [
-              [credit ? k.amount : k.points, signed],
-              [credit ? k.balance : k.pointsBalance, `${show(before)} → ${show(after)}`],
+              [credit ? k.amount : k.points, credit ? creditsText(delta, unit, true) : signed],
+              [credit ? k.balance : k.pointsBalance, credit ? creditsChangeText(before, after, unit) : `${n(before)} → ${n(after)}`],
               // Back-office top-ups earn points like a deposit.
               ...(earned > 0 ? ([[k.pointsEarn, `+${n(earned)}`]] as [string, string][]) : []),
               [k.reason, note.trim()],
@@ -111,7 +116,7 @@ export function MemberAdjust({
             note: credit ? k.adjustNote : k.pointsNote,
           });
           if (!answer.ok) return;
-          run(() => (credit ? adjustBalanceAction(userId, delta, note) : adjustPointsAction(userId, delta, note)), clear);
+          run(() => (credit ? adjustCreditAction(userId, delta, note) : adjustPointsAction(userId, delta, note)), clear);
         }}
       >
         <h2 className="text-lg font-semibold">{m.adjustTitle}</h2>
@@ -160,16 +165,23 @@ export function MemberAdjust({
         />
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs text-ink-3">{credit ? m.amountBaht : m.pointsAmount}</span>
+            <span className="text-xs text-ink-3">{credit ? m.amountCredits : m.pointsAmount}</span>
             <input
               value={amount}
               onChange={(e) => setAmount(cleanAdjustInput(kind, e.target.value))}
               placeholder="0"
               inputMode={credit ? "decimal" : "numeric"}
               autoComplete="off"
+              aria-describedby={credit ? `adjust-dollars-${userId}` : undefined}
               className={`${box} tnum h-14 text-right text-2xl font-semibold`}
             />
           </label>
+          {credit && (
+            // What the credit typed is in dollars, as it is typed; the rate until then.
+            <p id={`adjust-dollars-${userId}`} aria-live="polite" className="tnum -mt-1 text-right text-xs text-ink-3">
+              {delta !== null ? fmt(m.inDollars, { amount: money(Math.abs(delta)) }) : fmt(m.rate, { n: CREDITS_PER_DOLLAR })}
+            </p>
+          )}
           <div className="grid grid-cols-4 gap-2">
             {QUICK_AMOUNTS[kind].map((q) => (
               <Button key={q} size="sm" variant="secondary" className="tnum px-1" onClick={() => setAmount(String(q))}>
@@ -191,12 +203,22 @@ export function MemberAdjust({
         <dl className="rounded-control bg-panel px-3 py-2.5 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <dt className="text-ink-2">{credit ? k.balance : k.pointsBalance}</dt>
-            <dd className="tnum font-semibold">
-              {show(before)}
-              {delta !== null && (
+            <dd className={cn("tnum font-semibold", after < 0 && "text-danger")}>
+              {credit ? (
+                delta !== null ? (
+                  <CreditChange before={before} after={after} unit={unit} />
+                ) : (
+                  <CreditMoney units={before} unit={unit} />
+                )
+              ) : (
                 <>
-                  {" → "}
-                  <span className={after < 0 ? "text-danger" : undefined}>{show(after)}</span>
+                  {n(before)}
+                  {delta !== null && (
+                    <>
+                      {" → "}
+                      <span className={after < 0 ? "text-danger" : undefined}>{n(after)}</span>
+                    </>
+                  )}
                 </>
               )}
             </dd>
