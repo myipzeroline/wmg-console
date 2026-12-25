@@ -66,6 +66,8 @@ export const shell = {
     dashboardTournament: "สรุปทัวร์นาเมนต์",
     reports: "รายงาน",
     allTransactions: "ธุรกรรมทั้งหมด",
+    creditAdjustments: "เพิ่ม/ลดเครดิต",
+    pointAdjustments: "เพิ่ม/ลดแต้ม",
     pussy888Report: "รายงาน Pussy888",
     kiss918Report: "รายงาน 918Kiss",
     transactions: "เงินเข้า-ออกกระเป๋าสมาชิก",

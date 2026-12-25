@@ -18,6 +18,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { ADJUST_PATH } from "@/domain/adjust-lists";
 import type { Permission } from "@/domain/permissions";
 import { REPORT_EXTRA, REPORT_MENUS, type ReportId } from "@/domain/reports";
 import { TRANSFER_REPORT_SLUG } from "@/domain/transfer-games";
@@ -30,6 +31,8 @@ type ItemKey =
   | "dashboardTournament"
   | "reports"
   | "allTransactions"
+  | "creditAdjustments"
+  | "pointAdjustments"
   | "pussy888Report"
   | "kiss918Report"
   | "games"
@@ -169,7 +172,17 @@ export const NAV: Section[] = [
       ...REPORT_MENUS.money.map(reportItem),
     ],
   },
-  { key: "reportsMembers", icon: IdCard, items: REPORT_MENUS.members.map(reportItem) },
+  // Members: every member's credit and points adjustments first, searchable (staff no longer open each member
+  // for them), then the member reports.
+  {
+    key: "reportsMembers",
+    icon: IdCard,
+    items: [
+      { href: ADJUST_PATH.credit, key: "creditAdjustments", need: "reports.view" },
+      { href: ADJUST_PATH.points, key: "pointAdjustments", need: "reports.view" },
+      ...REPORT_MENUS.members.map(reportItem),
+    ],
+  },
   { key: "reportsPromo", icon: TicketPercent, items: REPORT_MENUS.promotions.map(reportItem) },
   // The activities' daily summary, then each activity's own records (the wheel's spins first), to check.
   { key: "reportsActivity", icon: Flag, items: REPORT_MENUS.activities.map(reportItem) },

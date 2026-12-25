@@ -116,7 +116,14 @@ describe("the back-office menu: main menus with their pages", () => {
     const pages = (ids: readonly string[]) => ids.map((id) => `/reports/${id}`);
     // Money: every movement and the members' wallets first, then the money reports.
     expect(hrefs("reportsMoney")).toEqual(["/reports/all", "/transactions", ...pages(REPORT_MENUS.money)]);
-    expect(hrefs("reportsMembers")).toEqual(pages(REPORT_MENUS.members));
+    // Members: every member's credit and points adjustments first, searchable, then the member reports.
+    expect(hrefs("reportsMembers")).toEqual(["/reports/adjustments", "/reports/point-adjustments", ...pages(REPORT_MENUS.members)]);
+    expect(sectionOf("/reports/adjustments")).toBe("reportsMembers");
+    expect(sectionOf("/reports/point-adjustments")).toBe("reportsMembers");
+    expect(NAV_ITEMS.filter((i) => i.href.endsWith("adjustments")).map((i) => [i.key, i.need])).toEqual([
+      ["creditAdjustments", "reports.view"],
+      ["pointAdjustments", "reports.view"],
+    ]);
     expect(hrefs("reportsPromo")).toEqual(pages(REPORT_MENUS.promotions));
     // Activities: the daily summary, then each activity's own records (the wheel's spins first), to check.
     expect(hrefs("reportsActivity")).toEqual(pages(REPORT_MENUS.activities));

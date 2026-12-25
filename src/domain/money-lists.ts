@@ -142,12 +142,13 @@ function anyOf(s: MoneySearch, cols: { id?: string; refs?: string[]; amount?: st
   return parts.length ? { sql: `(${parts.join(" OR ")})`, params } : null;
 }
 
-const join = (parts: (Where | string | null)[]): Where => {
+/** The parts that apply (null: none), all of them: `a AND b …` with their parameters in order. */
+export const join = (parts: (Where | string | null)[]): Where => {
   const kept = parts.filter((p): p is Where | string => p !== null);
   return { sql: kept.map((p) => (typeof p === "string" ? p : p.sql)).join(" AND "), params: kept.flatMap((p) => (typeof p === "string" ? [] : p.params)) };
 };
 
-const inRange = (col: string, r: DateRange): Where => ({ sql: `${col} >= ? AND ${col} < ?`, params: [r.startMs, r.endMs] });
+export const inRange = (col: string, r: DateRange): Where => ({ sql: `${col} >= ? AND ${col} < ?`, params: [r.startMs, r.endMs] });
 
 /* ---------- deposits ---------- */
 
@@ -230,11 +231,17 @@ export function allWhere(f: MoneyList<MoveKind>): Record<Exclude<MoveKind, "all"
   };
 }
 
-/** The search over one kind of movement: the text as typed, and an amount typed as a credit or a debit of it. */
-function searchEitherWay(raw: string, amountCol: string, cols: string[]): Where | null {
+/** An amount of money typed (dollars), in stored units; null for anything else, a phone number among them. */
+const moneyAmount = (s: string) => parseMoneySearch(s, "DP")?.amount ?? null;
+
+/**
+ * The search over one kind of movement: the text as typed, and an amount typed as a credit or a debit of it.
+ * `amountOf` reads what was typed as an amount (money by default).
+ */
+export function searchEitherWay(raw: string, amountCol: string, cols: string[], amountOf: (s: string) => number | null = moneyAmount): Where | null {
   const s = raw.trim();
   if (!s) return null;
-  const amount = parseMoneySearch(s, "DP")?.amount ?? null;
+  const amount = amountOf(s);
   const parts: string[] = [];
   const params: (string | number)[] = [];
   if (amount !== null) {

@@ -179,7 +179,7 @@ export const manual: Manual = {
           what: "Find members and see their details: the main balance (played with), turnover still required, points, money history, points history, game play, and the game username.",
           steps: [
             "Search by phone, name or username, then press the name to open the member.",
-            "“Adjust”: choose credit or points, add or deduct, then enter the amount and a reason (at least 3 characters).",
+            "“Adjust”: choose credit or points, add or deduct, then enter the amount and a reason (at least 3 characters). Every member's adjustments are together under Member reports › Credit adjustments and Points adjustments.",
             "“Edit details”: change the name, phone or bank account. A reason is always required. The birthday changes with “Edit birthday” (members enter theirs once).",
             "“Set password”: set a new site password for a member who forgot theirs.",
             "The games part: see the game username, bets waiting for a result, and the latest games. Members have no separate game account or password: the game system makes the player on their first game.",
@@ -238,7 +238,7 @@ export const manual: Manual = {
           id: "reports-all",
           href: "/reports/daily",
           title: "All reports",
-          what: "The reports sit in five menus: Finance reports (All transactions, Member wallet movements, Daily profit and loss, Monthly summary, Promo & reward costs, Deposits and withdrawals, Top 100 depositors, Staff balance adjustments), Member reports (New members and first deposits, Sign-up sources, First-deposit members, Members who never deposited, Turnover still owed, Top players, Member edit history, Failed member sign-ins), Promotion reports (Promotions and vouchers, Promotions claimed, Coupons used, Cashback and referrals, Referral commission paid, Weekly cashback), Activity reports (the Daily activity summary, then each activity's own records to check: Wheel spins, Daily check-ins, Missions done, Point shop trades, VIP level-ups, Welcome rewards, Point movements, Weekly tournament) and Game reports (Game bets, By game provider, the Pussy888 and 918Kiss reports). Staff activity is under the Staff menu.",
+          what: "The reports sit in five menus: Finance reports (All transactions, Member wallet movements, Daily profit and loss, Monthly summary, Promo & reward costs, Deposits and withdrawals, Top 100 depositors), Member reports (Credit adjustments and Points adjustments: every member's on one page, searchable by member, staff, reason or amount, added or deducted alone; then New members and first deposits, Sign-up sources, First-deposit members, Members who never deposited, Turnover still owed, Top players, Member edit history, Failed member sign-ins), Promotion reports (Promotions and vouchers, Promotions claimed, Coupons used, Cashback and referrals, Referral commission paid, Weekly cashback), Activity reports (the Daily activity summary, then each activity's own records to check: Wheel spins, Daily check-ins, Missions done, Point shop trades, VIP level-ups, Welcome rewards, Point movements, Weekly tournament) and Game reports (Game bets, By game provider, the Pussy888 and 918Kiss reports). Staff activity is under the Staff menu.",
           steps: [
             "Open a report from the menu, then choose the period. The monthly summary opens on “This year”; the turnover still owed is as of now, with no period to choose.",
             "Each table has a totals row at the bottom.",

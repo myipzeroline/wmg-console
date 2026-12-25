@@ -33,7 +33,7 @@ export const dashboard: typeof th = {
   cashback: "Cashback",
   affiliate: "Referral commission",
   prizes: "Vouchers and activity prizes",
-  adjustNote: "Net staff adjustments {amount} (see the adjustments report)",
+  adjustNote: "Net staff adjustments {amount} (see Member reports › Credit adjustments)",
   owed: "Member money still in the website's wallets",
   owedNote: "The main balances members also play with, across {n} members",
   mainWallet: "Main wallet (waiting for the game)",

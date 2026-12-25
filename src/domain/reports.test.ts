@@ -9,7 +9,7 @@ test("every report sits in exactly one menu, and every menu's report exists", ()
 
 test("the menus: money, members, promotions, activities (each one's records, to check), games; the staff report with the audit log", () => {
   expect(REPORT_MENUS).toEqual({
-    money: ["daily", "monthly", "expenses", "finance", "topmoney", "adjustments"],
+    money: ["daily", "monthly", "expenses", "finance", "topmoney"],
     members: ["registrations", "sources", "signupsources", "referrers", "firstdeposits", "nodeposit", "turnover", "players", "memberedits", "signins"],
     promotions: ["promotions", "promoclaims", "vouchers", "rewards", "commissions", "weeklycashback"],
     activities: ["activities", "wheel", "checkins", "missions", "redemptions", "levelups", "welcome", "points", "tournament"],

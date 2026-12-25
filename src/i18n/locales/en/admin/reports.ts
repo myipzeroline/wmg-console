@@ -22,7 +22,6 @@ export const reports: typeof th = {
     promotions: { title: "Promotions and vouchers", description: "How many members took each promotion and voucher, and the bonus paid" },
     rewards: { title: "Cashback and referrals", description: "What members earned and claimed, and the top-earning referrers" },
     weeklycashback: { title: "Weekly cashback", description: "Each member's net loss and cashback for each week (paid after the week ends)" },
-    adjustments: { title: "Staff balance adjustments", description: "Every time staff added or deducted member money, with the reason" },
     staff: { title: "Staff activity", description: "How many actions each staff member took, and their login history" },
     bets: {
       title: "Game bets",
@@ -148,17 +147,6 @@ export const reports: typeof th = {
       pct: "Rate",
       amount: "Cashback",
       at: "Paid at",
-    },
-  },
-  adjustments: {
-    cols: {
-      at: "Time",
-      staff: "Staff",
-      name: "Member",
-      phone: "Phone",
-      amount: "Amount",
-      after: "Balance after",
-      note: "Reason",
     },
   },
   staff: {
@@ -373,5 +361,24 @@ export const reports: typeof th = {
   commissions: {
     cols: { at: "Paid", name: "Referrer", phone: "Phone", day: "For play on", friends: "Level-1 friends", amount: "Commission" },
     note: "Paid once a day from the play of level-1 and level-2 friends at the rates set, into the referral wallet; members move it to their main wallet themselves.",
+  },
+  adjust: {
+    credit: {
+      title: "Credit adjustments",
+      description: "Every time staff added or deducted a member's credit, every member on one page, with the reason and who did it. Searchable.",
+      search: "Search a member's name, phone or username, staff, reason or amount",
+      empty: "No credit added or deducted in this period",
+    },
+    points: {
+      title: "Points adjustments",
+      description: "Every time staff added or deducted a member's points, every member on one page, with the reason and who did it. Searchable.",
+      search: "Search a member's name, phone or username, staff, reason or points",
+      empty: "No points added or deducted in this period",
+    },
+    views: { all: "All", add: "Added", deduct: "Deducted" },
+    tiles: { added: "Added", deducted: "Deducted", net: "Net", members: "Members", entries: "{n} entries", people: "{n} members" },
+    cols: { time: "Time", member: "Member", amount: "Amount", balance: "Before → after", staff: "Staff", reason: "Reason" },
+    heldNote: "Held credit badge: the member was under a condition, so the credit added went to their held credit; that row's before → after is the held balance, not the main wallet.",
+    csv: { phone: "Phone", before: "Before", after: "After", into: "Into" },
   },
 };

@@ -392,39 +392,6 @@ async function weeklyCashback(r: DateRange, viewer: Employee, R: ReportsDict): P
   };
 }
 
-async function adjustments(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
-  const c = R.adjustments.cols;
-  const rows = await q<{ created_at: number; amount: number; balance_after: number; note: string | null; name: string; phone: string | null; staff: string | null }>(
-    `SELECT t.created_at, t.amount, t.balance_after, t.note, u.name, u.phone, s.name AS staff
-     FROM transactions t JOIN users u ON u.id = t.user_id LEFT JOIN employees s ON s.id = t.actor_id
-     WHERE t.type = 'adjust' AND t.created_at >= ? AND t.created_at < ? ORDER BY t.created_at DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
-  );
-  const full = can(viewer, "members.contact");
-  return {
-    columns: [
-      { key: "at", label: c.at, kind: "datetime" },
-      { key: "staff", label: c.staff, kind: "text" },
-      { key: "name", label: c.name, kind: "text" },
-      { key: "phone", label: c.phone, kind: "text" },
-      { key: "amount", label: c.amount, kind: "baht", total: true },
-      { key: "after", label: c.after, kind: "baht" },
-      { key: "note", label: c.note, kind: "text" },
-    ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
-      at: x.created_at,
-      staff: x.staff ?? "-",
-      name: x.name,
-      phone: full ? x.phone : maskPhone(x.phone),
-      amount: x.amount,
-      after: x.balance_after,
-      note: x.note ?? "",
-    })),
-    truncated: rows.length > MAX_ROWS,
-  };
-}
-
 /** Audit actions grouped into report columns: [action prefix, column key]. */
 const ACTION_GROUPS = [
   ["deposit.", "deposit"],
@@ -604,8 +571,6 @@ export async function getReport(id: ReportId, input: { period?: string; from?: s
         return rewards(range, await stats(), R);
       case "weeklycashback":
         return weeklyCashback(range, viewer, R);
-      case "adjustments":
-        return adjustments(range, viewer, R);
       case "staff":
         return staff(range, R);
       case "monthly":
