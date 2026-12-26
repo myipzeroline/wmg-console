@@ -5,9 +5,6 @@ import { unitsOfCreditText } from "@/lib/credits";
 export type AdjustKind = "credit" | "points";
 export type AdjustDirection = "add" | "deduct";
 
-/** The quick buttons: credit in credits (shown with their dollars once picked), points in points. */
-export const QUICK_AMOUNTS: Record<AdjustKind, number[]> = { credit: [100, 500, 1000, 5000], points: [10, 50, 100, 500] };
-
 /** What may stay in the amount field: digits, and a decimal point for credit. Never a sign. */
 export function cleanAdjustInput(kind: AdjustKind, text: string): string {
   return text.replace(kind === "credit" ? /[^\d.]/g : /\D/g, "");

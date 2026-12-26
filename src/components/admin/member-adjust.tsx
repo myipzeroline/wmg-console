@@ -7,7 +7,7 @@ import { useRun } from "@/components/admin/forms";
 import { Button } from "@/components/ui/button";
 import { Card, CreditChange, CreditMoney } from "@/components/ui/primitives";
 import { creditsChangeText, creditsText, money } from "@/domain/confirm";
-import { cleanAdjustInput, QUICK_AMOUNTS, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
+import { cleanAdjustInput, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
 import { pointsFor, type PointRule } from "@/domain/points";
 import { useI18n } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
@@ -182,13 +182,6 @@ export function MemberAdjust({
               {delta !== null ? fmt(m.inDollars, { amount: money(Math.abs(delta)) }) : fmt(m.rate, { n: CREDITS_PER_DOLLAR })}
             </p>
           )}
-          <div className="grid grid-cols-4 gap-2">
-            {QUICK_AMOUNTS[kind].map((q) => (
-              <Button key={q} size="sm" variant="secondary" className="tnum px-1" onClick={() => setAmount(String(q))}>
-                {n(q)}
-              </Button>
-            ))}
-          </div>
         </div>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-3">{m.reason}</span>

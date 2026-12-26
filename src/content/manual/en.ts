@@ -210,7 +210,7 @@ export const manual: Manual = {
           steps: [
             "Open All members, find the customer by phone, name or username, and press the name to open their member page. Make sure it is the right person.",
             "In the “Adjust” box choose “Credit” or “Points”, then “Add” or “Deduct”.",
-            "Enter the amount. Credit is typed in credits, not dollars, to two decimals; under the field you see what it is in dollars ($1 = 10 credits). Or press a quick button: 100 / 500 / 1,000 / 5,000. Points are whole numbers.",
+            "Enter the amount. Credit is typed in credits, not dollars, to two decimals; under the field you see what it is in dollars ($1 = 10 credits). Points are whole numbers.",
             "Give a reason of at least 3 characters, such as a deposit that didn't arrive with the deposit's number. Only staff see it, never the customer.",
             "Check the summary under it: the balance before → after in credits with dollars, and the points the customer will earn, since credit added through the back office earns points like a deposit.",
             "Press “Save adjustment” (or “Save points”), check the details in the confirmation once more, and confirm.",
