@@ -18,10 +18,12 @@ const store = ((globalThis as unknown as { __genzDb?: Store }).__genzDb ??= {});
 /** The connection the current async call chain is pinned to, and whether a transaction is open on it. */
 const context = new AsyncLocalStorage<{ conn: PoolConnection; inTx: boolean; hooks?: (() => void)[] }>();
 
-/** Session settings applied to every new connection before it runs anything else. */
+/**
+ * Session settings applied to every new connection before it runs anything else: one statement, as each is a round
+ * trip to the database before the connection's first query (tx_isolation is MariaDB's name for the isolation level).
+ */
 const SESSION_SQL = [
-  "SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION', SESSION innodb_lock_wait_timeout = 10, SESSION time_zone = '+07:00'",
-  "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+  "SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION', SESSION innodb_lock_wait_timeout = 10, SESSION time_zone = '+07:00', SESSION tx_isolation = 'READ-COMMITTED'",
 ];
 
 function databaseUrl(): string {
@@ -91,6 +93,12 @@ const LOST = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE", "ETIMED
 
 /** A query slower than this many ms goes to the server log (DB_SLOW_MS; 0 turns it off). */
 const SLOW_MS = Number(process.env.DB_SLOW_MS ?? 500);
+/**
+ * A wait this long for a connection goes to the log on its own line: a pool that is full, or a database slow to
+ * answer. Opening a new connection is several round trips (half a second from far away, as a build's workers
+ * do, each starting with no connection), so it is no slow query and stays out of the log below this.
+ */
+const SLOW_WAIT_MS = SLOW_MS > 0 ? Math.max(2_000, SLOW_MS * 4) : 0;
 
 /**
  * The server log's line for a slow query, null for one in time: its first 200 characters on one line, so the
@@ -101,21 +109,44 @@ export function slowQueryLine(sql: string, ms: number, limit = SLOW_MS): string 
   return `[db] slow query ${Math.round(ms)} ms: ${sql.replace(/\s+/g, " ").trim().slice(0, 200)}`;
 }
 
+/** The log's line for a long wait for a connection, null for one in time (see SLOW_WAIT_MS). */
+export function slowWaitLine(ms: number, limit = SLOW_WAIT_MS): string | null {
+  if (!(limit > 0) || ms < limit) return null;
+  return `[db] waited ${Math.round(ms)} ms for a database connection (pool full, or the database slow to answer)`;
+}
+
+/** `sql` on a connection of the pool, as pool.query runs it; `clock.ready` notes when the connection was in hand. */
+async function onPool(sql: string, values: SqlParam[], clock: { ready: number | null }) {
+  const conn = await pool().getConnection();
+  clock.ready = performance.now();
+  try {
+    return await conn.query(sql, values);
+  } finally {
+    conn.release();
+  }
+}
+
 async function exec(sql: string, params: readonly unknown[], { retryLost = false } = {}) {
   const values = checkParams(params);
   const started = performance.now();
+  // The query's own time is counted from when a connection is in hand; the wait for one apart.
+  const clock: { ready: number | null } = { ready: null };
   try {
     const tx = context.getStore();
-    if (tx) return await tx.conn.query(sql, values);
+    if (tx) {
+      clock.ready = started;
+      return await tx.conn.query(sql, values);
+    }
     try {
-      return await pool().query(sql, values);
+      return await onPool(sql, values, clock);
     } catch (error) {
-      if (retryLost && LOST.has((error as { code?: string }).code ?? "")) return await pool().query(sql, values);
+      if (retryLost && LOST.has((error as { code?: string }).code ?? "")) return await onPool(sql, values, clock);
       throw error;
     }
   } finally {
-    const line = slowQueryLine(sql, performance.now() - started);
-    if (line) console.warn(line);
+    const done = performance.now();
+    const ready = clock.ready ?? done;
+    for (const line of [slowQueryLine(sql, done - ready), slowWaitLine(ready - started)]) if (line) console.warn(line);
   }
 }
 
