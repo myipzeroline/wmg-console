@@ -125,6 +125,22 @@ export function capCut(balance: number, cap: number, withdrawn: number, refunded
 /** A member's Pussy888 or 918Kiss account as read for their credit: what it holds, gone from the game (none), or silent. */
 export type GameRead = { state: "credit"; credit: number } | { state: "gone" } | { state: "silent" };
 
+/**
+ * How long the guard waits for Pussy888's and 918Kiss's answers (ms). Each call has its own longer timeout, and an
+ * account is asked twice when it looks gone; past this the credit is unknown, so a deposit's approval never waits
+ * half a minute on a slow game (unknown keeps a member bound and takes no bonus, as a silent game does).
+ */
+export const GAME_READ_MS = 8_000;
+
+/** What `work` settles with, or `late` if it takes longer than `ms`. */
+export function withinTime<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** The games' credit with money on its way to them (stored units); null when a game did not answer (never guessed). */
 export function gamesCreditOf(reads: readonly GameRead[], flying: number): number | null {
   let sum = flying;

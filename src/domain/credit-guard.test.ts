@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, gamesCreditOf, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap } from "./credit-guard";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, GAME_READ_MS, gamesCreditOf, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap, withinTime } from "./credit-guard";
 
 const on = { ...DEFAULT_GUARD, enabled: true, threshold: 1_000 };
 
@@ -177,5 +177,23 @@ describe("the games' credit as the guard counts it", () => {
 
   test("a game that did not answer leaves it unknown, never guessed", () => {
     expect(gamesCreditOf([{ state: "credit", credit: 500 }, { state: "silent" }], 0)).toBeNull();
+  });
+});
+
+describe("reading the games' credit takes so long at most", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("an answer in time is the answer", async () => {
+    await expect(withinTime(Promise.resolve(700), GAME_READ_MS, null)).resolves.toBe(700);
+  });
+
+  test("a game slower than that leaves it unknown, so no deposit waits half a minute on it", async () => {
+    vi.useFakeTimers();
+    const slow = withinTime(new Promise<number>(() => {}), GAME_READ_MS, null);
+    vi.advanceTimersByTime(GAME_READ_MS);
+    await expect(slow).resolves.toBeNull();
+    expect(GAME_READ_MS).toBe(8_000);
   });
 });

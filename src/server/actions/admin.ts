@@ -51,7 +51,7 @@ import { getSetting, getSettings, setSetting } from "@/server/services/settings"
 import { createStaff, deleteRole, deleteStaff, resetStaffPassword, resetStaffTotp, saveRole, updateStaff } from "@/server/services/employees";
 import { InsufficientFundsError, move } from "@/server/services/wallet";
 import { giveCredit, guarded } from "@/server/services/credit-guard";
-import { CAP_X_MAX, GUARD_SOURCES, GUARD_THRESHOLD_MAX, isCapX, readGuard, type GuardSettings } from "@/domain/credit-guard";
+import { GUARD_SOURCES, GUARD_THRESHOLD_MAX, isCapX, readGuard, type GuardSettings } from "@/domain/credit-guard";
 import { removeImage, saveImage } from "@/server/uploads";
 import { updateBranding } from "@/server/services/branding";
 import { invalidate } from "@/server/cache";
@@ -761,8 +761,8 @@ const promoSchema = z.object({
   maxBonus: z.number().min(0).max(1_000_000),
   minDeposit: z.number().min(0).max(1_000_000),
   turnoverX: z.number().int().min(0).max(50),
-  /** withdrawals capped at the deposit times this while the bonus's condition lasts (domain/credit-guard); 0: no cap */
-  withdrawCapX: z.number().int().min(0).max(CAP_X_MAX).default(0),
+  /** withdrawals capped at the deposit times this while the bonus's condition lasts (domain/credit-guard isCapX); 0: no cap */
+  withdrawCapX: z.number().default(0),
   oncePerUser: z.boolean(),
   /** only for members who haven't deposited in this many days; 0 for everyone */
   awayDays: z.number().int().min(0).max(365).default(0),
@@ -791,6 +791,7 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
   if ((v.hoursFrom || v.hoursTo) && (from === null || to === null || from === to)) return { ok: false, error: g.e.admin.promoHoursInvalid };
   if (v.streakDays !== 0 && v.streakDays < STREAK_MIN) return { ok: false, error: g.e.admin.promoStreakInvalid };
   if (v.birthday && v.streakDays > 0) return { ok: false, error: g.e.admin.promoBirthdayOrStreak };
+  if (!isCapX(v.withdrawCapX)) return { ok: false, error: g.e.admin.withdrawCapX };
   const translations = json.str(cleanContentI18n(v.i18n, { title: 80, summary: 200, details: 500 }));
   const values = [
     v.title,

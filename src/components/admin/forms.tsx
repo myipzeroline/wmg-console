@@ -417,7 +417,8 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
     lang === "th" ? setV({ ...v, [k]: e.target.value }) : setTr({ ...tr, [lang]: { ...tr[lang], [k]: e.target.value } });
   const hint = (k: "title" | "summary" | "details") => (lang === "th" ? undefined : v[k]);
   const awayDays = Math.max(0, Math.floor(Number(v.awayDays) || 0));
-  const capX = Math.max(0, Math.floor(Number(v.withdrawCapX) || 0));
+  // As typed (1.5 shows 1.5): the server keeps it to whole times 0 to 1,000 and says so.
+  const capX = Number(v.withdrawCapX) || 0;
   const numField = (k: "bonusPercent" | "maxBonus" | "minDeposit" | "turnoverX" | "withdrawCapX", label: string) => (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-xs text-ink-3">{label}</span>
@@ -682,7 +683,7 @@ export function VoucherCreate() {
     note: "",
     withdrawCapX: "0",
   });
-  const voucherCapX = Math.max(0, Math.floor(Number(v.withdrawCapX) || 0));
+  const voucherCapX = Number(v.withdrawCapX) || 0;
   return (
     <form
       className="flex flex-wrap items-end gap-2 rounded-card border border-line bg-surface p-4"

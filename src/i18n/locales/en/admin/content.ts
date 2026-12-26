@@ -1413,7 +1413,7 @@ export const content: typeof th = {
         activity: "Activities: wheel, point shop, welcome reward, VIP bonus, tournament",
       },
       turnoverFrees: "Turnover done also frees the member",
-      turnoverFreesHint: "Off: only falling under the line frees them. Cashback has no turnover, so only the line frees it.",
+      turnoverFreesHint: "Off: only falling under the line frees them. Even when on, cashback and referral earnings have no turnover, and a condition with a withdrawal cap waits for the withdrawal, so only the line frees those.",
       save: "Save credit guard",
       now: "Now: {bound} under a condition · {held} with held credit, ${amount} in all",
       offNote: "Off: nobody comes under a new condition; members with held credit can top it up at once.",

@@ -1,5 +1,5 @@
 import "server-only";
-import { gamesCreditOf, gamesWanted, guardState, readGuard, sourceOn, type GameRead, type GuardSettings, type GuardSource, type Release } from "@/domain/credit-guard";
+import { GAME_READ_MS, gamesCreditOf, gamesWanted, guardState, readGuard, sourceOn, withinTime, type GameRead, type GuardSettings, type GuardSource, type Release } from "@/domain/credit-guard";
 import { uuidv7 } from "@/domain/uuid";
 import { inTx, q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
 import { getSetting } from "./settings";
@@ -70,26 +70,30 @@ async function readRow(userId: number, lock: boolean): Promise<GuardRow | undefi
 const hasGameAccounts = (userId: number) => tolerateMissingTable(async () => !!(await q1("SELECT 1 AS x FROM transfer_accounts WHERE user_id = ? LIMIT 1", userId)), false);
 
 /**
- * The member's credit in Pussy888 and 918Kiss with money on its way to them; null when a game did not answer. A game
- * this site has no API for is left out (its credit can be neither read nor moved from here), and an account the game
- * no longer has holds none: balancesOf can't tell that from no answer, so the game is asked again, as a withdrawal does.
+ * The member's credit in Pussy888 and 918Kiss with money on its way to them; null when a game did not answer, or not
+ * within GAME_READ_MS. A game this site has no API for is left out (its credit can be neither read nor moved from
+ * here), and an account the game no longer has holds none: balancesOf can't tell that from no answer, so the game is
+ * asked again, as a withdrawal does.
  */
 export async function gameCredit(userId: number): Promise<number | null> {
-  const [games, flying] = await Promise.all([balancesOf(userId), inFlight(userId)]);
-  const reads = await Promise.all(
-    games
-      .filter((g) => transferReady(g.product))
-      .map(async (g): Promise<GameRead> => {
-        if (g.ok) return { state: "credit", credit: g.balance };
-        try {
-          const user = await getUser(g.product, g.username);
-          return user ? { state: "credit", credit: user.balance } : { state: "gone" };
-        } catch {
-          return { state: "silent" };
-        }
-      }),
-  );
-  return gamesCreditOf(reads, flying);
+  const read = async () => {
+    const [games, flying] = await Promise.all([balancesOf(userId), inFlight(userId)]);
+    const reads = await Promise.all(
+      games
+        .filter((g) => transferReady(g.product))
+        .map(async (g): Promise<GameRead> => {
+          if (g.ok) return { state: "credit", credit: g.balance };
+          try {
+            const user = await getUser(g.product, g.username);
+            return user ? { state: "credit", credit: user.balance } : { state: "gone" };
+          } catch {
+            return { state: "silent" };
+          }
+        }),
+    );
+    return gamesCreditOf(reads, flying);
+  };
+  return withinTime(read(), GAME_READ_MS, null);
 }
 
 /**
