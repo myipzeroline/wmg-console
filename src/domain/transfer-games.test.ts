@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { TRANSFER_PRODUCTS } from "@/server/transfer-api";
-import { cleanLink, DEFAULT_TRANSFER_GAMES, parseMoveBaht, readTransferGames, TRANSFER_GAME_IDS, wholeBaht } from "./transfer-games";
+import { cleanLink, DEFAULT_TRANSFER_GAMES, parseMoveBaht, readTransferGames, TRANSFER_GAME_IDS, wholeBaht, withdrawHold } from "./transfer-games";
 
 test("the screens' product list is the API's, in the same order", () => {
   expect([...TRANSFER_GAME_IDS]).toEqual([...TRANSFER_PRODUCTS]);
@@ -40,4 +40,41 @@ test("amounts move in whole baht from ฿10 (one credit at 10 baht a credit)", (
   expect(parseMoveBaht("abc")).toBeNull();
   expect(parseMoveBaht("1000001")).toBeNull();
   expect(wholeBaht(123_45)).toBe(123);
+});
+
+describe("what holds a withdrawal of everything back: the members' credit in Pussy888 and 918Kiss", () => {
+  test("nothing in the games, or no account the game still has: nothing holds it back", () => {
+    expect(withdrawHold([], 0)).toBeNull();
+    expect(withdrawHold([{ product: "pussy888", state: "empty" }, { product: "kiss918", state: "gone" }], 0)).toBeNull();
+    expect(withdrawHold([{ product: "kiss918", state: "credit", credit: 0 }], 0)).toBeNull();
+  });
+
+  test("a move in or out not finished comes first, whatever the games say", () => {
+    expect(withdrawHold([{ product: "kiss918", state: "credit", credit: 15_000 }], 1)).toEqual({ why: "moving" });
+  });
+
+  test("credit held is named with its sum, before a game that did not answer, so the member knows what to move", () => {
+    expect(
+      withdrawHold(
+        [
+          { product: "pussy888", state: "credit", credit: 15_000 },
+          { product: "kiss918", state: "silent" },
+        ],
+        0,
+      ),
+    ).toEqual({ why: "credit", products: ["pussy888"], credit: 15_000 });
+    expect(
+      withdrawHold(
+        [
+          { product: "pussy888", state: "credit", credit: 1_000 },
+          { product: "kiss918", state: "credit", credit: 2_000 },
+        ],
+        0,
+      ),
+    ).toEqual({ why: "credit", products: ["pussy888", "kiss918"], credit: 3_000 });
+  });
+
+  test("a game that did not answer, with nothing held elsewhere: not now", () => {
+    expect(withdrawHold([{ product: "pussy888", state: "empty" }, { product: "kiss918", state: "silent" }], 0)).toEqual({ why: "silent", product: "kiss918" });
+  });
 });

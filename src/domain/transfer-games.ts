@@ -102,3 +102,22 @@ export function parseMoveBaht(text: unknown): number | null {
 
 /** Whole baht of `satang` that can move (the satang left over stay where they are). */
 export const wholeBaht = (satang: number) => Math.max(0, Math.floor(satang / 100));
+
+/** A member's game account as a withdrawal of everything sees it: credit in it, none, gone from the game, or no answer. */
+export type GameHold = { product: TransferGameId; state: "credit"; credit: number } | { product: TransferGameId; state: "empty" | "gone" | "silent" };
+
+/**
+ * What holds a withdrawal of everything back, credit in Pussy888 and 918Kiss being the member's too (null: nothing): a
+ * move in or out not finished, then the credit held (each game named, with the sum), then a game that did not answer.
+ * An account the game no longer has holds nothing.
+ */
+export function withdrawHold(
+  games: readonly GameHold[],
+  openMoves: number,
+): { why: "moving" } | { why: "credit"; products: TransferGameId[]; credit: number } | { why: "silent"; product: TransferGameId } | null {
+  if (openMoves > 0) return { why: "moving" };
+  const held = games.flatMap((g) => (g.state === "credit" && g.credit > 0 ? [g] : []));
+  if (held.length > 0) return { why: "credit", products: held.map((g) => g.product), credit: held.reduce((sum, g) => sum + g.credit, 0) };
+  const silent = games.find((g) => g.state === "silent");
+  return silent ? { why: "silent", product: silent.product } : null;
+}
