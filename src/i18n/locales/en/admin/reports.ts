@@ -189,7 +189,7 @@ export const reports: typeof th = {
       reviewedAt: "Reviewed at",
       note: "Note",
     },
-    note: "Deposits that members created but never transferred (expired) are not included.",
+    note: "Deposits that members created but never transferred (expired) are not included. Withdrawals are shown in red.",
     status: { pending: "To check", approved: "Approved", rejected: "Rejected" },
     deposit: "Deposit",
     withdraw: "Withdrawal",

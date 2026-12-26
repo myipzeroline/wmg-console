@@ -48,6 +48,8 @@ export interface ReportColumn {
   signed?: boolean;
 }
 export type ReportCell = string | number | null;
+/** How a row stands out on the page: "out", money going out (a withdrawal among deposits), its words in red. */
+export type RowTone = "out";
 export interface ReportTable {
   columns: ReportColumn[];
   rows: Record<string, ReportCell>[];
@@ -59,6 +61,8 @@ export interface ReportTable {
   totals?: Record<string, number>;
   /** how many rows the whole period has, when the rows may be cut */
   count?: number;
+  /** each row's tone on the page, by its index (none: plain); the CSV leaves it out */
+  rowTones?: (RowTone | null)[];
 }
 
 /** Report words plus what the builders need to name days in the request's language. */
@@ -428,6 +432,8 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       reviewedAt: x.reviewed_at,
       note: x.note ?? "",
     })),
+    // Withdrawals stand apart from the deposits around them.
+    rowTones: rows.slice(0, limit).map((x) => (x.kind === "withdraw" ? "out" : null)),
     truncated: rows.length > limit,
     note: R.finance.note,
   };

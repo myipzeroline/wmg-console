@@ -337,6 +337,10 @@
   .data-table > tbody > tr.row-wait {
     background-color: var(--color-row-wait);
   }
+  /* Money going out among money coming in (withdrawals among deposits): its words in red, the row as any other. */
+  .data-table > tbody > tr.row-out {
+    color: var(--color-danger);
+  }
 
   /* A wide table scrolls sideways: its bar stays visible (overlay scrollbars hide that there is more). */
   .table-scroll {

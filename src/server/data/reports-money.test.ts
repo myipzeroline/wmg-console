@@ -353,3 +353,10 @@ test("bets still waiting for their result: how many and what is staked, no resul
   const t = await buildReport("bets", period, now, viewer, R, 2_000, { status: "open" });
   expect(t.figures?.map((x) => x.key)).toEqual(["rows", "bet"]);
 });
+
+test("deposits and withdrawals: each withdrawal's row is marked to show apart (its words in red), deposits not", async () => {
+  const row = { id: 1, ref: null, created_at: now, reviewed_at: null, status: "pending", amount: 1_000, bonus: 0, name: "Dara", phone: null, reviewer: null, note: null };
+  answer = (sql) => (sql.includes("GROUP BY") ? [] : [{ ...row, kind: "deposit" }, { ...row, id: 2, kind: "withdraw" }, { ...row, id: 3, kind: "deposit" }]);
+  const t = await buildReport("finance", period, now, viewer, R, 2_000);
+  expect(t.rowTones).toEqual([null, "out", null]);
+});

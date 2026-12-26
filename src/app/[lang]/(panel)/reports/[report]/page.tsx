@@ -132,7 +132,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
             </tr>
           )}
           {table.rows.map((row, i) => (
-            <tr key={i}>
+            <tr key={i} className={table.rowTones?.[i] === "out" ? "row-out" : undefined}>
               {table.columns.map((c) => (
                 <Td key={c.key} align={isNumeric(c.kind) ? "right" : "left"} className={numberCell(c, cellTone(row[c.key], c.kind, c.signed))}>
                   {cellText(row[c.key], c.kind, lang, c.signed)}
