@@ -84,6 +84,7 @@ export const ops: typeof th = {
       toPay: "ໃຫ້ໂອນ",
       received: "ເຂົ້າແທ້",
       bonus: "ໂບນັດ",
+      staffNote: "ພະນັກງານເຕີມ",
       sandbox: "ທົດສອບ",
       by: "ອະນຸມັດໂດຍ {name}",
       auto: "ອັດຕະໂນມັດ",

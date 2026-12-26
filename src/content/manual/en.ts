@@ -142,6 +142,7 @@ export const manual: Manual = {
             "A member with a red “Blocked” badge matches the blocklist: make sure before you do anything.",
             "A deposit that was already approved is only matched to money in later: it is never credited twice.",
             "A deposit marked “Held credit” came in while the customer was under a condition: the money is in, waiting for them to top it up on their home page.",
+            "A deposit staff credited by hand from the member page shows the reference they typed under its amount, and who approved it.",
             "A deposit that chose a promotion but got no bonus because of the credit guard shows why under its amount: the credit was at the line when it arrived, or a game's credit couldn't be checked then (in that case a game didn't answer: check with the customer and decide).",
           ],
         },
@@ -212,6 +213,7 @@ export const manual: Manual = {
           steps: [
             "Open All members, find the customer by phone, name or username, and press the name to open their member page. Make sure it is the right person.",
             "In the “Adjust” box choose “Credit” or “Points”, then “Add” or “Deduct”.",
+            "Money the customer sent that the system didn't credit: choose “Deposit (with promotion)”, enter what they sent, pick the account it came into and the promotion (or none), check the bonus, turnover and withdrawal cap shown under it, and enter the reference on the slip. A deposit is made and approved at once in your name (you need the deposit approval permission). If the promotion doesn't fit this customer, the reason shows and nothing is saved.",
             "Enter the amount. Credit is typed in credits, not dollars, to two decimals; under the field you see what it is in dollars ($1 = 10 credits). Points are whole numbers.",
             "Give a reason of at least 3 characters, such as a deposit that didn't arrive with the deposit's number. Only staff see it, never the customer.",
             "Check the summary under it: the balance before → after in credits with dollars, and the points the customer will earn, since credit added through the back office earns points like a deposit.",

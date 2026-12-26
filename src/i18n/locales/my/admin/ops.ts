@@ -84,6 +84,7 @@ export const ops: typeof th = {
       toPay: "လွှဲရမည်",
       received: "တကယ်ဝင်",
       bonus: "ဘောနပ်",
+      staffNote: "ဝန်ထမ်းထည့်",
       sandbox: "စမ်းသပ်",
       by: "{name} မှ အတည်ပြု",
       auto: "အလိုအလျောက်",

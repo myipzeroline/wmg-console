@@ -84,6 +84,7 @@ export const ops: typeof th = {
       toPay: "ត្រូវផ្ទេរ",
       received: "ចូលពិត",
       bonus: "ប្រាក់រង្វាន់",
+      staffNote: "បុគ្គលិកបញ្ចូល",
       sandbox: "សាកល្បង",
       by: "អនុម័តដោយ {name}",
       auto: "ស្វ័យប្រវត្តិ",

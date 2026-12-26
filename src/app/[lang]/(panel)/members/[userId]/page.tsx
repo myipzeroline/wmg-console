@@ -50,7 +50,7 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
   const { user, totals, tx, upline, adjustments, game } = data;
   const ga = d.admin.content.games;
   const closed = user.status === "closed";
-  const canAdjustAny = !closed && (data.can.adjust || data.can.points);
+  const canAdjustAny = !closed && (data.can.adjust || data.can.points || data.deposit !== null);
   const blocks = data.blocks.map((b) => ({
     id: b.id,
     kind: b.kind,
@@ -235,6 +235,8 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
             pointRule={data.pointRule}
             canCredit={data.can.adjust}
             canPoints={data.can.points}
+            deposit={data.deposit}
+            bound={data.guard?.condition?.status === "bound"}
           />
         )}
         <section aria-labelledby="info" className="min-w-0">

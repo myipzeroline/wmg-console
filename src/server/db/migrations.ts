@@ -1095,6 +1095,13 @@ export const MIGRATIONS: Migration[] = [
       "ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS cap_cut BIGINT NULL",
     ],
   },
+  {
+    // A deposit staff credited by hand (the member page's "ฝาก (พร้อมโปร)", services/finance staffDeposit): what they
+    // typed with it, the bank's reference, shown on the deposits list.
+    version: 43,
+    name: "deposits staff credited by hand: their note",
+    statements: ["ALTER TABLE deposits ADD COLUMN IF NOT EXISTS staff_note VARCHAR(120) NULL"],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

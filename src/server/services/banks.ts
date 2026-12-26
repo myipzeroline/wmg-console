@@ -77,6 +77,11 @@ export async function listBankAccounts({ kind, includeArchived = false }: { kind
   return rows.map(toAccount);
 }
 
+/** The site's accounts members' money comes into, in use: where a deposit staff credit by hand arrived. */
+export async function depositAccounts(): Promise<BankAccount[]> {
+  return (await q<Row>("SELECT * FROM bank_accounts WHERE kind = 'deposit' AND active = 1 AND archived_at IS NULL ORDER BY sort, id")).map(toAccount);
+}
+
 export async function payoutAccounts(): Promise<BankAccount[]> {
   return (await q<Row>("SELECT * FROM bank_accounts WHERE kind = 'withdraw' AND active = 1 AND archived_at IS NULL ORDER BY sort, id")).map(toAccount);
 }

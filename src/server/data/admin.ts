@@ -20,9 +20,10 @@ import { getSetting, getSettings } from "@/server/services/settings";
 import { listRoles, listStaff, listStaffNames } from "@/server/services/employees";
 import { recentStaffSignIns } from "@/server/logs";
 import { auditIntegrity } from "@/server/services/audit";
-import { bankMoves, depositsToday, listBankAccounts, rulesReady } from "@/server/services/banks";
+import { bankMoves, depositAccounts, depositsToday, listBankAccounts, rulesReady } from "@/server/services/banks";
+import { openQrDeposits } from "@/server/services/finance";
 import { readDepositRules } from "@/domain/deposit-accounts";
-import { capCut, guardState, readGuard } from "@/domain/credit-guard";
+import { capCut, guardState, readGuard, sourceOn } from "@/domain/credit-guard";
 import { getEmployee, loginUrl, needsTotpSetup, requireEmployee } from "@/server/session";
 import { redirect } from "next/navigation";
 import { ambUsername, CATEGORIES, isCategory, type Category } from "@/domain/game-products";
@@ -363,6 +364,8 @@ export async function getMember(userId: number) {
     origin: { source: origin?.source ?? null, createdBy: origin?.created_by ?? null },
     /** the credit guard: the condition the member is under, their held credit, their conditions so far (null before migration 39) */
     guard,
+    /** crediting a deposit by hand with a promotion (finance.deposit), null without the permission */
+    deposit: can(viewer, "finance.deposit") ? await depositForm(userId) : null,
     can: {
       manage: can(viewer, "members.manage"),
       adjust: can(viewer, "members.adjust"),
@@ -377,6 +380,53 @@ export async function getMember(userId: number) {
     },
   };
 }
+
+/**
+ * What the member page's "ฝาก (พร้อมโปร)" offers (services/finance staffDeposit): the deposit promotions on (with a
+ * bonus), the site accounts money comes into, the deposit limits, the credit guard's line a bonus needs credit under
+ * (null: none), the member's QR deposits the gateway may still credit (money for one of them credits that deposit
+ * itself), and their deposits credited in the last day (to spot the same transfer twice). A withdrawal cap shows only
+ * while the guard keeps one for promotions.
+ */
+async function depositForm(userId: number) {
+  const now = Date.now();
+  const [rows, accounts, s, qr, recent] = await Promise.all([
+    q<{ id: number; title: string; bonus_percent: number; max_bonus: number; min_deposit: number; turnover_x: number; once_per_user: number; withdraw_cap_x?: number }>(
+      "SELECT * FROM promotions WHERE active = 1 AND bonus_percent > 0 ORDER BY sort, id",
+    ),
+    depositAccounts(),
+    getSettings(),
+    openQrDeposits(userId, now),
+    q<{ id: number; amount: number; reviewed_at: number; by: string | null }>(
+      `SELECT d.id, d.amount, d.reviewed_at, COALESCE(e.username, e.name) AS by FROM deposits d LEFT JOIN employees e ON e.id = d.reviewed_by
+       WHERE d.user_id = ? AND d.status = 'approved' AND d.reviewed_at >= ? ORDER BY d.id DESC LIMIT 5`,
+      userId,
+      now - 86_400_000,
+    ),
+  ]);
+  const g = readGuard(s.guard);
+  const capsOn = sourceOn(g, "promotion");
+  return {
+    promos: rows.map((p) => ({
+      id: Number(p.id),
+      title: p.title,
+      bonusPercent: Number(p.bonus_percent),
+      maxBonus: Number(p.max_bonus),
+      minDeposit: Number(p.min_deposit),
+      turnoverX: Number(p.turnover_x),
+      withdrawCapX: capsOn ? Number(p.withdraw_cap_x ?? 0) : 0,
+      oncePerUser: Number(p.once_per_user) === 1,
+    })),
+    accounts: accounts.map((a) => ({ id: a.id, bankCode: a.bankCode, last4: a.accountNo.slice(-4), name: a.accountName })),
+    min: s.wallet.depositMin,
+    max: s.wallet.depositMax,
+    line: capsOn ? g.threshold : null,
+    qr: qr.map((d) => ({ id: Number(d.id), amount: Number(d.amount), promotionId: d.promotion_id === null ? null : Number(d.promotion_id), status: d.status, at: Number(d.created_at) })),
+    recent: recent.map((d) => ({ id: Number(d.id), amount: Number(d.amount), at: Number(d.reviewed_at), by: d.by })),
+  };
+}
+
+export type DepositForm = Awaited<ReturnType<typeof depositForm>>;
 
 /**
  * The member under the credit guard (domain/credit-guard.ts, migration 39): the condition they are under and whether

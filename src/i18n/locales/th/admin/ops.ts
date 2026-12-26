@@ -86,6 +86,7 @@ export const ops = {
       toPay: "ให้โอน",
       received: "เข้าจริง",
       bonus: "โบนัส",
+      staffNote: "พนักงานเติม",
       sandbox: "ทดสอบ",
       by: "อนุมัติโดย {name}",
       auto: "อัตโนมัติ",

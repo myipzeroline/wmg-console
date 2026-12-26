@@ -36,6 +36,7 @@ import { deleteSlide, moveSlide, saveSlide, setPopupEnabled, setSlideOn, type Po
 import {
   adjustBankAccount,
   archiveBankAccount,
+  depositAccounts,
   moveBankAccount,
   saveBankAccount,
   saveDepositRules,
@@ -43,7 +44,7 @@ import {
   type BankError,
   type DepositRulesError,
 } from "@/server/services/banks";
-import { approveDeposit, approveWithdrawal, pendingCounts, rejectDeposit, rejectWithdrawal } from "@/server/services/finance";
+import { approveDeposit, approveWithdrawal, pendingCounts, rejectDeposit, rejectWithdrawal, staffDeposit } from "@/server/services/finance";
 import { closeMember, type MemberEdit, type MemberEditError, reopenMember, setMemberBirthday, touchMember, updateMember } from "@/server/services/members";
 import { limitLocal } from "@/server/services/ratelimit";
 import { saveActivity } from "@/server/services/activity-settings";
@@ -100,6 +101,7 @@ import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/tran
 import { CREDITS_PER_DOLLAR, formatCredits, unitsOfCents, unitsOfDollars } from "@/lib/credits";
 import { uuidv7 } from "@/domain/uuid";
 import { money } from "@/domain/confirm";
+import { staffDepositProblem } from "@/domain/promo-bonus";
 import { cleanTelegramContact } from "@/domain/telegram";
 import { cleanLiveChat } from "@/domain/live-chat";
 import { done, gate } from "./gate";
@@ -183,6 +185,59 @@ export async function adjustCreditAction(userId: number, units: number, note: st
   if (into === "bound") return { ok: false, error: g.e.admin.adjustBound };
   const message = fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
+}
+
+/**
+ * Credit a deposit by hand for a member, with a promotion or none (the member page's "ฝาก (พร้อมโปร)"): the customer's
+ * money came in outside the system. Needs the deposit approval permission; the deposit is made and credited at once,
+ * as an approval would (services/finance staffDeposit). `units`: the credits staff typed, in stored units.
+ */
+export async function staffDepositAction(
+  userId: number,
+  units: number,
+  input: { promotionId?: number | null; bankAccountId?: number | null; viaGateway?: boolean; qrDepositId?: number | null; notQr?: boolean; key?: string; note?: string },
+): Promise<ActionResult> {
+  const g = await gate("finance.deposit");
+  if ("refusal" in g) return g.refusal;
+  if (!isId(userId)) return { ok: false, error: g.e.admin.memberNotFound };
+  const promotionId = input?.promotionId ?? null;
+  const bankAccountId = input?.bankAccountId ?? null;
+  const qrDepositId = input?.qrDepositId ?? null;
+  if ((promotionId !== null && !isId(promotionId)) || (bankAccountId !== null && !isId(bankAccountId)) || (qrDepositId !== null && !isId(qrDepositId))) {
+    return { ok: false, error: g.e.generic.invalid };
+  }
+  // The form's own key (a uuid), so the same submission sent twice makes one deposit.
+  const key = typeof input?.key === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.key) ? input.key.toLowerCase() : null;
+  const viaGateway = input?.viaGateway === true;
+  const target = await q1<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = ?", userId);
+  if (target?.role !== "member") return { ok: false, error: g.e.admin.adjustMemberOnly };
+  if (target.status === "closed") return { ok: false, error: g.e.admin.memberAlreadyClosed };
+  const amount = Number(units);
+  const note = String(input?.note ?? "")
+    .trim()
+    .slice(0, 120);
+  const [{ wallet }, accounts] = await Promise.all([getSettings(), depositAccounts()]);
+  const problem = staffDepositProblem(
+    { units: amount, accountId: bankAccountId, viaGateway, qrLinked: qrDepositId !== null, note },
+    { min: wallet.depositMin, max: wallet.depositMax, accounts: accounts.map((a) => a.id) },
+  );
+  if (problem === "amount") return { ok: false, error: g.e.admin.staffDepositAmount };
+  if (problem === "range") return { ok: false, error: fmt(g.e.admin.staffDepositRange, { min: formatCredits(wallet.depositMin), max: formatCredits(wallet.depositMax) }) };
+  if (problem === "account") return { ok: false, error: g.e.admin.staffDepositAccount };
+  if (problem === "note") return { ok: false, error: g.e.admin.staffDepositNote };
+  const r = await staffDeposit(userId, amount, { promotionId, bankAccountId, qrDepositId, notQr: input?.notQr === true, key, note, actorId: g.viewer.id, ip: g.ip });
+  if (!r.ok) return { ok: false, error: r.error };
+  const vars = { credits: formatCredits(amount), dollars: money(amount), bonus: formatCredits(r.bonus) };
+  const message = r.held
+    ? g.e.admin.staffDepositHeld
+    : r.noBonus === "line"
+      ? g.e.admin.staffDepositNoBonusLine
+      : r.noBonus === "unknown"
+        ? g.e.admin.staffDepositNoBonusUnknown
+        : r.bonus > 0
+          ? g.e.admin.staffDepositBonus
+          : g.e.admin.staffDeposited;
+  return done(fmt(message, vars));
 }
 
 /** Add or deduct a member's points by hand. Needs members.points and a reason; never below zero. */

@@ -137,6 +137,12 @@ export async function getDepositsPage(params: Params) {
         )
       : Promise.resolve([]),
   ]);
+  // What staff typed with a deposit they credited by hand (migration 43; none before it).
+  const staffNotes = new Map(
+    (dIds.length ? await tolerateMissingColumn(() => q<{ id: number; staff_note: string }>("SELECT id, staff_note FROM deposits WHERE id IN (?) AND staff_note IS NOT NULL", dIds), []) : []).map(
+      (r) => [Number(r.id), r.staff_note] as const,
+    ),
+  );
 
   // Members on the blocklist get a warning beside their deposits (checked on their real details).
   const people = new Map<number, Identity>(
@@ -187,6 +193,8 @@ export async function getDepositsPage(params: Params) {
       gatewayStatus: d.gateway_status,
       slip: d.slip,
       note: d.note,
+      /** a deposit staff credited by hand (the member page's "ฝาก (พร้อมโปร)"): what they typed with it, the bank's reference */
+      staffNote: staffNotes.get(Number(d.id)) ?? null,
       /** credited without its promotion's bonus because of the credit guard's line: why (services/finance NO_BONUS_NOTE) */
       noBonus: d.status === "approved" && d.note && (Object.values(NO_BONUS_NOTE) as string[]).includes(d.note) ? d.note : null,
       createdAt: Number(d.created_at),

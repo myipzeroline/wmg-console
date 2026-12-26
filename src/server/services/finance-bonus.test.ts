@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { DEFAULT_GUARD } from "@/domain/credit-guard";
 import { q1, run } from "@/server/db";
 import { hasTestDb, resetDb } from "@/test/db";
-import { approveDeposit } from "./finance";
+import { approveDeposit, staffDeposit } from "./finance";
 import { setSetting } from "./settings";
 import { move } from "./wallet";
 
@@ -56,5 +56,69 @@ describe.skipIf(!hasTestDb)("a deposit's promotion bonus and the line on MariaDB
     expect(await q1("SELECT 1 AS x FROM promotion_claims WHERE deposit_id = ?", d)).toBeUndefined();
     // (The member's phone is told with deposit_nobonus when push is set up and they turned it on.)
     expect(Number((await q1<{ bonus: number }>("SELECT bonus FROM deposits WHERE id = ?", d))?.bonus)).toBe(0);
+  });
+});
+
+describe.skipIf(!hasTestDb)("a deposit staff credit by hand, with a promotion, on MariaDB", () => {
+  beforeEach(async () => {
+    await resetDb();
+    await setSetting("guard", { ...DEFAULT_GUARD, enabled: true, threshold: 300 }, now);
+  });
+
+  test("made and credited at once as an approval would: bonus, turnover, cap, the claim, and the reference staff typed", async () => {
+    const id = await member("0833333333");
+    const p = await promotion();
+    const r = await staffDeposit(id, 100_00, { promotionId: p, bankAccountId: null, note: "ABA ref 777", actorId: 1, ip: null, now });
+    expect(r).toMatchObject({ ok: true, held: false, bonus: 20_00, noBonus: null });
+    expect(await user(id)).toEqual({ balance: 120_00, turnover_required: 360_00, condition_source: "promotion", condition_cap: 500_00 });
+    const d = await q1<{ status: string; method: string; reviewed_by: number; staff_note: string }>(
+      "SELECT status, method, reviewed_by, staff_note FROM deposits WHERE user_id = ?",
+      id,
+    );
+    expect(d).toEqual({ status: "approved", method: "bank", reviewed_by: 1, staff_note: "ABA ref 777" });
+    expect(await q1("SELECT 1 AS x FROM promotion_claims WHERE user_id = ?", id)).toBeTruthy();
+  });
+
+  test("nothing by hand for a member under a condition, and a promotion whose rules don't fit makes nothing", async () => {
+    const p = await promotion();
+    const bound = await member("0844444444");
+    await staffDeposit(bound, 100_00, { promotionId: p, bankAccountId: null, note: "first", actorId: 1, ip: null, now });
+    expect(await staffDeposit(bound, 100_00, { promotionId: null, bankAccountId: null, note: "second", actorId: 1, ip: null, now: now + 1 })).toMatchObject({ ok: false });
+    // Once per member: the second time the promotion's own rule refuses it, and no deposit is made.
+    const once = await member("0855555555");
+    await staffDeposit(once, 100_00, { promotionId: p, bankAccountId: null, note: "first", actorId: 1, ip: null, now });
+    await move(once, "balance", -120_00, "adjust", { note: "ทดสอบ", now: now + 1 });
+    const again = await staffDeposit(once, 100_00, { promotionId: p, bankAccountId: null, note: "again", actorId: 1, ip: null, now: now + 2 });
+    expect(again).toMatchObject({ ok: false });
+    expect(Number((await q1<{ n: number }>("SELECT COUNT(*) AS n FROM deposits WHERE user_id = ?", once))?.n)).toBe(1);
+  });
+
+  test("money for the member's own QR deposit credits that deposit itself, so the gateway can't credit it again", async () => {
+    const id = await member("0866666666");
+    const qr = (
+      await run(
+        "INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at) VALUES (?, 10000, 'expired', 'gateway', ?, ?)",
+        id,
+        now - 3_600_000,
+        now - 2_700_000,
+      )
+    ).lastId;
+    // Without saying which deposit the money is for, nothing is made.
+    expect(await staffDeposit(id, 99_50, { promotionId: null, bankAccountId: null, note: "QR paid", actorId: 1, ip: null, now })).toMatchObject({ ok: false });
+    const r = await staffDeposit(id, 99_50, { promotionId: null, bankAccountId: null, qrDepositId: qr, note: "QR paid", actorId: 1, ip: null, now });
+    expect(r).toMatchObject({ ok: true, bonus: 0 });
+    const rows = await q1<{ n: number }>("SELECT COUNT(*) AS n FROM deposits WHERE user_id = ?", id);
+    expect(Number(rows?.n)).toBe(1);
+    expect(await q1("SELECT status, amount, requested_amount FROM deposits WHERE id = ?", qr)).toEqual({ status: "approved", amount: 99_50, requested_amount: 100_00 });
+  });
+
+  test("the same form sent twice makes one deposit", async () => {
+    const id = await member("0877777777");
+    const key = "0194f1d2-7c3a-4b11-8000-0123456789ab";
+    const first = await staffDeposit(id, 100_00, { promotionId: null, bankAccountId: null, key, note: "ABA 1", actorId: 1, ip: null, now });
+    const second = await staffDeposit(id, 100_00, { promotionId: null, bankAccountId: null, key, note: "ABA 1", actorId: 1, ip: null, now: now + 1 });
+    expect(first).toMatchObject({ ok: true });
+    expect(second).toMatchObject({ ok: false });
+    expect(Number((await q1<{ n: number }>("SELECT COUNT(*) AS n FROM deposits WHERE user_id = ?", id))?.n)).toBe(1);
   });
 });

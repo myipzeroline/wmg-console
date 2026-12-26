@@ -15,6 +15,13 @@ describe.skipIf(!hasTestDb)("admin migrations", () => {
   });
 });
 
+describe.skipIf(!hasTestDb)("migration 43: a deposit staff credited by hand keeps their note", () => {
+  it("adds deposits.staff_note", async () => {
+    await migrate();
+    expect(await q1("SELECT 1 AS x FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'deposits' AND COLUMN_NAME = 'staff_note'")).toBeTruthy();
+  });
+});
+
 describe.skipIf(!hasTestDb)("migration 42: withdrawal caps", () => {
   it("adds the cap multiples, the condition's cap and what a withdrawal cut", async () => {
     await migrate();

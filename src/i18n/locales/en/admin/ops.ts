@@ -85,6 +85,7 @@ export const ops: typeof th = {
       toPay: "To pay",
       received: "Came in",
       bonus: "Bonus",
+      staffNote: "Credited by staff",
       sandbox: "Test",
       by: "Approved by {name}",
       auto: "Automatic",
