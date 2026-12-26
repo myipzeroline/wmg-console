@@ -113,6 +113,8 @@ export function WithdrawalsTable({ d, t }: { d: WithdrawalsPage; t: Dict }) {
                     { label: wd.asCredits, value: t.admin.shell.credits.replace("{n}", formatCredits(r.amount)) },
                     ...(r.paid !== null && r.paid !== r.amount ? [{ label: wd.paid, value: <Money satang={r.paid} /> }] : []),
                     ...(r.fee ? [{ label: wd.fee, value: <Money satang={r.fee} /> }] : []),
+                    // Cut above the member's withdrawal cap as they withdrew: kept by the site, not paid.
+                    ...(r.capCut ? [{ label: wd.capCut, value: <Money satang={r.capCut} className="text-danger" /> }] : []),
                   ]}
                 />
               </Td>

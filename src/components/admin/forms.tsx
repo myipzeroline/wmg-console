@@ -373,6 +373,8 @@ type Promo = {
   window_to?: number | null;
   birthday?: BirthdayScope | null;
   streak_days?: number;
+  /** withdrawals capped at the deposit times this (0: none; domain/credit-guard) */
+  withdraw_cap_x?: number;
   active: number;
   i18n?: Translations<"title" | "summary" | "details">;
   /** picture reference (domain/media-ref), shown on the member site's promotions page */
@@ -399,6 +401,7 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
     maxBonus: String(dollarsOfUnits(promo?.max_bonus ?? 0)),
     minDeposit: String(dollarsOfUnits(promo?.min_deposit ?? 0)),
     turnoverX: String(promo?.turnover_x ?? 0),
+    withdrawCapX: String(promo?.withdraw_cap_x ?? 0),
     oncePerUser: promo ? promo.once_per_user === 1 : true,
     awayDays: String(promo?.away_days ?? 0),
     hoursOn: timeWindow(promo?.window_from, promo?.window_to) !== null,
@@ -414,7 +417,8 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
     lang === "th" ? setV({ ...v, [k]: e.target.value }) : setTr({ ...tr, [lang]: { ...tr[lang], [k]: e.target.value } });
   const hint = (k: "title" | "summary" | "details") => (lang === "th" ? undefined : v[k]);
   const awayDays = Math.max(0, Math.floor(Number(v.awayDays) || 0));
-  const numField = (k: "bonusPercent" | "maxBonus" | "minDeposit" | "turnoverX", label: string) => (
+  const capX = Math.max(0, Math.floor(Number(v.withdrawCapX) || 0));
+  const numField = (k: "bonusPercent" | "maxBonus" | "minDeposit" | "turnoverX" | "withdrawCapX", label: string) => (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-xs text-ink-3">{label}</span>
       <input
@@ -448,6 +452,7 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
                   [pr.maxBonus, money(toSatang(v.maxBonus) ?? 0)],
                   [pr.minDeposit, money(toSatang(v.minDeposit) ?? 0)],
                   [pr.turnover, String(Number(v.turnoverX) || 0)],
+                  [pr.withdrawCap, capX > 0 ? fmt(pr.capTerm, { x: capX }) : pr.noCap],
                   [pr.oncePerUser, v.oncePerUser ? t.common.yes : t.common.no],
                   [pr.awayDays, awayDays > 0 ? fmt(pr.awayTerm, { n: awayDays }) : pr.everyone],
                   [pr.hours, v.hoursOn ? fmt(pr.hoursTerm, { from: v.hoursFrom, to: v.hoursTo }) : pr.allDay],
@@ -465,6 +470,7 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
                     maxBonus: Number(v.maxBonus),
                     minDeposit: Number(v.minDeposit),
                     turnoverX: Number(v.turnoverX),
+                    withdrawCapX: Number(v.withdrawCapX),
                     awayDays,
                     hoursFrom: v.hoursOn ? v.hoursFrom : null,
                     hoursTo: v.hoursOn ? v.hoursTo : null,
@@ -562,7 +568,9 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
             {numField("maxBonus", pr.maxBonus)}
             {numField("minDeposit", pr.minDeposit)}
             {numField("turnoverX", pr.turnover)}
+            {numField("withdrawCapX", pr.withdrawCap)}
           </div>
+          <p className="-mt-1 text-xs text-ink-3">{pr.withdrawCapHint}</p>
           <label className="inline-flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -672,7 +680,9 @@ export function VoucherCreate() {
     maxUses: "100",
     days: "30",
     note: "",
+    withdrawCapX: "0",
   });
+  const voucherCapX = Math.max(0, Math.floor(Number(v.withdrawCapX) || 0));
   return (
     <form
       className="flex flex-wrap items-end gap-2 rounded-card border border-line bg-surface p-4"
@@ -685,6 +695,7 @@ export function VoucherCreate() {
             [pr.voucherValue, money(toSatang(v.value) ?? 0)],
             [pr.voucherUses, String(Number(v.maxUses) || 0)],
             [pr.voucherDays, String(Number(v.days) || 0)],
+            [pr.withdrawCap, voucherCapX > 0 ? fmt(pr.voucherCapTerm, { x: voucherCapX }) : pr.noCap],
             [pr.voucherNote, v.note.trim() || "-"],
           ],
         });
@@ -697,6 +708,7 @@ export function VoucherCreate() {
               maxUses: Number(v.maxUses),
               days: Number(v.days),
               note: v.note,
+              withdrawCapX: Number(v.withdrawCapX),
             }),
           () => setV({ ...v, code: "", note: "" }),
         );
@@ -708,6 +720,7 @@ export function VoucherCreate() {
           ["value", pr.voucherValue, "w-28 text-right"],
           ["maxUses", pr.voucherUses, "w-28 text-right"],
           ["days", pr.voucherDays, "w-24 text-right"],
+          ["withdrawCapX", pr.withdrawCap, "w-28 text-right"],
           ["note", pr.voucherNote, "w-48"],
         ] as const
       ).map(([k, label, cls]) => (
@@ -728,6 +741,7 @@ export function VoucherCreate() {
       <Button type="submit" size="sm" className="h-10" loading={pending}>
         {pr.createVoucher}
       </Button>
+      <p className="w-full text-xs text-ink-3">{pr.voucherCapHint}</p>
     </form>
   );
 }
@@ -802,6 +816,8 @@ export function SettingsForm({
   const satang = (v: string) => unitsOfDollars(Number(v.replace(/[^\d.]/g, "")) || 0);
   const pct = (bp: number) => String(bp / 100);
   const toBp = (v: string) => Math.round((Number(v.replace(/[^\d.]/g, "")) || 0) * 100);
+  /** a withdrawal cap's multiple as typed: the server keeps it to whole times 0 to 1,000 */
+  const times = (v: string) => Number(v.replace(/[^\d.]/g, "")) || 0;
   const onOff = (b: boolean) => (b ? t.common.on : t.common.off);
   const percent = (bp: number) => `${bp / 100}%`;
 
@@ -828,6 +844,8 @@ export function SettingsForm({
       { label: st.cashback, before: percent(a.rewards.cashbackBp), after: percent(r.cashbackBp) },
       { label: st.aff1, before: percent(a.rewards.aff1Bp), after: percent(r.aff1Bp) },
       { label: st.aff2, before: percent(a.rewards.aff2Bp), after: percent(r.aff2Bp) },
+      { label: st.cashbackCap, before: String(a.rewards.cashbackCapX), after: String(r.cashbackCapX) },
+      { label: st.affiliateCap, before: String(a.rewards.affiliateCapX), after: String(r.affiliateCapX) },
       { label: st.pointsOn, before: onOff(a.points.enabled), after: onOff(pt.enabled) },
       { label: st.pointsEvery, before: money(a.points.every), after: money(pt.every) },
       { label: st.pointsGive, before: String(a.points.points), after: String(pt.points) },
@@ -959,6 +977,12 @@ export function SettingsForm({
           <Num label={st.aff1} value={pct(r.aff1Bp)} onChange={(v) => setR({ ...r, aff1Bp: toBp(v) })} />
           <Num label={st.aff2} value={pct(r.aff2Bp)} onChange={(v) => setR({ ...r, aff2Bp: toBp(v) })} />
         </div>
+        {/* Withdrawal caps (อั้นถอน): what a member claims into the main wallet, times this, while its condition lasts */}
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Num label={st.cashbackCap} value={String(r.cashbackCapX)} onChange={(v) => setR({ ...r, cashbackCapX: times(v) })} />
+          <Num label={st.affiliateCap} value={String(r.affiliateCapX)} onChange={(v) => setR({ ...r, affiliateCapX: times(v) })} />
+        </div>
+        <p className="mt-2 text-xs text-ink-3">{st.capHint}</p>
         <p className="mt-3 text-xs text-ink-3">{fmt(st.example, { amount: formatBaht(Math.floor((unitsOfDollars(1_000) * r.cashbackBp) / 10_000)) })}</p>
         {levelsOn && <p className="mt-2 rounded-control border border-warning bg-warning-soft px-3 py-2 text-sm">{st.cashbackLevels}</p>}
       </section>

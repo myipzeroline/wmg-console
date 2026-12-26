@@ -133,6 +133,7 @@ export const ops: typeof th = {
       fee: "Fee",
       /** what the member asked for, in credits (the row above is the dollars to pay) */
       asCredits: "In credits",
+      capCut: "Cut above cap",
       byHand: "By hand",
       from: "From {bank} ··{last4}",
       slip: "View slip",

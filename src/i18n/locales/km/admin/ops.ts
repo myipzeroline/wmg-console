@@ -131,6 +131,7 @@ export const ops: typeof th = {
       fee: "កម្រៃសេវា",
       /** what the member asked for, in credits (the row above is the dollars to pay) */
       asCredits: "ជាក្រេឌីត",
+      capCut: "កាត់លើសកម្រិតដក",
       byHand: "ផ្ទេរដោយខ្លួនឯង",
       from: "ពី {bank} ··{last4}",
       slip: "មើលវិក្កយបត្រ",

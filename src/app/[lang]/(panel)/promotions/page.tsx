@@ -59,6 +59,7 @@ async function PromoBody() {
                   <p className="tnum text-xs text-ink-3">
                     {fmt(pr.terms, { pct: p.bonus_percent, max: `$${formatBaht(p.max_bonus, { decimals: "auto" })}`, min: `$${formatBaht(p.min_deposit, { decimals: "auto" })}`, x: p.turnover_x })}
                     {p.once_per_user ? pr.once : ""}
+                    {p.withdraw_cap_x > 0 ? ` · ${fmt(pr.capTerm, { x: p.withdraw_cap_x })}` : ""}
                   </p>
                 )}
               </div>
@@ -71,13 +72,14 @@ async function PromoBody() {
       <section aria-labelledby="vouchers">
         <SectionTitle id="vouchers">{pr.vouchers}</SectionTitle>
         <VoucherCreate />
-        <Table minWidth={640} className="mt-3">
+        <Table minWidth={720} className="mt-3">
           <thead>
             <tr>
               <Th>{pr.code}</Th>
               <Th align="right">{pr.value}</Th>
               <Th align="right">{pr.used}</Th>
               <Th>{pr.expires}</Th>
+              <Th align="right">{pr.capCol}</Th>
               <Th>{pr.note}</Th>
               <Th align="right" />
             </tr>
@@ -95,6 +97,9 @@ async function PromoBody() {
                   {v.used}/{v.max_uses}
                 </Td>
                 <Td>{v.expires_at ? formatDate(v.expires_at, lang) : pr.never}</Td>
+                <Td align="right" className="tnum">
+                  {v.withdraw_cap_x > 0 ? fmt(pr.voucherCapTerm, { x: v.withdraw_cap_x }) : "-"}
+                </Td>
                 <Td className="text-ink-2">{v.note ?? "-"}</Td>
                 <Td align="right">
                   <VoucherToggle id={v.id} code={v.code} active={v.active === 1} />

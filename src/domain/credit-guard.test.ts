@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_GUARD, guardState, needsGames, readGuard, sourceOn } from "./credit-guard";
+import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap } from "./credit-guard";
 
 const on = { ...DEFAULT_GUARD, enabled: true, threshold: 1_000 };
 
@@ -7,7 +7,7 @@ describe("the credit guard's settings", () => {
   test("off until staff switch it on; the line defaults to $1 (1,000 units at 10 credits a dollar); only the line frees", () => {
     expect(DEFAULT_GUARD.enabled).toBe(false);
     expect(DEFAULT_GUARD.threshold).toBe(1_000);
-    expect(DEFAULT_GUARD.sources).toEqual({ promotion: true, cashback: true, activity: true });
+    expect(DEFAULT_GUARD.sources).toEqual({ promotion: true, cashback: true, affiliate: true, activity: true });
     expect(DEFAULT_GUARD.turnoverFrees).toBe(false);
   });
 
@@ -15,7 +15,7 @@ describe("the credit guard's settings", () => {
     expect(readGuard({ enabled: true, threshold: 5_000, sources: { cashback: false }, turnoverFrees: true })).toEqual({
       enabled: true,
       threshold: 5_000,
-      sources: { promotion: true, cashback: false, activity: true },
+      sources: { promotion: true, cashback: false, affiliate: true, activity: true },
       turnoverFrees: true,
     });
     expect(readGuard({ threshold: -1 }).threshold).toBe(DEFAULT_GUARD.threshold);
@@ -53,8 +53,9 @@ describe("whether a member is bound", () => {
     const frees = { ...on, turnoverFrees: true };
     expect(guardState(frees, { source: "promotion", credit: 80_000, turnover: 0 })).toEqual({ bound: false, release: "turnover" });
     expect(guardState(frees, { source: "activity", credit: 80_000, turnover: 1 })).toEqual({ bound: true, release: null });
-    // Claimed cashback has no turnover of its own: only the line frees the member of it.
+    // Claimed cashback and referral earnings have no turnover of their own: only the line frees the member of them.
     expect(guardState(frees, { source: "cashback", credit: 80_000, turnover: 0 })).toEqual({ bound: true, release: null });
+    expect(guardState(frees, { source: "affiliate", credit: 80_000, turnover: 0 })).toEqual({ bound: true, release: null });
   });
 
   test("credit that can't be read (a game that did not answer) keeps the member bound", () => {
@@ -72,5 +73,89 @@ describe("whether a member is bound", () => {
     expect(needsGames(on, { source: "promotion", main: 5_000, turnover: 5_000 })).toBe(false);
     expect(needsGames(on, { source: null, main: 0, turnover: 0 })).toBe(false);
     expect(needsGames({ ...on, enabled: false }, { source: "promotion", main: 0, turnover: 0 })).toBe(false);
+  });
+});
+
+describe("a withdrawal cap keeps its condition", () => {
+  const frees = { ...on, turnoverFrees: true };
+
+  test("turnover done does not free a member whose condition carries a cap: the cap would end before the withdrawal", () => {
+    expect(guardState(frees, { source: "promotion", credit: 80_000, turnover: 0, capped: true })).toEqual({ bound: true, release: null });
+    expect(guardState(frees, { source: "promotion", credit: 80_000, turnover: 0, capped: false })).toEqual({ bound: false, release: "turnover" });
+  });
+
+  test("a capped condition still ends under the line, and when its source is switched off", () => {
+    expect(guardState(frees, { source: "promotion", credit: 999, turnover: 0, capped: true })).toEqual({ bound: false, release: "bust" });
+    expect(guardState({ ...frees, enabled: false }, { source: "promotion", credit: 80_000, turnover: 0, capped: true })).toEqual({ bound: false, release: "off" });
+  });
+
+  test("the games are read for a capped condition whose turnover is done when the main balance alone is under the line", () => {
+    expect(needsGames(frees, { source: "promotion", main: 500, turnover: 0, capped: true })).toBe(true);
+    expect(needsGames(frees, { source: "promotion", main: 500, turnover: 0 })).toBe(false);
+  });
+});
+
+describe("no bonus at or above the line", () => {
+  const line = { ...on, threshold: 300 };
+
+  test("credit under the line may take a bonus; at the line, above it, or unknown (a game silent) may not", () => {
+    expect(bonusBlocked(line, "promotion", 299)).toBe(false);
+    expect(bonusBlocked(line, "promotion", 300)).toBe(true);
+    expect(bonusBlocked(line, "cashback", 80_000)).toBe(true);
+    expect(bonusBlocked(line, "affiliate", null)).toBe(true);
+  });
+
+  test("only while the guard and that kind of credit are switched on", () => {
+    expect(bonusBlocked({ ...line, enabled: false }, "promotion", 80_000)).toBe(false);
+    expect(bonusBlocked({ ...line, sources: { ...line.sources, affiliate: false } }, "affiliate", 80_000)).toBe(false);
+  });
+});
+
+describe("no new deposit while a bonus's turnover is owed", () => {
+  test("bound with turnover owed: refused; bound with the turnover done: a deposit waits as held credit instead", () => {
+    expect(depositBlocked(on, { source: "promotion", credit: 50_000, turnover: 1 })).toBe(true);
+    expect(depositBlocked(on, { source: "activity", credit: 50_000, turnover: 500 })).toBe(true);
+    expect(depositBlocked(on, { source: "cashback", credit: 50_000, turnover: 0 })).toBe(false);
+  });
+
+  test("credit under the line frees the member (busted), so they may deposit; nor does it hold with the guard off or no condition", () => {
+    expect(depositBlocked(on, { source: "promotion", credit: 999, turnover: 5_000 })).toBe(false);
+    expect(depositBlocked({ ...on, enabled: false }, { source: "promotion", credit: 50_000, turnover: 5_000 })).toBe(false);
+    expect(depositBlocked(on, { source: null, credit: 50_000, turnover: 5_000 })).toBe(false);
+  });
+});
+
+describe("the withdrawal cap's figures", () => {
+  test("the cap is the base times the multiple; none for 0 times or nothing to base it on", () => {
+    expect(withdrawCap(10_000, 5)).toBe(50_000);
+    expect(withdrawCap(10_000, 0)).toBeNull();
+    expect(withdrawCap(0, 5)).toBeNull();
+  });
+
+  test("a whole multiple from 0 to the most allowed", () => {
+    expect(CAP_X_MAX).toBe(1000);
+    for (const ok of [0, 1, 1000]) expect(isCapX(ok)).toBe(true);
+    for (const no of [1001, -1, 1.5, "5", null, Number.NaN]) expect(isCapX(no)).toBe(false);
+  });
+
+  test("what is above the room left is cut: the cap less what was withdrawn under the condition", () => {
+    expect(capCut(80_000, 50_000, 0)).toEqual({ room: 50_000, cut: 30_000 });
+    expect(capCut(20_000, 50_000, 40_000)).toEqual({ room: 10_000, cut: 10_000 });
+    expect(capCut(30_000, 50_000, 0)).toEqual({ room: 50_000, cut: 0 });
+    expect(capCut(30_000, 50_000, 60_000)).toEqual({ room: 0, cut: 30_000 });
+  });
+});
+
+describe("when the games' credit is read", () => {
+  test("for a bonus of a kind switched on, whenever the main balance alone is under the line, condition or not", () => {
+    expect(gamesWanted(on, { source: null, main: 500, turnover: 0 }, "promotion")).toBe(true);
+    expect(gamesWanted(on, { source: null, main: 5_000, turnover: 0 }, "promotion")).toBe(false);
+    expect(gamesWanted({ ...on, sources: { ...on.sources, cashback: false } }, { source: null, main: 500, turnover: 0 }, "cashback")).toBe(false);
+    expect(gamesWanted({ ...on, enabled: false }, { source: null, main: 0, turnover: 0 }, "promotion")).toBe(false);
+  });
+
+  test("without a bonus, only as the condition needs it", () => {
+    expect(gamesWanted(on, { source: null, main: 500, turnover: 0 })).toBe(false);
+    expect(gamesWanted(on, { source: "promotion", main: 500, turnover: 5_000 })).toBe(true);
   });
 });

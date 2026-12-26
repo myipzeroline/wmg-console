@@ -606,6 +606,11 @@ function GuardSection({ guard, d, member, userId, turnover, canRelease }: { guar
                   {g.status[c.status]}
                   {c.since ? ` · ${fmt(g.since, { time: formatStamp(c.since) })}` : ""}
                 </span>
+                {c.cap && (
+                  <span className="mt-1 block text-xs tnum">
+                    {fmt(g.cap, { total: formatBaht(c.cap.total), withdrawn: formatBaht(c.cap.withdrawn), left: formatBaht(c.cap.left) })}
+                  </span>
+                )}
               </>
             ) : (
               <span className="text-ink-3">{g.none}</span>
@@ -649,6 +654,7 @@ function GuardSection({ guard, d, member, userId, turnover, canRelease }: { guar
                   <Td>
                     <span className="font-medium">{sourceName(h.source)}</span>
                     {h.note && <span className="block text-xs text-ink-3">{h.note}</span>}
+                    {h.cap !== null && <span className="block text-xs text-ink-3 tnum">{fmt(g.capWas, { amount: formatBaht(h.cap) })}</span>}
                   </Td>
                   <Td className="whitespace-nowrap tnum">{formatStamp(h.startedAt)}</Td>
                   <Td>

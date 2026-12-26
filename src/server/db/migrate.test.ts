@@ -14,3 +14,27 @@ describe.skipIf(!hasTestDb)("admin migrations", () => {
     }
   });
 });
+
+describe.skipIf(!hasTestDb)("migration 42: withdrawal caps", () => {
+  it("adds the cap multiples, the condition's cap and what a withdrawal cut", async () => {
+    await migrate();
+    const columns: [string, string][] = [
+      ["promotions", "withdraw_cap_x"],
+      ["vouchers", "withdraw_cap_x"],
+      ["users", "condition_cap"],
+      ["member_conditions", "cap"],
+      ["withdrawals", "cap_cut"],
+    ];
+    for (const [table, column] of columns) {
+      const c = await q1<{ IS_NULLABLE: string; COLUMN_DEFAULT: string | null }>(
+        "SELECT IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+        table,
+        column,
+      );
+      expect(c, `${table}.${column}`).toBeTruthy();
+      // A multiple defaults to 0 (no cap); the amounts are empty until a cap or a cut exists.
+      if (column === "withdraw_cap_x") expect(c!.COLUMN_DEFAULT).toBe("0");
+      else expect(c!.IS_NULLABLE).toBe("YES");
+    }
+  });
+});

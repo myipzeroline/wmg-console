@@ -151,9 +151,12 @@ export const people: typeof th = {
       condition: "အခြေအနေ",
       none: "မရှိပါ",
       since: "{time} မှစ၍",
+      cap: "ငွေထုတ်ကန့်သတ် ${total} · ထုတ်ပြီး ${withdrawn} · ထပ်ထုတ်နိုင် ${left}",
+      capWas: "ငွေထုတ်ကန့်သတ် ${amount}",
       sources: {
         promotion: "ပရိုမိုးရှင်း",
         cashback: "ပြန်အမ်းငွေ",
+        affiliate: "မိတ်ဆက်ကော်မရှင်",
         activity: "လှုပ်ရှားမှု",
       },
       status: {

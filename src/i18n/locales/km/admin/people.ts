@@ -151,9 +151,12 @@ export const people: typeof th = {
       condition: "លក្ខខណ្ឌ",
       none: "មិនជាប់លក្ខខណ្ឌ",
       since: "តាំងពី {time}",
+      cap: "កម្រិតដក ${total} · ដករួច ${withdrawn} · ដកបានទៀត ${left}",
+      capWas: "កម្រិតដក ${amount}",
       sources: {
         promotion: "ប្រូម៉ូសិន",
         cashback: "ប្រាក់សងវិញ",
+        affiliate: "ប្រាក់ណែនាំមិត្ត",
         activity: "សកម្មភាព",
       },
       status: {

@@ -17,6 +17,7 @@ export const ledger: typeof th = {
     game_out: "ဂိမ်းမှ ခရက်ဒစ်ထုတ်",
     level_bonus: "VIP အဆင့်တက်ဆုကြေး",
     held_release: "စောင့်ဆိုင်းနေသော ခရက်ဒစ် ဖြည့်သွင်း",
+    cap_cut: "ငွေထုတ်ကန့်သတ်ထက်ပို၍ ဖြတ်ငွေ",
   },
   banks: {
     aba: { name: "ABA Bank", short: "ABA" },

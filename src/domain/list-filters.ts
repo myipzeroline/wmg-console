@@ -23,7 +23,7 @@ const pageEntry = (page: number): [string, string] => ["page", page > 1 ? String
 
 export const TX_TYPES = [
   "deposit", "bonus", "withdraw", "withdraw_refund", "game_in", "game_out", "cashback_earn",
-  "cashback_claim", "aff_earn", "aff_transfer", "voucher", "adjust", "game", "level_bonus", "held_release",
+  "cashback_claim", "aff_earn", "aff_transfer", "voucher", "adjust", "game", "level_bonus", "held_release", "cap_cut",
 ] as const;
 export const WALLETS = ["balance", "cashback", "affiliate", "held"] as const;
 

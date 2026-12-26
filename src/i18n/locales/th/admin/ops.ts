@@ -133,6 +133,7 @@ export const ops = {
       fee: "ค่าธรรมเนียม",
       /** what the member asked for, in credits (the row above is the dollars to pay) */
       asCredits: "เป็นเครดิต",
+      capCut: "ตัดเกินอั้นถอน",
       byHand: "โอนเอง",
       from: "จาก {bank} ··{last4}",
       slip: "ดูสลิป",

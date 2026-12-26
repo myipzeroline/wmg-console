@@ -10,6 +10,10 @@ describe("the ledger filter", () => {
     expect(parseLedgerFilter({}, today)).toEqual(ledger);
   });
 
+  test("the credit cut above a withdrawal cap is a kind of its own staff can filter by", () => {
+    expect(parseLedgerFilter({ type: "cap_cut" }, today).type).toBe("cap_cut");
+  });
+
   test("takes known types and wallets only", () => {
     expect(parseLedgerFilter({ type: "adjust", wallet: "cashback", q: " CP1 ", page: "2" }, today)).toMatchObject({ type: "adjust", wallet: "cashback", search: "CP1", page: 2 });
     expect(parseLedgerFilter({ type: "drop", wallet: "x", page: "-1" }, today)).toEqual(ledger);

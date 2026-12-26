@@ -159,6 +159,7 @@ export const manual: Manual = {
             "A withdrawal paid by hand always needs the reference number. Once recorded it can't be changed.",
             "If sending through a payment gateway fails, check with the provider that the money hasn't left before you send again or pay by hand, so the member isn't paid twice.",
             "Full account numbers show only to staff who pay withdrawals.",
+            "A customer with a withdrawal cap: the system cuts what is above the cap as they withdraw, and the row shows “Cut above cap”. The cut is not paid, and isn't given back even if you reject the withdrawal (rejecting returns only what they asked to withdraw).",
           ],
         },
         {
@@ -220,7 +221,7 @@ export const manual: Manual = {
           careful: [
             "Each adjustment must be between the smallest and largest set in Site settings. Points: at most 1,000,000 at a time.",
             "You can deduct no more credit than the customer's main balance. Deduct more and the balance after shows red and the system won't save it. Credit left in Pussy888 / 918Kiss has to be moved out first.",
-            "A customer under a credit guard condition: credit you add goes to “Held credit”, not the main balance. The customer tops it up themselves once free, or staff free them on the member page.",
+            "A customer under a credit guard condition: you can't add credit (the system won't save it) until they are free. If you really must, lift the condition on the member page first. Deducting works as usual.",
             "Adjusted by mistake: never fix it any other way. Make the opposite adjustment for the same amount, with a reason saying which one it corrects, quoting its reference.",
             "Never add credit in place of cashback or referral commission the system hasn't paid yet: it pays it later by itself and the customer would get it twice.",
             "If saving shows an error that the action can't be found, the page was left open from before the system was updated. Refresh the page and do it again.",
@@ -253,7 +254,8 @@ export const manual: Manual = {
             "Each customer's amounts: the “Cashback / referral” figure on the member page is what they haven't claimed. Everything paid, for everyone, is under Promotion reports › Weekly cashback and Referral commission paid.",
           ],
           careful: [
-            "With the credit guard on, a customer under a condition can't claim cashback or referral earnings until they are free; meanwhile the money stays where it is, nothing is lost. If “Claimed cashback” is ticked, claiming cashback puts the customer under a condition again.",
+            "With the credit guard on, a customer can claim cashback or referral earnings only while their credit is under the line (Pussy888 / 918Kiss credit counted); meanwhile the money stays where it is, nothing is lost. If “Claimed cashback” or “Claimed referral earnings” is ticked, claiming puts the customer under a condition.",
+            "Cashback and referral withdrawal caps are set in Site settings: a customer who claims withdraws no more than what they claimed × the cap until the condition ends; anything above it is cut at the withdrawal.",
             "A changed rate applies to the payments not yet made: the system uses the rate at the time it pays, not when the customer played.",
             "If the back-office server was down, the payments it missed are made by themselves once it is back. Never add the credit by hand instead: the customer would be paid twice.",
           ],
@@ -373,12 +375,14 @@ export const manual: Manual = {
           title: "Promotions & vouchers",
           what: "Create deposit bonus promotions, including ones for certain hours (happy hour), birthdays and deposit streaks, and credit vouchers.",
           steps: [
-            "Promotions: set the name, bonus %, maximum bonus, minimum deposit, turnover, and whether it can be claimed only once per account. Members pick a promotion when they create a deposit. Put a number of days in the field for members who haven't deposited, to make a welcome-back offer: the member site's home page invites the members who qualify by itself.",
+            "Promotions: set the name, bonus %, maximum bonus, minimum deposit, turnover, withdrawal cap, and whether it can be claimed only once per account. Members pick a promotion when they create a deposit. Put a number of days in the field for members who haven't deposited, to make a welcome-back offer: the member site's home page invites the members who qualify by itself.",
             "Special conditions: tick “Only at certain hours (happy hour)” and set the times, or choose a “Birthday promotion” (the day, the week or the month), or put days in “Deposit streak”: 7 = deposit 6 days in a row and the 7th takes the bonus.",
-            "Vouchers: set the code, the value, how many times it can be used, and when it expires.",
+            "Vouchers: set the code, the value, how many times it can be used, when it expires, and its withdrawal cap.",
           ],
           careful: [
             "A promotion's turnover is (deposit + bonus) × the multiple. For example, deposit 1,000 with a 500 bonus and 3× turnover: the member must wager 4,500 before withdrawing.",
+            "A promotion's withdrawal cap is the deposit × the multiple (a voucher's: its value × the multiple). For example, deposit 100 credits with a 5× cap: at most 500 credits can be withdrawn; anything above is cut when the customer withdraws. 0 = no cap. Applies while the credit guard is on.",
+            "Bonuses go only to customers whose credit is under the credit guard's line (Pussy888 / 918Kiss credit counted): at the line they can't pick a promotion, and if their credit is at the line when a deposit arrives, the deposit is credited in full without the bonus.",
             "A birthday promotion is taken once a year, and only with the birthday entered at least 30 days ahead, so nobody types a birthday to claim at once.",
           ],
         },
@@ -496,14 +500,16 @@ export const manual: Manual = {
           what: "The admin's Telegram members chat with (the site's only contact channel), whether sign-ups are open, minimum and maximum deposits and withdrawals in dollars, the cashback rate, and referral commission.",
           steps: [
             "“Live chat”: paste the <script> code from the chat provider and save. The chat button shows on every page of the member site the next time a customer opens a page. Paste new code any time to change the provider or the key; empty the field and save to turn the chat off.",
-            "Credit guard (bottom of the page): tick “Credit guard on”, enter in dollars the line a customer's credit must fall under to be free (1 dollar = 10 credits), and choose which credit puts a customer under a condition: deposit promotion bonuses and coupons, claimed cashback, activities.",
-            "While a customer is under a condition, deposits (automatic or approved by staff), credit added by staff, VIP bonuses and tournament prizes wait as “Held credit” on their home page, and they top it up themselves once their credit is under the line. Claiming cashback or referral earnings, coupons, the wheel, the point shop and the welcome reward wait until they are free.",
+            "Credit guard (bottom of the page): tick “Credit guard on”, enter in dollars the line a customer's credit must fall under to be free (1 dollar = 10 credits), and choose which credit puts a customer under a condition: deposit promotion bonuses and coupons, claimed cashback, claimed referral earnings, activities.",
+            "While a customer is under a condition, deposits (automatic or approved by staff), VIP bonuses and tournament prizes wait as “Held credit” on their home page, and they top it up themselves once their credit is under the line. While a bonus's turnover is owed they can't start a new deposit, and staff can't add credit until they are free. Claiming cashback or referral earnings, coupons, the wheel, the point shop and the welcome reward wait until they are free.",
+            "Deposit promotion bonuses, coupons, cashback and referral earnings go only to customers whose credit is under the line. The cashback and referral card has “Cashback withdrawal cap” and “Referral withdrawal cap” (×): a customer who claims withdraws no more than what they claimed × the cap. 0 = no cap.",
             "Tick “Turnover done also frees the member” to free customers who finish a promotion's or an activity's turnover without waiting for their credit to fall under the line.",
           ],
           careful: [
             "Live chat keeps only the script's https address and the code's data-… settings, and refuses any other code in the tag, so nothing unknown runs on customers' pages. Once it is on, open the member site on a phone and check the chat button doesn't cover the bottom menu.",
             "Freed by falling under the line, the turnover left is cleared. Credit in Pussy888 / 918Kiss counts too; while a game's credit can't be read, the customer stays under the condition.",
             "Once the credit guard is off, customers with held credit can top it up at once; nothing is lost.",
+            "A withdrawal cap ends with its condition (credit under the line, the guard switched off, or staff lifting it). With “Turnover done also frees the member” ticked, a condition with a withdrawal cap still lasts until the credit is under the line.",
           ],
         },
         {

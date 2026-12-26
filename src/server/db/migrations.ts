@@ -1081,6 +1081,20 @@ export const MIGRATIONS: Migration[] = [
       "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS pay_amount BIGINT NULL AFTER requested_amount",
     ],
   },
+  {
+    // Withdrawal caps (อั้นถอน, domain/credit-guard.ts): the multiple a promotion or coupon sets (0: none; cashback's
+    // and referral earnings' are settings), the cap in stored units kept with the condition a bonus starts (and in its
+    // history), and the credit a withdrawal cut off above the cap.
+    version: 42,
+    name: "withdrawal caps",
+    statements: [
+      "ALTER TABLE promotions ADD COLUMN IF NOT EXISTS withdraw_cap_x INT NOT NULL DEFAULT 0",
+      "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS withdraw_cap_x INT NOT NULL DEFAULT 0",
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS condition_cap BIGINT NULL",
+      "ALTER TABLE member_conditions ADD COLUMN IF NOT EXISTS cap BIGINT NULL",
+      "ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS cap_cut BIGINT NULL",
+    ],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

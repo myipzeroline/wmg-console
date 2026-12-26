@@ -151,9 +151,12 @@ export const people: typeof th = {
       condition: "Condition",
       none: "None",
       since: "since {time}",
+      cap: "Withdrawal cap ${total} · withdrawn ${withdrawn} · ${left} left",
+      capWas: "Withdrawal cap ${amount}",
       sources: {
         promotion: "Promotion",
         cashback: "Cashback",
+        affiliate: "Referral",
         activity: "Activity",
       },
       status: {

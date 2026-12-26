@@ -131,6 +131,7 @@ export const ops: typeof th = {
       fee: "ຄ່າທຳນຽມ",
       /** what the member asked for, in credits (the row above is the dollars to pay) */
       asCredits: "ເປັນເຄຣດິດ",
+      capCut: "ຕັດເກີນອັ້ນຖອນ",
       byHand: "ໂອນເອງ",
       from: "ຈາກ {bank} ··{last4}",
       slip: "ເບິ່ງສະລິບ",

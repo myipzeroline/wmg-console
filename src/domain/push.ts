@@ -6,9 +6,12 @@
 /** The member site's languages: Khmer (its default) and English. */
 export const PUSH_LANGS = ["km", "en"] as const;
 export type PushLang = (typeof PUSH_LANGS)[number];
-/** deposit_held: credited to held credit while the member is under a condition (credit-guard), topped up once free */
-export type PushKind = "deposit_ok" | "deposit_held" | "deposit_no" | "withdraw_ok" | "withdraw_no";
-/** `line`: deposit_held, the credit the member must fall under before topping it up */
+/**
+ * deposit_held: credited to held credit while the member is under a condition (credit-guard), topped up once free;
+ * deposit_nobonus: credited without its promotion's bonus, the member's credit being at or above the line then
+ */
+export type PushKind = "deposit_ok" | "deposit_held" | "deposit_nobonus" | "deposit_no" | "withdraw_ok" | "withdraw_no";
+/** `line`: deposit_held, the credit the member must fall under before topping it up; deposit_nobonus, the line */
 export type PushVars = { amount: number; bonus?: number; line?: number };
 export interface PushMessage {
   title: string;
@@ -50,6 +53,13 @@ const WORDS: Record<PushKind, Record<PushLang, Words>> = {
     en: { title: "Deposit received: {amount} (credit on hold)", body: "You're under a condition. Top it up on the home page once your credit is under {line}." },
     km: { title: "ប្រាក់ចូលហើយ {amount} (ក្រេឌីតរង់ចាំបញ្ចូល)", body: "អ្នកកំពុងជាប់លក្ខខណ្ឌ បញ្ចូលក្រេឌីតបាននៅទំព័រដើម ពេលក្រេឌីតនៅសល់តិចជាង {line}" },
   },
+  deposit_nobonus: {
+    en: { title: "Deposit credited: {amount} (no bonus)", body: "Your credit was {line} or more when it arrived, so the promotion's bonus wasn't added." },
+    km: {
+      title: "ប្រាក់ចូលហើយ {amount} (គ្មានប្រាក់រង្វាន់)",
+      body: "ក្រេឌីតរបស់អ្នកមាន {line} ឬច្រើនជាងនេះ ពេលប្រាក់ចូល ដូច្នេះមិនបានបន្ថែមប្រាក់រង្វាន់ប្រូម៉ូសិនទេ",
+    },
+  },
   deposit_no: {
     en: { title: "Deposit of {amount} not accepted", body: "Tap to see why and what to do, in your wallet." },
     km: { title: "ការដាក់ប្រាក់ {amount} មិនបានសម្រេច", body: "ប៉ះដើម្បីមើលមូលហេតុ និងអ្វីដែលត្រូវធ្វើក្នុងទំព័រកាបូបប្រាក់" },
@@ -64,8 +74,15 @@ const WORDS: Record<PushKind, Record<PushLang, Words>> = {
   },
 };
 
-const PAGE: Record<PushKind, string> = { deposit_ok: "/", deposit_held: "/", deposit_no: "/wallet", withdraw_ok: "/wallet", withdraw_no: "/wallet" };
-const TAG: Record<PushKind, string> = { deposit_ok: "deposit", deposit_held: "deposit", deposit_no: "deposit", withdraw_ok: "withdraw", withdraw_no: "withdraw" };
+const PAGE: Record<PushKind, string> = { deposit_ok: "/", deposit_held: "/", deposit_nobonus: "/", deposit_no: "/wallet", withdraw_ok: "/wallet", withdraw_no: "/wallet" };
+const TAG: Record<PushKind, string> = {
+  deposit_ok: "deposit",
+  deposit_held: "deposit",
+  deposit_nobonus: "deposit",
+  deposit_no: "deposit",
+  withdraw_ok: "withdraw",
+  withdraw_no: "withdraw",
+};
 
 export function pushMessage(kind: PushKind, vars: PushVars, lang: PushLang): PushMessage {
   const w = WORDS[kind][lang];

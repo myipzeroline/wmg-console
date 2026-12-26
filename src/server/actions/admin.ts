@@ -51,7 +51,7 @@ import { getSetting, getSettings, setSetting } from "@/server/services/settings"
 import { createStaff, deleteRole, deleteStaff, resetStaffPassword, resetStaffTotp, saveRole, updateStaff } from "@/server/services/employees";
 import { InsufficientFundsError, move } from "@/server/services/wallet";
 import { giveCredit, guarded } from "@/server/services/credit-guard";
-import { GUARD_SOURCES, GUARD_THRESHOLD_MAX, readGuard, type GuardSettings } from "@/domain/credit-guard";
+import { CAP_X_MAX, GUARD_SOURCES, GUARD_THRESHOLD_MAX, isCapX, readGuard, type GuardSettings } from "@/domain/credit-guard";
 import { removeImage, saveImage } from "@/server/uploads";
 import { updateBranding } from "@/server/services/branding";
 import { invalidate } from "@/server/cache";
@@ -166,23 +166,22 @@ export async function adjustCreditAction(userId: number, units: number, note: st
     }
     return done(fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars }));
   }
-  // A member under a condition gets it as held credit, topped up once they are free (credit-guard.ts).
+  // No credit by hand for a member under the credit guard's condition (the user's rule: it would mix with the bonus
+  // the condition guards): staff lift the condition on the member's page first if they must.
   const into = await guarded(
     userId,
     async (guard) => {
+      if (guard.bound) return "bound" as const;
       const to = await giveCredit(guard, userId, amount, "adjust", { ref, note: reason, actorId: g.viewer.id });
       // Credit added through the back office earns points like a deposit (a deduction takes none back).
       earned = await awardPoints(userId, amount, "topup", { ref, note: reason, actorId: g.viewer.id, now: guard.now });
-      const detail = { amount, credits, ref, note: reason, points: earned, ...(to === "held" ? { held: true } : {}) };
-      await audit(g.viewer.id, "member.adjust", `user:${userId}`, detail, guard.now, g.ip);
+      await audit(g.viewer.id, "member.adjust", `user:${userId}`, { amount, credits, ref, note: reason, points: earned }, guard.now, g.ip);
       return to;
     },
     { now },
   );
-  const message =
-    into === "held"
-      ? fmt(g.e.admin.adjustedHeld, { credits: formatCredits(amount), dollars })
-      : fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars });
+  if (into === "bound") return { ok: false, error: g.e.admin.adjustBound };
+  const message = fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
 }
 
@@ -762,6 +761,8 @@ const promoSchema = z.object({
   maxBonus: z.number().min(0).max(1_000_000),
   minDeposit: z.number().min(0).max(1_000_000),
   turnoverX: z.number().int().min(0).max(50),
+  /** withdrawals capped at the deposit times this while the bonus's condition lasts (domain/credit-guard); 0: no cap */
+  withdrawCapX: z.number().int().min(0).max(CAP_X_MAX).default(0),
   oncePerUser: z.boolean(),
   /** only for members who haven't deposited in this many days; 0 for everyone */
   awayDays: z.number().int().min(0).max(365).default(0),
@@ -821,11 +822,13 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
       id,
     );
   }
-  // The conditions migration 35 added: a server still on the old schema saves the rest and leaves these out
+  // The conditions migration 35 added and the withdrawal cap migration 42 did: a server still on an older schema
+  // saves the rest and leaves these out
   await tolerateMissingColumn(
     () => run("UPDATE promotions SET window_from = ?, window_to = ?, birthday = ?, streak_days = ? WHERE id = ?", from, to, v.birthday, v.streakDays, promoId),
     undefined,
   );
+  await tolerateMissingColumn(() => run("UPDATE promotions SET withdraw_cap_x = ? WHERE id = ?", v.withdrawCapX, promoId), undefined);
   contentChanged();
   await audit(g.viewer.id, id === null ? "promotion.create" : "promotion.update", `promotion:${promoId}`, v, Date.now(), g.ip);
   refresh();
@@ -854,7 +857,7 @@ export async function setPromotionImageAction(id: number, formData: FormData | n
   return done(image ? g.e.admin.promoImageSaved : g.e.admin.promoImageRemoved);
 }
 
-export async function createVoucherAction(input: { code: string; value: number; maxUses: number; days: number; note: string }): Promise<ActionResult> {
+export async function createVoucherAction(input: { code: string; value: number; maxUses: number; days: number; note: string; withdrawCapX?: number }): Promise<ActionResult> {
   const g = await gate("promotions.manage");
   if ("refusal" in g) return g.refusal;
   const code = String(input?.code ?? "")
@@ -866,7 +869,10 @@ export async function createVoucherAction(input: { code: string; value: number; 
   const maxUses = Math.round(Number(input.maxUses));
   if (!(value > 0) || value > 100_000_00 || !(maxUses > 0) || maxUses > 1_000_000) return { ok: false, error: g.e.admin.voucherValue };
   const days = Math.round(Number(input.days));
-  await run(
+  // The withdrawal cap: the coupon's credit times this while its condition lasts (0: none).
+  const capX = Number(input.withdrawCapX ?? 0);
+  if (!isCapX(capX)) return { ok: false, error: g.e.admin.withdrawCapX };
+  const made = await run(
     "INSERT INTO vouchers (code, value, max_uses, expires_at, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     code,
     value,
@@ -876,7 +882,9 @@ export async function createVoucherAction(input: { code: string; value: number; 
     g.viewer.id,
     Date.now(),
   );
-  await audit(g.viewer.id, "voucher.create", `voucher:${code}`, { value, maxUses, days }, Date.now(), g.ip);
+  // Before migration 42 there is no cap to keep.
+  if (capX > 0) await tolerateMissingColumn(() => run("UPDATE vouchers SET withdraw_cap_x = ? WHERE id = ?", capX, made.lastId), undefined);
+  await audit(g.viewer.id, "voucher.create", `voucher:${code}`, { value, maxUses, days, withdrawCapX: capX }, Date.now(), g.ip);
   return done(fmt(g.e.admin.voucherCreated, { code }));
 }
 
@@ -981,7 +989,11 @@ export async function saveSettingsAction(input: {
     adjustMin: wallet.adjustMin,
     adjustMax: wallet.adjustMax,
   };
-  const nextRewards: RewardSettings = { cashbackBp: rewards.cashbackBp, aff1Bp: rewards.aff1Bp, aff2Bp: rewards.aff2Bp };
+  // Withdrawal caps (domain/credit-guard): whole times 0 to 1,000; a page open from before them keeps what is saved.
+  const cashbackCapX = rewards.cashbackCapX ?? current.rewards.cashbackCapX;
+  const affiliateCapX = rewards.affiliateCapX ?? current.rewards.affiliateCapX;
+  if (!isCapX(cashbackCapX) || !isCapX(affiliateCapX)) return { ok: false, error: g.e.admin.withdrawCapX };
+  const nextRewards: RewardSettings = { cashbackBp: rewards.cashbackBp, aff1Bp: rewards.aff1Bp, aff2Bp: rewards.aff2Bp, cashbackCapX, affiliateCapX };
   await tx(async () => {
     await setSetting("site", nextSite);
     await setSetting("wallet", nextWallet);

@@ -17,6 +17,7 @@ export const ledger: typeof th = {
     game_out: "ដកក្រេឌីតចេញពីហ្គេម",
     level_bonus: "ប្រាក់រង្វាន់ឡើងកម្រិត VIP",
     held_release: "បញ្ចូលក្រេឌីតរង់ចាំ",
+    cap_cut: "កាត់ចំនួនលើសកម្រិតដក",
   },
   banks: {
     aba: { name: "ABA Bank", short: "ABA" },

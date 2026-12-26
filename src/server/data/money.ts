@@ -18,7 +18,7 @@ import { requestRef } from "@/domain/reference";
 import { moveFigures, type MoveTally } from "@/domain/move-figures";
 import { serverI18n } from "@/i18n/server";
 import { canPayByHand, canRefund, leftToPay, payoutInFlight } from "@/domain/withdrawals";
-import { q, tolerateMissingTable } from "@/server/db";
+import { q, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { activeGateways } from "@/server/payments/gateways";
 import { blockedAmong } from "@/server/services/blocklist";
 import { payoutAccounts } from "@/server/services/banks";
@@ -272,7 +272,7 @@ export async function getWithdrawalsPage(params: Params) {
   const shown = keys.slice(0, filter.per);
   const wIds = ids(shown, "w");
   const payer = can(viewer, "finance.withdraw");
-  const [rows, gateways, payFrom] = await Promise.all([
+  const [rows, gateways, payFrom, cuts] = await Promise.all([
     wIds.length
       ? q<WithdrawalRow>(
           `SELECT w.id, w.ref, w.user_id, w.amount, w.status, w.bank_code, w.bank_account, w.bank_name, w.note, w.created_at, w.reviewed_at, w.reviewed_by,
@@ -289,7 +289,12 @@ export async function getWithdrawalsPage(params: Params) {
     // Gateways that can pay (each waiting row keeps the ones that serve its member, bank and amount).
     payer ? tolerateMissingTable(() => activeGateways(), []) : Promise.resolve([]),
     payer ? payoutAccounts() : Promise.resolve([]),
+    // Credit the member site cut above a withdrawal cap as the withdrawal was made (migration 42; none before it).
+    wIds.length
+      ? tolerateMissingColumn(() => q<{ id: number; cap_cut: number }>("SELECT id, cap_cut FROM withdrawals WHERE id IN (?) AND cap_cut > 0", wIds), [])
+      : Promise.resolve([]),
   ]);
+  const cutOf = new Map(cuts.map((c) => [Number(c.id), Number(c.cap_cut)]));
   const people = new Map<number, Identity>(
     rows.map((w) => [Number(w.user_id), { phone: w.phone, bankCode: w.u_bank, bankAccount: w.u_account, name: w.name, bankName: w.u_bank_name }]),
   );
@@ -343,6 +348,8 @@ export async function getWithdrawalsPage(params: Params) {
           paidFrom: w.f_bank ? { bankCode: w.f_bank, last4: (w.f_no ?? "").slice(-4) } : null,
           paid: w.payout_paid === null ? null : Number(w.payout_paid),
           fee: w.payout_fee === null ? null : Number(w.payout_fee),
+          /** credit cut above the member's withdrawal cap with this withdrawal (never paid; null for none) */
+          capCut: cutOf.get(Number(w.id)) ?? null,
           transferRef: w.transfer_ref,
           slip: w.slip,
           note: w.note,

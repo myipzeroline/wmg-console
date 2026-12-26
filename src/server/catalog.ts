@@ -40,9 +40,12 @@ export interface RewardSettings {
   cashbackBp: number;
   aff1Bp: number;
   aff2Bp: number;
+  /** withdrawal caps (อั้นถอน, domain/credit-guard): claimed cashback / referral earnings times this; 0 for none */
+  cashbackCapX: number;
+  affiliateCapX: number;
 }
 
-export const DEFAULT_REWARDS: RewardSettings = { cashbackBp: 500, aff1Bp: 80, aff2Bp: 20 };
+export const DEFAULT_REWARDS: RewardSettings = { cashbackBp: 500, aff1Bp: 80, aff2Bp: 20, cashbackCapX: 0, affiliateCapX: 0 };
 
 export interface SiteSettings {
   /** Shows demo accounts and OTP codes on screen. Never on for real money. */

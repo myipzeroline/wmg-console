@@ -11,6 +11,7 @@ import { awardPoints } from "./points";
 import { canPayByHand, canRefund, leftToPay } from "@/domain/withdrawals";
 import { legacyRef } from "@/domain/reference";
 import { isComeback } from "@/domain/comeback";
+import { bonusBlocked, withdrawCap } from "@/domain/credit-guard";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen } from "@/domain/promo-rules";
 import { queuePush } from "./push";
 import { numberRequest } from "./request-refs";
@@ -90,6 +91,8 @@ interface PromotionRow {
   active: number;
   /** migration 23: only for members who haven't deposited in this many days (0: everyone) */
   away_days?: number;
+  /** migration 42: withdrawals capped at the deposit times this while its condition lasts (0: no cap) */
+  withdraw_cap_x?: number;
   /** migration 35: a time of day (minutes, Bangkok), the member's birthday, or a deposit streak (domain/promo-rules) */
   window_from?: number | null;
   window_to?: number | null;
@@ -183,9 +186,10 @@ export async function approveDeposit(
   opts: { gateway?: boolean; bank?: "late" | "staff" } = {},
 ): Promise<{ ok: true; ref: string; held: boolean } | Fail> {
   const e = await errorsT();
-  const owner = await q1<{ user_id: number }>("SELECT user_id FROM deposits WHERE id = ?", depositId);
+  const owner = await q1<{ user_id: number; promotion_id: number | null }>("SELECT user_id, promotion_id FROM deposits WHERE id = ?", depositId);
   if (!owner) return { ok: false as const, error: e.wallet.depositNotFound };
-  // The member's row is locked first (credit-guard.ts), then the deposit's.
+  // The member's row is locked first (credit-guard.ts), then the deposit's. With a promotion, the member's credit before
+  // this deposit is judged with Pussy888's and 918Kiss's (a bonus goes only to credit under the line).
   return guarded(Number(owner.user_id), async (guard) => {
     const d = await q1<DepositRow>("SELECT * FROM deposits WHERE id = ? FOR UPDATE", depositId);
     if (!d) return { ok: false as const, error: e.wallet.depositNotFound };
@@ -205,12 +209,21 @@ export async function approveDeposit(
     if (d.bank_account_id) await bankMove(Number(d.bank_account_id), d.amount, "deposit", ref, null, actorId, now);
 
     let bonus = 0;
+    // The credit guard's line (domain/credit-guard bonusBlocked): credit at or above it before this deposit, or credit
+    // in a game that could not be read, takes no bonus. The deposit is credited in full all the same.
+    let noBonus = false;
     if (d.promotion_id !== null && !(await promotionProblem(d.user_id, d.promotion_id, d.amount, { id: d.id, createdAt: d.created_at }))) {
       const p = (await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", d.promotion_id))!;
       bonus = Math.floor((d.amount * p.bonus_percent) / 100);
       if (p.max_bonus > 0) bonus = Math.min(bonus, p.max_bonus);
+      if (bonus > 0 && bonusBlocked(guard.settings, "promotion", guard.credit)) {
+        bonus = 0;
+        noBonus = true;
+      }
       if (bonus > 0) {
-        await giveCredit(guard, d.user_id, bonus, "bonus", { ref, note: p.title, actorId, turnover: (d.amount + bonus) * p.turnover_x, source: "promotion", label: p.title });
+        // Its withdrawal cap: the deposit (what was credited) times the promotion's multiple, kept with the condition.
+        const cap = withdrawCap(d.amount, Number(p.withdraw_cap_x ?? 0));
+        await giveCredit(guard, d.user_id, bonus, "bonus", { ref, note: p.title, actorId, turnover: (d.amount + bonus) * p.turnover_x, source: "promotion", label: p.title, cap });
         await run(
           "INSERT INTO promotion_claims (promotion_id, user_id, deposit_id, bonus, created_at) VALUES (?, ?, ?, ?, ?)",
           p.id,
@@ -225,10 +238,14 @@ export async function approveDeposit(
     await run("UPDATE users SET first_deposit_at = ? WHERE id = ? AND first_deposit_at IS NULL", now, d.user_id);
     await run("UPDATE deposits SET status = 'approved', bonus = ?, reviewed_at = ?, reviewed_by = ?, held_at = ? WHERE id = ?", bonus, now, actorId, held ? now : null, depositId);
     if (held) await queuePush(d.user_id, "deposit_held", { amount: d.amount, bonus, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
+    else if (noBonus) await queuePush(d.user_id, "deposit_nobonus", { amount: d.amount, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
     else await queuePush(d.user_id, "deposit_ok", { amount: d.amount, bonus }, `deposit_ok:${depositId}`, now);
-    if (actorId !== null) await audit(actorId, "deposit.approve", `deposit:${depositId}`, { amount: d.amount, bonus, bankAccount: d.bank_account_id, ...(held ? { held: true } : {}) }, now, ip);
+    if (actorId !== null) {
+      const detail = { amount: d.amount, bonus, bankAccount: d.bank_account_id, ...(held ? { held: true } : {}), ...(noBonus ? { noBonus: "line" } : {}) };
+      await audit(actorId, "deposit.approve", `deposit:${depositId}`, detail, now, ip);
+    }
     return { ok: true as const, ref, held };
-  }, { now });
+  }, { now, bonusFrom: owner.promotion_id !== null ? "promotion" : undefined });
 }
 
 export async function rejectDeposit(

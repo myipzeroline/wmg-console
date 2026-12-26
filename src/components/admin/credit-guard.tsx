@@ -63,6 +63,8 @@ export function GuardSettingsCard({ settings, now }: { settings: GuardSettings; 
             <ul className="mt-2 flex max-w-prose list-disc flex-col gap-1 pl-5 text-sm text-ink-3">
               <li>{g.held}</li>
               <li>{g.refused}</li>
+              <li>{g.bonusLine}</li>
+              <li>{g.cap}</li>
             </ul>
           </div>
         </div>

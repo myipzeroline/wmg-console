@@ -27,7 +27,9 @@ export type TxType =
   /** paid once when a member reaches a VIP level */
   | "level_bonus"
   /** held credit topped up into the main balance: out of "held", into "balance", under one reference */
-  | "held_release";
+  | "held_release"
+  /** credit above a withdrawal cap, cut when the member withdrew (the member site writes it, under the withdrawal's reference) */
+  | "cap_cut";
 
 export const WALLET_COLUMN: Record<WalletKind, string> = {
   balance: "balance",

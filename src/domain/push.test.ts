@@ -23,11 +23,26 @@ describe("what a member's phone says", () => {
     expect(pushMessage("deposit_held", { amount: 150000, line: 1_000 }, "en").body).toBe("You're under a condition. Top it up on the home page once your credit is under 10 credits.");
   });
 
+  test("a deposit credited without its promotion's bonus says why: the credit was at or above the line when it arrived", () => {
+    expect(pushMessage("deposit_nobonus", { amount: 150000, line: 300 }, "en")).toEqual({
+      title: "Deposit credited: 1,500 credits (no bonus)",
+      body: "Your credit was 3 credits or more when it arrived, so the promotion's bonus wasn't added.",
+      url: "/en",
+      tag: "deposit",
+    });
+    expect(pushMessage("deposit_nobonus", { amount: 150000, line: 300 }, "km")).toMatchObject({
+      title: "ប្រាក់ចូលហើយ 1,500 ក្រេឌីត (គ្មានប្រាក់រង្វាន់)",
+      body: "ក្រេឌីតរបស់អ្នកមាន 3 ក្រេឌីត ឬច្រើនជាងនេះ ពេលប្រាក់ចូល ដូច្នេះមិនបានបន្ថែមប្រាក់រង្វាន់ប្រូម៉ូសិនទេ",
+      url: "/",
+      tag: "deposit",
+    });
+  });
+
   test("withdrawals paid or turned down, and deposits turned down, open the wallet in the member's language", () => {
     expect(pushMessage("withdraw_ok", { amount: 200000 }, "en")).toMatchObject({ title: "Withdrawal paid: 2,000 credits", url: "/en/wallet" });
     expect(pushMessage("deposit_no", { amount: 30000 }, "km")).toMatchObject({ title: "ការដាក់ប្រាក់ 300 ក្រេឌីត មិនបានសម្រេច", url: "/wallet" });
     for (const lang of ["km", "en"] as const)
-      for (const kind of ["deposit_ok", "deposit_held", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
+      for (const kind of ["deposit_ok", "deposit_held", "deposit_nobonus", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
         const m = pushMessage(kind, { amount: 100 }, lang);
         expect(m.title.length, `${kind} ${lang}`).toBeGreaterThan(3);
         expect(m.body.length, `${kind} ${lang}`).toBeGreaterThan(3);

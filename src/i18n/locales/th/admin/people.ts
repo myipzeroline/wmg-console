@@ -150,9 +150,12 @@ export const people = {
       condition: "เงื่อนไข",
       none: "ไม่ติดเงื่อนไข",
       since: "ตั้งแต่ {time}",
+      cap: "อั้นถอน ${total} · ถอนไปแล้ว ${withdrawn} · ถอนได้อีก ${left}",
+      capWas: "อั้นถอน ${amount}",
       sources: {
         promotion: "โปรโมชั่น",
         cashback: "คืนยอดเสีย",
+        affiliate: "ค่าแนะนำเพื่อน",
         activity: "กิจกรรม",
       },
       status: {

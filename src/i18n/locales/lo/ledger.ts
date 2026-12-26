@@ -17,6 +17,7 @@ export const ledger: typeof th = {
     game_out: "ດຶງເຄຣດິດອອກຈາກເກມ",
     level_bonus: "ໂບນັດເລື່ອນລະດັບ VIP",
     held_release: "ເຕີມເຄຣດິດລໍຖ້າເຕີມ",
+    cap_cut: "ຕັດຍອດເກີນອັ້ນຖອນ",
   },
   banks: {
     aba: { name: "ABA Bank", short: "ABA" },

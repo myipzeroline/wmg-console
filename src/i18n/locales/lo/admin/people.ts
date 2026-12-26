@@ -151,9 +151,12 @@ export const people: typeof th = {
       condition: "ເງື່ອນໄຂ",
       none: "ບໍ່ຕິດເງື່ອນໄຂ",
       since: "ຕັ້ງແຕ່ {time}",
+      cap: "ອັ້ນຖອນ ${total} · ຖອນໄປແລ້ວ ${withdrawn} · ຖອນໄດ້ອີກ ${left}",
+      capWas: "ອັ້ນຖອນ ${amount}",
       sources: {
         promotion: "ໂປຣໂມຊັ່ນ",
         cashback: "ຄືນຍອດເສຍ",
+        affiliate: "ຄ່າແນະນຳໝູ່",
         activity: "ກິດຈະກຳ",
       },
       status: {

@@ -393,26 +393,36 @@ async function memberGuard(userId: number, balance: number, turnover: number) {
     held_source: string | null;
     held_note: string | null;
   };
-  const [row, history, settings, games] = await Promise.all([
+  type Past = { id: number; source: string; note: string | null; started_at: number; ended_at: number | null; ended_by: string | null; credit_left: number | null; turnover_cleared: number | null; actor: string | null; cap?: number | null };
+  const past = (cap: string) =>
+    q<Past>(
+      `SELECT c.id, c.source, c.note, c.started_at, c.ended_at, c.ended_by, c.credit_left, c.turnover_cleared, COALESCE(e.username, e.name) AS actor${cap}
+       FROM member_conditions c LEFT JOIN employees e ON e.id = c.actor_id
+       WHERE c.user_id = ? ORDER BY c.started_at DESC, c.id DESC LIMIT 10`,
+      userId,
+    );
+  const [row, capRow, history, settings, games] = await Promise.all([
     tolerateMissingColumn(
       () => q1<Row>("SELECT condition_source, condition_note, condition_since, held_balance, held_turnover, held_source, held_note FROM users WHERE id = ?", userId),
       undefined,
     ),
-    tolerateMissingTable(
-      () =>
-        q<{ id: number; source: string; note: string | null; started_at: number; ended_at: number | null; ended_by: string | null; credit_left: number | null; turnover_cleared: number | null; actor: string | null }>(
-          `SELECT c.id, c.source, c.note, c.started_at, c.ended_at, c.ended_by, c.credit_left, c.turnover_cleared, COALESCE(e.username, e.name) AS actor
-           FROM member_conditions c LEFT JOIN employees e ON e.id = c.actor_id
-           WHERE c.user_id = ? ORDER BY c.started_at DESC, c.id DESC LIMIT 10`,
-          userId,
-        ),
-      [],
-    ),
+    // The withdrawal cap the condition carries (migration 42; none before it).
+    tolerateMissingColumn(() => q1<{ condition_cap: number | null }>("SELECT condition_cap FROM users WHERE id = ?", userId), undefined),
+    tolerateMissingTable(() => tolerateMissingColumn(() => past(", c.cap"), null).then((r) => r ?? past("")), []),
     getSetting("guard").then(readGuard),
     tolerateMissingTable(async () => !!(await q1("SELECT 1 AS x FROM transfer_accounts WHERE user_id = ? LIMIT 1", userId)), false),
   ]);
   if (!row) return null;
-  const state = guardState(settings, { source: row.condition_source, credit: balance, turnover });
+  const capTotal = capRow?.condition_cap === null || capRow?.condition_cap === undefined ? null : Number(capRow.condition_cap);
+  const state = guardState(settings, { source: row.condition_source, credit: balance, turnover, capped: capTotal !== null });
+  // What was withdrawn under the condition (requests not turned down), as the member site counts it at a withdrawal.
+  const withdrawn =
+    capTotal !== null && row.condition_since !== null
+      ? Number(
+          (await q1<{ n: number | null }>("SELECT SUM(amount) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, Number(row.condition_since)))
+            ?.n ?? 0,
+        )
+      : 0;
   return {
     on: settings.enabled,
     line: settings.threshold,
@@ -423,6 +433,8 @@ async function memberGuard(userId: number, balance: number, turnover: number) {
           since: row.condition_since === null ? null : Number(row.condition_since),
           /** bound: the main balance alone keeps them under it; games: under the line, Pussy888 / 918Kiss credit decides; over: already free (bust, turnover done, switched off), cleared at their next credit */
           status: state.bound ? ("bound" as const) : state.release === "bust" && games ? ("games" as const) : ("over" as const),
+          /** the withdrawal cap it carries: the cap, what was withdrawn under it, what may still be (stored units) */
+          cap: capTotal === null ? null : { total: capTotal, withdrawn, left: Math.max(0, capTotal - withdrawn) },
         }
       : null,
     held: { amount: Number(row.held_balance), turnover: Number(row.held_turnover), source: row.held_source, note: row.held_note },
@@ -436,6 +448,7 @@ async function memberGuard(userId: number, balance: number, turnover: number) {
       creditLeft: c.credit_left === null ? null : Number(c.credit_left),
       turnoverCleared: Number(c.turnover_cleared ?? 0),
       actor: c.actor,
+      cap: c.cap === null || c.cap === undefined ? null : Number(c.cap),
     })),
   };
 }
@@ -461,12 +474,14 @@ export async function getAdminContent() {
       window_to?: number | null;
       birthday?: string | null;
       streak_days?: number;
+      /** migration 42: the withdrawal cap's multiple of the deposit (0: none) */
+      withdraw_cap_x?: number;
       active: number;
       sort: number;
       i18n: string | null;
       image: string | null;
     }>("SELECT * FROM promotions ORDER BY sort, id"),
-    q<{ id: number; code: string; value: number; max_uses: number; used: number; expires_at: number | null; active: number; note: string | null }>(
+    q<{ id: number; code: string; value: number; max_uses: number; used: number; expires_at: number | null; active: number; note: string | null; withdraw_cap_x?: number }>(
       "SELECT * FROM vouchers ORDER BY created_at DESC LIMIT 200",
     ),
   ]);
@@ -478,9 +493,10 @@ export async function getAdminContent() {
       window_to: p.window_to === null || p.window_to === undefined ? null : Number(p.window_to),
       birthday: isBirthdayScope(p.birthday) ? p.birthday : null,
       streak_days: Number(p.streak_days ?? 0),
+      withdraw_cap_x: Number(p.withdraw_cap_x ?? 0),
       i18n: json.parse<Record<string, Record<string, string>>>(i18n, {}),
     })),
-    vouchers,
+    vouchers: vouchers.map((v) => ({ ...v, withdraw_cap_x: Number(v.withdraw_cap_x ?? 0) })),
   };
 }
 
