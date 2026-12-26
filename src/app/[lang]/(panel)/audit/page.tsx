@@ -59,7 +59,7 @@ async function AuditBody() {
       ) : (
         <p role="alert" className="mb-4 flex items-start gap-2 rounded-card border border-danger bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {fmt(a.integrityBroken, { seq: integrity.seq, reason: a.reasons[integrity.reason], time: formatDateTime(integrity.at, lang) })}
+          {fmt(a.integrityBroken, { seq: String(integrity.seq), reason: a.reasons[integrity.reason], time: formatDateTime(integrity.at, lang) })}
         </p>
       )}
       <Table minWidth={860}>
@@ -77,7 +77,7 @@ async function AuditBody() {
             <tr key={r.id} className="align-top">
               <Td className="tnum whitespace-nowrap">
                 {formatDateTime(r.created_at, lang)}
-                <span className="block text-xs text-ink-3">{r.seq ? fmt(a.sealed, { seq: r.seq }) : a.waiting}</span>
+                <span className="block text-xs text-ink-3">{r.seq ? fmt(a.sealed, { seq: String(r.seq) }) : a.waiting}</span>
               </Td>
               <Td>
                 {r.actor ?? a.system}

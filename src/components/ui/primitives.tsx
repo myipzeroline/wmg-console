@@ -5,6 +5,7 @@ import { formatBaht } from "@/core/rules/money";
 import { money } from "@/domain/confirm";
 import { cn } from "@/lib/cn";
 import { formatCredits } from "@/lib/credits";
+import { formatNumber } from "@/i18n/format";
 
 /* ---------- Badge ---------- */
 
@@ -190,7 +191,7 @@ export function TabLinks({ items, className, label }: { items: { href: string; l
               )}
             >
               {item.label}
-              {item.count !== undefined && <span className="tnum text-xs text-ink-3">{item.count}</span>}
+              {item.count !== undefined && <span className="tnum text-xs text-ink-3">{formatNumber(item.count)}</span>}
             </Link>
           </li>
         ))}

@@ -270,7 +270,7 @@ function HolidayThemes({ seasons, showing, newYear }: { seasons: Seasons; showin
         {SEASONS.map((id) => {
           const s = draft[id];
           const now = seasonOfTheme(showing) === id;
-          const name = fmt(sh.theme.holidays[id], { year: newYear });
+          const name = fmt(sh.theme.holidays[id], { year: String(newYear) });
           return (
             <article key={id} aria-labelledby={`holiday-${id}`} className="flex flex-col gap-4 rounded-card border border-line bg-panel p-4">
               <div className="flex items-start justify-between gap-3">

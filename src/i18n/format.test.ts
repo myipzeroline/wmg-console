@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Locale } from "./config";
-import { formatDate, formatDateTime, formatDayMonth, formatMonth, formatPeriod, formatRange, formatStamp } from "./format";
+import { fmt, formatDate, formatDateTime, formatDayMonth, formatMonth, formatPeriod, formatRange, formatStamp } from "./format";
 
 /**
  * Browsers ship partial locale data: desktop Chrome formats Lao, Burmese, and Khmer dates in
@@ -61,4 +61,14 @@ test("a range in words: one day, days, or to the minute when it starts or ends w
   // The last minute shown is the one the range counts in full: up to 20:00 reads "19:59".
   expect(formatPeriod({ startMs: day + 8 * H, endMs: day + 20 * H, whole: false, period: "custom" }, "th", per)).toBe("16 พ.ย. 69 08:00 ถึง 16 พ.ย. 69 19:59");
   expect(formatRange({ startMs: day - 4 * H, endMs: day + 8 * H, whole: false }, "en", "{from} to {to}")).toBe("15 Nov 26 20:00 to 16 Nov 26 07:59");
+});
+
+test("a number filled into words carries commas between its thousands, as every figure on screen does; text stays as given", () => {
+  expect(fmt("{n} แถว", { n: 12_345 })).toBe("12,345 แถว");
+  expect(fmt("{n} คน", { n: 5 })).toBe("5 คน");
+  expect(fmt("{from}–{to} จาก {n}", { from: 1_001, to: 1_050, n: 12_345 })).toBe("1,001–1,050 จาก 12,345");
+  expect(fmt("{n}", { n: -1_234_567 })).toBe("-1,234,567");
+  // An identifier or a year is given as text, and keeps no commas.
+  expect(fmt("ปีใหม่ {year}", { year: "2027" })).toBe("ปีใหม่ 2027");
+  expect(fmt("ลำดับ #{seq}", { seq: "10001" })).toBe("ลำดับ #10001");
 });

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/client";
 import { AdminNav, type NavState } from "./nav";
+import { formatNumber } from "@/i18n/format";
 
 /** Where the side menu takes over from the drawer (Tailwind's `lg`). */
 const WIDE = "(min-width: 1024px)";
@@ -45,7 +46,7 @@ export function MobileNav({ pathname, state, brand }: { pathname: string | null;
     <div className="lg:hidden">
       <button
         type="button"
-        aria-label={waiting ? `${sh.menuLabel} (${waiting})` : sh.menuLabel}
+        aria-label={waiting ? `${sh.menuLabel} (${formatNumber(waiting)})` : sh.menuLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={pathname === null}

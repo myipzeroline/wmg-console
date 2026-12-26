@@ -28,7 +28,7 @@ type Games = ReturnType<typeof useI18n>["t"]["admin"]["content"]["games"];
 
 /** A setting as one short line: "Group 3", "30–10,000 +1", or the provider's default. */
 function summary(setting: BetLimitSetting, ga: Games): string {
-  if (setting.group !== null) return fmt(ga.betLimitGroupName, { n: setting.group });
+  if (setting.group !== null) return fmt(ga.betLimitGroupName, { n: String(setting.group) });
   const c = setting.custom;
   if (!c) return ga.betLimitDefault;
   const { min_bet: min, max_bet: max } = c;
@@ -113,7 +113,7 @@ function BetLimitSheet({ product, onClose }: { product: AdminProduct; onClose: (
     if (value.group !== null) {
       const known = list.find((g) => g.limit === value.group);
       const range = known ? rangeText(known.min, known.max, ga) : null;
-      return [[ga.betLimitCol, [fmt(ga.betLimitGroupName, { n: value.group }), range].filter(Boolean).join(" · ")]];
+      return [[ga.betLimitCol, [fmt(ga.betLimitGroupName, { n: String(value.group) }), range].filter(Boolean).join(" · ")]];
     }
     if (!value.custom) return [[ga.betLimitCol, ga.betLimitDefault]];
     return rules.map((r) => [ga.betFields[r.field], value.custom?.[r.field] === undefined ? ga.betLimitUnlimited : formatNumber(value.custom[r.field]!)]);
@@ -193,14 +193,14 @@ function BetLimitSheet({ product, onClose }: { product: AdminProduct; onClose: (
                     key={g.limit}
                     value={String(g.limit)}
                     chosen={chosen}
-                    label={fmt(ga.betLimitGroupName, { n: g.limit })}
+                    label={fmt(ga.betLimitGroupName, { n: String(g.limit) })}
                     detail={rangeText(g.min, g.max, ga)}
                     onPick={setGroup}
                   />
                 ))}
                 {/* A group saved before that AMB no longer lists stays visible, so it is not lost unseen. */}
                 {chosen !== "" && !list.some((g) => String(g.limit) === chosen) && (
-                  <GroupChoice value={chosen} chosen={chosen} label={fmt(ga.betLimitGroupMissing, { n: chosen })} onPick={setGroup} />
+                  <GroupChoice value={chosen} chosen={chosen} label={fmt(ga.betLimitGroupMissing, { n: String(chosen) })} onPick={setGroup} />
                 )}
               </fieldset>
             )}

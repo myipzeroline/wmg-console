@@ -8,7 +8,7 @@ import { useLiveCounts } from "./live-counts";
 import { isUnder, liveBadges, sectionBadge, sectionOf, visibleSections, type Badges, type Section, type SectionKey } from "./nav-items";
 import { useI18n } from "@/i18n/client";
 import { stripLocale } from "@/i18n/config";
-import { fmt } from "@/i18n/format";
+import { fmt, formatNumber } from "@/i18n/format";
 import { cn } from "@/lib/cn";
 
 export interface NavState {
@@ -34,7 +34,7 @@ function Count({ n, label, zero = false }: { n: number | null; label: string; ze
     ) : null;
   return (
     <span className="tnum rounded-full bg-gold px-1.5 text-xs font-semibold text-ink" aria-label={label}>
-      {n}
+      {formatNumber(n)}
     </span>
   );
 }

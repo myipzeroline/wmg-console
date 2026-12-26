@@ -8,7 +8,7 @@ import { SHOP_MAX_ITEMS, beatsWheel, returnShare, wheelAverage, type ShopItem, t
 import { money } from "@/domain/confirm";
 import type { PointRule } from "@/domain/points";
 import { useI18n } from "@/i18n/client";
-import { fmt } from "@/i18n/format";
+import { fmt, formatNumber } from "@/i18n/format";
 
 const newItemId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.slice(0, 16);
 
@@ -22,7 +22,7 @@ export function ShopForm({ initial, wheel, pointRule }: { initial: ShopSettings;
   const beating = s.items.map((item, i) => (item.active && beatsWheel(item, wheel) ? i + 1 : 0)).filter(Boolean);
 
   const describe = (items: ShopItem[]) =>
-    items.map((i) => `${i.points} → ${money(i.credit)}${i.perDay ? ` (${i.perDay})` : ""}${i.active ? "" : ` · ${t.common.off}`}`).join(", ") || "-";
+    items.map((i) => `${formatNumber(i.points)} → ${money(i.credit)}${i.perDay ? ` (${i.perDay})` : ""}${i.active ? "" : ` · ${t.common.off}`}`).join(", ") || "-";
   const submit = () => {
     void save(
       s,

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MISSION_KINDS, MISSION_MAX, type Mission, type MissionKind, type MissionSettings } from "@/domain/activities";
 import { money } from "@/domain/confirm";
 import { useI18n } from "@/i18n/client";
-import { fmt } from "@/i18n/format";
+import { fmt, formatNumber } from "@/i18n/format";
 
 const newMissionId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`.slice(0, 16);
 
@@ -29,7 +29,7 @@ export function MissionsForm({ initial, checkinOn, wheelOn }: { initial: Mission
   const goal = (m: Pick<Mission, "kind" | "target">) =>
     m.kind === "deposit" || m.kind === "play" ? money(m.target) : m.kind === "spin" ? `${m.target} ${ac.timesUnit}` : ac.missionOnce;
   const describe = (list: Mission[]) =>
-    list.map((m) => `${ac.missionKinds[m.kind]} ${goal(m)} → ${m.points} ${ac.pointsUnit}${m.active ? "" : ` · ${t.common.off}`}`).join(", ") || "-";
+    list.map((m) => `${ac.missionKinds[m.kind]} ${goal(m)} → ${formatNumber(m.points)} ${ac.pointsUnit}${m.active ? "" : ` · ${t.common.off}`}`).join(", ") || "-";
   const submit = () => {
     void save(
       s,

@@ -4,7 +4,7 @@ import { TransferCheckButton, TransferGameSettings, TransferLogo, TransferMovesT
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, Card, Money, PageHeader, SectionTitle, Skeleton } from "@/components/ui/primitives";
 import { formatBaht } from "@/core/rules/money";
-import { fmt, formatDate, formatDateTime } from "@/i18n/format";
+import { fmt, formatDate, formatDateTime, formatNumber } from "@/i18n/format";
 import { getI18n, titled } from "@/i18n/rsc";
 import { cn } from "@/lib/cn";
 import { getAdminTransferGames, type AdminTransferProduct } from "@/server/data/transfer-games";
@@ -43,7 +43,7 @@ async function TransferGamesBody() {
           {tg.openMoves}
           {data.open.length > 0 && (
             <Badge tone="warning" className="ml-2 align-middle">
-              {data.open.length}
+              {formatNumber(data.open.length)}
             </Badge>
           )}
         </SectionTitle>

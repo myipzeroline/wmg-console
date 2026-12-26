@@ -1,8 +1,15 @@
 import type { Locale } from "./config";
 
-/** Fill `{name}` placeholders. Unknown placeholders are left as they are. */
+/**
+ * Fill `{name}` placeholders. Unknown placeholders are left as they are. A number is a figure: it carries commas
+ * between its thousands ("12,345"), as every figure on screen does; an identifier or a year is given as text.
+ */
 export function fmt(template: string, vars: Record<string, string | number> = {}): string {
-  return template.replace(/\{(\w+)\}/g, (m, key: string) => (key in vars ? String(vars[key]) : m));
+  return template.replace(/\{(\w+)\}/g, (m, key: string) => {
+    if (!(key in vars)) return m;
+    const v = vars[key];
+    return typeof v === "number" ? formatNumber(v) : v;
+  });
 }
 
 /** One digit style everywhere (1,234.5): lottery numbers and money must read the same in every language. */
