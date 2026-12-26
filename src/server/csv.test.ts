@@ -86,3 +86,26 @@ test("money keeps the screen's third decimal when an amount has one (a tenth of 
   const csv = toCsv(columns, [{ at, name: "Dara", amount: 1_255 }, { at, name: "Sok", amount: 1_250 }, { at, name: "Vi", amount: -1_001 }], "USD");
   expect(lines(csv).slice(1).map((l) => l.split(",").at(-1))).toEqual(["1.255", "1.25", "-1.001"]);
 });
+
+test("numbers carry commas between their thousands, as the screens show them (and are quoted for it), in the rows, the totals and the summary", () => {
+  const cols: ReportColumn[] = [
+    { key: "amount", label: "จำนวน", kind: "baht", total: true },
+    { key: "n", label: "ครั้ง", kind: "int", total: true },
+    { key: "c", label: "เครดิต", kind: "credits" },
+  ];
+  const csv = toCsv(cols, [{ amount: 1_234_567_500, n: 12_345, c: 123_456_789 }, { amount: -1_500_000, n: 999, c: 50_000 }], "USD", {
+    totals: { amount: 1_233_067_500, n: 13_344 },
+    totalLabel: "รวม",
+    summary: { word: "สรุป", title: "t", period: "p", figures: [{ key: "x", label: "ฝาก", value: 2_500_000, kind: "baht" }] },
+  });
+  expect(lines(csv)).toEqual([
+    "จำนวน (USD),ครั้ง,เครดิต",
+    '"1,234,567.50","12,345","1,234,567.89"',
+    '"-1,500.00",999,500.00',
+    "",
+    '"1,233,067.50","13,344",รวม',
+    "",
+    "สรุป,t,p",
+    'ฝาก (USD),"2,500.00",',
+  ]);
+});

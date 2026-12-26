@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import th from "@/i18n/locales/th";
 import { FILE_ROWS } from "@/domain/reports";
+import { formatStamp } from "@/i18n/format";
 
 /*
  * The adjustment reports' CSV: the database is replaced by rows a test hands over, the session by a staff
@@ -72,7 +73,8 @@ describe("the adjustment reports' CSV", () => {
     answer = (sql) => (sql.includes("COUNT(") ? [SUMMARY] : [{ ...ROWS[0], wallet: null, amount: 300, after: 1_300 }]);
     const [head, row] = await lines(await get("points"));
     expect(head).toBe("เวลา,สมาชิก,เบอร์โทร,จำนวน,ก่อนปรับ,หลังปรับ,พนักงาน,เหตุผล");
-    expect(row.split(",").slice(1)).toEqual(["Dara", "012-xxx-678", "300", "1000", "1300", "admin1", "ฝากไม่เข้า"]);
+    // Thousands carry commas, as on screen (the cell quoted for them).
+    expect(row).toBe(`${formatStamp(2_000)},Dara,012-xxx-678,300,"1,000","1,300",admin1,ฝากไม่เข้า`);
   });
 
   test("every export is in the audit log: who, which report, the period, the view, the search and how many rows", async () => {
@@ -101,7 +103,7 @@ describe("the adjustment reports' CSV ending", () => {
     // Seven by the count, one row read: an adjustment came in between the two reads, the file has every row it found.
     answer = (sql) => (sql.includes("COUNT(") ? [{ ...SUMMARY, n: 7 }] : [{ ...ROWS[0], wallet: null, amount: 300, after: 1_300 }]);
     const all = await lines(await get("points"));
-    expect(all.slice(2, 4)).toEqual(["", "รวม,,,3500,,,,"]);
+    expect(all.slice(2, 4)).toEqual(["", "รวม,,,\"3,500\",,,,"]);
     expect(all.some((l) => l.startsWith("ไฟล์นี้มี"))).toBe(false);
   });
 
