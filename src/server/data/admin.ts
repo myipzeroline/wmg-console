@@ -397,8 +397,8 @@ async function depositForm(userId: number) {
     depositAccounts(),
     getSettings(),
     openQrDeposits(userId, now),
-    q<{ id: number; amount: number; reviewed_at: number; by: string | null }>(
-      `SELECT d.id, d.amount, d.reviewed_at, COALESCE(e.username, e.name) AS by FROM deposits d LEFT JOIN employees e ON e.id = d.reviewed_by
+    q<{ id: number; amount: number; reviewed_at: number; reviewer: string | null }>(
+      `SELECT d.id, d.amount, d.reviewed_at, COALESCE(e.username, e.name) AS reviewer FROM deposits d LEFT JOIN employees e ON e.id = d.reviewed_by
        WHERE d.user_id = ? AND d.status = 'approved' AND d.reviewed_at >= ? ORDER BY d.id DESC LIMIT 5`,
       userId,
       now - 86_400_000,
@@ -422,7 +422,7 @@ async function depositForm(userId: number) {
     max: s.wallet.depositMax,
     line: capsOn ? g.threshold : null,
     qr: qr.map((d) => ({ id: Number(d.id), amount: Number(d.amount), promotionId: d.promotion_id === null ? null : Number(d.promotion_id), status: d.status, at: Number(d.created_at) })),
-    recent: recent.map((d) => ({ id: Number(d.id), amount: Number(d.amount), at: Number(d.reviewed_at), by: d.by })),
+    recent: recent.map((d) => ({ id: Number(d.id), amount: Number(d.amount), at: Number(d.reviewed_at), by: d.reviewer })),
   };
 }
 
