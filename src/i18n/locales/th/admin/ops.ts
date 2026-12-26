@@ -131,6 +131,8 @@ export const ops = {
       requested: "ขอ",
       paid: "จ่ายจริง",
       fee: "ค่าธรรมเนียม",
+      /** what the member asked for, in credits (the row above is the dollars to pay) */
+      asCredits: "เป็นเครดิต",
       byHand: "โอนเอง",
       from: "จาก {bank} ··{last4}",
       slip: "ดูสลิป",

@@ -52,6 +52,28 @@ export function unitsOfCreditText(text: string): number | null {
   return units > 0 ? units : null;
 }
 
+/** The most of `units` a withdrawal can take: down to a whole cent. */
+export const withdrawableUnits = (units: number) => Math.max(0, Math.floor(units / UNITS_PER_CENT) * UNITS_PER_CENT);
+
+/** What a withdrawal of everything comes to (withdrawAll). */
+export type WithdrawAll = { ok: true; units: number; capped: "max" | "day" | null } | { ok: false; short: "balance" | "day" };
+
+/**
+ * A withdrawal of everything, as members make them: all of the balance a bank transfer can carry (down to the cent),
+ * at most `max` per withdrawal and what is `left` of a daily limit (null: none); `capped` names the one that held it
+ * back. Short when that is less than `min` (and than a cent): because of the balance, or of the day's limit.
+ */
+export function withdrawAll(balance: number, { min, max, left = null }: { min: number; max: number; left?: number | null }): WithdrawAll {
+  const least = Math.max(min, UNITS_PER_CENT);
+  const all = withdrawableUnits(balance);
+  if (all < least) return { ok: false, short: "balance" };
+  const each = withdrawableUnits(max);
+  const today = left === null ? Infinity : withdrawableUnits(left);
+  const units = Math.min(all, each, today);
+  if (units < least) return { ok: false, short: today < each ? "day" : "balance" };
+  return { ok: true, units, capped: units === all ? null : units === today ? "day" : "max" };
+}
+
 const grouped = (n: number, digits: number) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** "$1,234.50" (cents always shown); `sign` puts + before a gain. */

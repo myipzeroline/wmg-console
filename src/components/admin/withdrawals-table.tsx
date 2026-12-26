@@ -21,6 +21,7 @@ import { WithdrawalReview } from "@/components/admin/withdrawal-review";
 import { Badge, Money } from "@/components/ui/primitives";
 import type { Dict } from "@/i18n/dictionaries";
 import { fmt } from "@/i18n/format";
+import { formatCredits } from "@/lib/credits";
 import { bankName, bankShort } from "@/i18n/labels";
 import type { WithdrawalsPage } from "@/server/data/money";
 
@@ -108,6 +109,8 @@ export function WithdrawalsTable({ d, t }: { d: WithdrawalsPage; t: Dict }) {
                 <Figures
                   rows={[
                     { label: wd.requested, value: <Money satang={r.amount} />, strong: true },
+                    // The credits the member typed, to match what they quote; the dollars above are what staff pay.
+                    { label: wd.asCredits, value: t.admin.shell.credits.replace("{n}", formatCredits(r.amount)) },
                     ...(r.paid !== null && r.paid !== r.amount ? [{ label: wd.paid, value: <Money satang={r.paid} /> }] : []),
                     ...(r.fee ? [{ label: wd.fee, value: <Money satang={r.fee} /> }] : []),
                   ]}

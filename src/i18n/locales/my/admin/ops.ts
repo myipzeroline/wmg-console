@@ -130,6 +130,8 @@ export const ops: typeof th = {
       requested: "တောင်းဆို",
       paid: "တကယ်ပေး",
       fee: "ကြေး",
+      /** what the member asked for, in credits (the row above is the dollars to pay) */
+      asCredits: "ခရက်ဒစ်ဖြင့်",
       byHand: "ကိုယ်တိုင်လွှဲ",
       from: "{bank} ··{last4} မှ",
       slip: "ပြေစာကြည့်ရန်",

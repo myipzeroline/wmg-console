@@ -129,6 +129,8 @@ export const ops: typeof th = {
       requested: "ស្នើ",
       paid: "បង់ពិត",
       fee: "កម្រៃសេវា",
+      /** what the member asked for, in credits (the row above is the dollars to pay) */
+      asCredits: "ជាក្រេឌីត",
       byHand: "ផ្ទេរដោយខ្លួនឯង",
       from: "ពី {bank} ··{last4}",
       slip: "មើលវិក្កយបត្រ",

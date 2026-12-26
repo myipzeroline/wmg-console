@@ -148,7 +148,7 @@ export const manual: Manual = {
           id: "withdrawals",
           href: "/withdrawals",
           title: "Withdrawals",
-          what: "Every member's withdrawal: the number, the status, the account to pay, how it was paid (a payment gateway or by hand), the amount asked and what was paid, and the times. Pay or refuse right from the row.",
+          what: "Every member's withdrawal: the number, the status, the account to pay, how it was paid (a payment gateway or by hand), the amount asked and what was paid (the credits the member asked to withdraw show under the dollars to pay), and the times. Pay or refuse right from the row.",
           steps: [
             "The “To pay” tab has every withdrawal waiting; the page opens on it while anything waits. Check the name and number of the account to pay, the amount, and the member's history. The number on the “Withdrawals” menu is this tab's count, a payout still out at a payment gateway included; paid or refused ones no longer count.",
             "Choose how to pay: the “Send via …” button (followed by the payment gateway's name) sends real money to the member's account at once and can't be undone; or “Pay by hand”: transfer in the banking app, then enter the account you paid from, the reference number from the slip, attach the slip picture, and press “Record as paid”.",
