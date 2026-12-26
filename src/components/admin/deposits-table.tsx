@@ -128,6 +128,8 @@ function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: Deposi
               : [{ label: dp.requested, value: <Money satang={r.amount} />, strong: true }]),
             ...(r.received !== null ? [{ label: dp.received, value: <Money satang={r.received} /> }] : []),
             ...(r.bonus > 0 ? [{ label: dp.bonus, value: <Money satang={r.bonus} /> }] : []),
+            // Credited without its promotion's bonus because of the credit guard's line, and why.
+            ...(r.noBonus ? [{ label: dp.bonus, value: <span className="text-warning">{r.noBonus}</span> }] : []),
           ]}
         />
       </Td>

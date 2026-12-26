@@ -1,8 +1,9 @@
 import "server-only";
-import { gamesWanted, guardState, readGuard, sourceOn, type GuardSettings, type GuardSource, type Release } from "@/domain/credit-guard";
+import { gamesCreditOf, gamesWanted, guardState, readGuard, sourceOn, type GameRead, type GuardSettings, type GuardSource, type Release } from "@/domain/credit-guard";
 import { uuidv7 } from "@/domain/uuid";
 import { inTx, q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
 import { getSetting } from "./settings";
+import { getUser, transferReady } from "@/server/transfer-api";
 import { balancesOf, inFlight, moveLock } from "./transfer-games";
 import { move, type TxType } from "./wallet";
 
@@ -68,15 +69,27 @@ async function readRow(userId: number, lock: boolean): Promise<GuardRow | undefi
 /** Whether the member has a Pussy888 or 918Kiss account (none before migration 33). */
 const hasGameAccounts = (userId: number) => tolerateMissingTable(async () => !!(await q1("SELECT 1 AS x FROM transfer_accounts WHERE user_id = ? LIMIT 1", userId)), false);
 
-/** The member's credit in Pussy888 and 918Kiss with money on its way to them; null when a game did not answer. */
+/**
+ * The member's credit in Pussy888 and 918Kiss with money on its way to them; null when a game did not answer. A game
+ * this site has no API for is left out (its credit can be neither read nor moved from here), and an account the game
+ * no longer has holds none: balancesOf can't tell that from no answer, so the game is asked again, as a withdrawal does.
+ */
 export async function gameCredit(userId: number): Promise<number | null> {
   const [games, flying] = await Promise.all([balancesOf(userId), inFlight(userId)]);
-  let sum = flying;
-  for (const g of games) {
-    if (!g.ok) return null;
-    sum += g.balance;
-  }
-  return sum;
+  const reads = await Promise.all(
+    games
+      .filter((g) => transferReady(g.product))
+      .map(async (g): Promise<GameRead> => {
+        if (g.ok) return { state: "credit", credit: g.balance };
+        try {
+          const user = await getUser(g.product, g.username);
+          return user ? { state: "credit", credit: user.balance } : { state: "gone" };
+        } catch {
+          return { state: "silent" };
+        }
+      }),
+  );
+  return gamesCreditOf(reads, flying);
 }
 
 /**
@@ -154,18 +167,16 @@ async function lift(userId: number, release: Release, at: { now: number; credit:
 
 /**
  * Put the member under a condition (unless one is on already), with the withdrawal cap the credit that starts it
- * brings (stored units; null for none). A cap exists only once migration 42 has (a promotion's, a coupon's or a
- * setting's multiple), so its columns are written only for one.
+ * brings (stored units; null for none). Before migration 42 there is nowhere to keep a cap: it is left out.
  */
 async function bind(userId: number, source: GuardSource, note: string | null, ref: string | null, now: number, cap: number | null) {
   const label = note ? note.slice(0, 120) : null;
   const changed = await run("UPDATE users SET condition_source = ?, condition_note = ?, condition_since = ? WHERE id = ? AND condition_source IS NULL", source, label, now, userId);
   if (changed.changes === 1) {
     const started = await run("INSERT INTO member_conditions (user_id, source, note, ref, started_at) VALUES (?, ?, ?, ?, ?)", userId, source, label, ref?.slice(0, 40) ?? null, now);
-    if (cap !== null) {
-      await run("UPDATE users SET condition_cap = ? WHERE id = ?", cap, userId);
-      await run("UPDATE member_conditions SET cap = ? WHERE id = ?", cap, started.lastId);
-    }
+    // Written for every new condition, none included: a cap an older build left behind never carries over to it.
+    await tolerateMissingColumn(() => run("UPDATE users SET condition_cap = ? WHERE id = ?", cap, userId), undefined);
+    if (cap !== null) await tolerateMissingColumn(() => run("UPDATE member_conditions SET cap = ? WHERE id = ?", cap, started.lastId), undefined);
   }
 }
 

@@ -22,7 +22,7 @@ import { q, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { activeGateways } from "@/server/payments/gateways";
 import { blockedAmong } from "@/server/services/blocklist";
 import { payoutAccounts } from "@/server/services/banks";
-import { depositsAwaiting, depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
+import { depositsAwaiting, depositsWaiting, NO_BONUS_NOTE, withdrawalsWaiting } from "@/server/services/finance";
 import { can } from "@/server/services/employee-auth";
 import { payoutGateways } from "@/server/services/payouts";
 import { requireEmployee } from "@/server/session";
@@ -187,6 +187,8 @@ export async function getDepositsPage(params: Params) {
       gatewayStatus: d.gateway_status,
       slip: d.slip,
       note: d.note,
+      /** credited without its promotion's bonus because of the credit guard's line: why (services/finance NO_BONUS_NOTE) */
+      noBonus: d.status === "approved" && d.note && (Object.values(NO_BONUS_NOTE) as string[]).includes(d.note) ? d.note : null,
       createdAt: Number(d.created_at),
       creditedAt: d.status === "approved" ? Number(d.reviewed_at ?? d.n_at ?? d.created_at) : null,
       receivedAt: d.n_at === null ? null : Number(d.n_at),

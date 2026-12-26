@@ -113,10 +113,24 @@ export function withdrawCap(base: number, x: number): number | null {
 }
 
 /**
- * A withdrawal under a capped condition: the room left (the cap less what was withdrawn under the condition) and the
+ * A withdrawal under a capped condition: the room left (the cap less what was withdrawn under the condition, plus the
+ * member's own money refunded into the balance meanwhile from a withdrawal made before the condition began) and the
  * part of the balance above it, which is cut. All stored units.
  */
-export function capCut(balance: number, cap: number, withdrawn: number): { room: number; cut: number } {
-  const room = Math.max(0, cap - Math.max(0, withdrawn));
+export function capCut(balance: number, cap: number, withdrawn: number, refunded = 0): { room: number; cut: number } {
+  const room = Math.max(0, cap + Math.max(0, refunded) - Math.max(0, withdrawn));
   return { room, cut: Math.max(0, balance - room) };
+}
+
+/** A member's Pussy888 or 918Kiss account as read for their credit: what it holds, gone from the game (none), or silent. */
+export type GameRead = { state: "credit"; credit: number } | { state: "gone" } | { state: "silent" };
+
+/** The games' credit with money on its way to them (stored units); null when a game did not answer (never guessed). */
+export function gamesCreditOf(reads: readonly GameRead[], flying: number): number | null {
+  let sum = flying;
+  for (const r of reads) {
+    if (r.state === "silent") return null;
+    if (r.state === "credit") sum += r.credit;
+  }
+  return sum;
 }

@@ -102,6 +102,12 @@ interface PromotionRow {
 
 const DAY = 86_400_000;
 
+/**
+ * Why an approved deposit got no bonus from its promotion when the credit guard's line was the reason, as kept on the
+ * deposit for staff (the deposits list shows it): its credit was at or above the line, or a game's could not be read.
+ */
+export const NO_BONUS_NOTE = { line: "ไม่ได้โบนัส: เครดิตถึงเส้นตอนยอดเข้า", unknown: "ไม่ได้โบนัส: ตรวจเครดิตในเกมไม่ได้" } as const;
+
 /** When the member last made a deposit that took this promotion, other than `exceptId` (null: never). */
 async function lastClaimAt(userId: number, promotionId: number, exceptId = 0): Promise<number | null> {
   const r = await q1<{ at: number | null }>(
@@ -211,14 +217,14 @@ export async function approveDeposit(
     let bonus = 0;
     // The credit guard's line (domain/credit-guard bonusBlocked): credit at or above it before this deposit, or credit
     // in a game that could not be read, takes no bonus. The deposit is credited in full all the same.
-    let noBonus = false;
+    let noBonus: keyof typeof NO_BONUS_NOTE | null = null;
     if (d.promotion_id !== null && !(await promotionProblem(d.user_id, d.promotion_id, d.amount, { id: d.id, createdAt: d.created_at }))) {
       const p = (await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", d.promotion_id))!;
       bonus = Math.floor((d.amount * p.bonus_percent) / 100);
       if (p.max_bonus > 0) bonus = Math.min(bonus, p.max_bonus);
       if (bonus > 0 && bonusBlocked(guard.settings, "promotion", guard.credit)) {
         bonus = 0;
-        noBonus = true;
+        noBonus = guard.credit === null ? "unknown" : "line";
       }
       if (bonus > 0) {
         // Its withdrawal cap: the deposit (what was credited) times the promotion's multiple, kept with the condition.
@@ -237,12 +243,16 @@ export async function approveDeposit(
     const held = into === "held";
     await run("UPDATE users SET first_deposit_at = ? WHERE id = ? AND first_deposit_at IS NULL", now, d.user_id);
     await run("UPDATE deposits SET status = 'approved', bonus = ?, reviewed_at = ?, reviewed_by = ?, held_at = ? WHERE id = ?", bonus, now, actorId, held ? now : null, depositId);
+    // Staff see why the bonus went missing on the deposit itself (a gateway's approval has no one to audit it).
+    if (noBonus) await run("UPDATE deposits SET note = ? WHERE id = ?", NO_BONUS_NOTE[noBonus], depositId);
     if (held) await queuePush(d.user_id, "deposit_held", { amount: d.amount, bonus, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
-    else if (noBonus) await queuePush(d.user_id, "deposit_nobonus", { amount: d.amount, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
+    else if (noBonus) await queuePush(d.user_id, noBonus === "unknown" ? "deposit_nocheck" : "deposit_nobonus", { amount: d.amount, line: guard.settings.threshold }, `deposit_ok:${depositId}`, now);
     else await queuePush(d.user_id, "deposit_ok", { amount: d.amount, bonus }, `deposit_ok:${depositId}`, now);
     if (actorId !== null) {
-      const detail = { amount: d.amount, bonus, bankAccount: d.bank_account_id, ...(held ? { held: true } : {}), ...(noBonus ? { noBonus: "line" } : {}) };
+      const detail = { amount: d.amount, bonus, bankAccount: d.bank_account_id, ...(held ? { held: true } : {}), ...(noBonus ? { noBonus } : {}) };
       await audit(actorId, "deposit.approve", `deposit:${depositId}`, detail, now, ip);
+    } else if (noBonus) {
+      await audit(null, "deposit.nobonus", `deposit:${depositId}`, { amount: d.amount, promotion: d.promotion_id, reason: noBonus, credit: guard.credit }, now, ip);
     }
     return { ok: true as const, ref, held };
   }, { now, bonusFrom: owner.promotion_id !== null ? "promotion" : undefined });

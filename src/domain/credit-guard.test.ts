@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap } from "./credit-guard";
+import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, gamesCreditOf, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap } from "./credit-guard";
 
 const on = { ...DEFAULT_GUARD, enabled: true, threshold: 1_000 };
 
@@ -157,5 +157,25 @@ describe("when the games' credit is read", () => {
   test("without a bonus, only as the condition needs it", () => {
     expect(gamesWanted(on, { source: null, main: 500, turnover: 0 })).toBe(false);
     expect(gamesWanted(on, { source: "promotion", main: 500, turnover: 5_000 })).toBe(true);
+  });
+});
+
+describe("the member's own money under a cap", () => {
+  test("own money refunded under the condition, from a withdrawal made before it began, is room on top of the cap", () => {
+    // Cap 500: a withdrawal of 1,000 from before the condition was turned down and refunded into the balance.
+    expect(capCut(1_500_00, 500_00, 0, 1_000_00)).toEqual({ room: 1_500_00, cut: 0 });
+    expect(capCut(2_000_00, 500_00, 0, 1_000_00)).toEqual({ room: 1_500_00, cut: 500_00 });
+    expect(capCut(2_000_00, 500_00, 200_00, 1_000_00)).toEqual({ room: 1_300_00, cut: 700_00 });
+  });
+});
+
+describe("the games' credit as the guard counts it", () => {
+  test("what each game answered, with money on its way to them; an account the game no longer has holds none", () => {
+    expect(gamesCreditOf([{ state: "credit", credit: 500 }, { state: "gone" }], 200)).toBe(700);
+    expect(gamesCreditOf([], 0)).toBe(0);
+  });
+
+  test("a game that did not answer leaves it unknown, never guessed", () => {
+    expect(gamesCreditOf([{ state: "credit", credit: 500 }, { state: "silent" }], 0)).toBeNull();
   });
 });

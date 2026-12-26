@@ -52,6 +52,13 @@ describe.skipIf(!hasTestDb)("the credit guard's withdrawal cap on MariaDB", () =
     expect(await condition(id)).toEqual({ condition_source: "cashback", condition_cap: null });
   });
 
+  test("a condition started without a cap clears a cap an older build left behind, so it never carries over", async () => {
+    const id = await member("0855555555");
+    await run("UPDATE users SET condition_cap = ? WHERE id = ?", 900_00, id);
+    await guarded(id, (g) => giveCredit(g, id, 20_00, "cashback_claim", { source: "cashback" }), { now });
+    expect(await condition(id)).toEqual({ condition_source: "cashback", condition_cap: null });
+  });
+
   test("judging a bonus: a member with no condition and no game account is judged by the main balance alone", async () => {
     const id = await member("0844444444", 2_00);
     const credit = await guarded(id, async (g) => g.credit, { now, bonusFrom: "promotion" });

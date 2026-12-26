@@ -38,11 +38,23 @@ describe("what a member's phone says", () => {
     });
   });
 
+  test("a deposit credited without its bonus because the games' credit could not be read says so, not that the credit was too high", () => {
+    expect(pushMessage("deposit_nocheck", { amount: 150000 }, "en")).toEqual({
+      title: "Deposit credited: 1,500 credits (no bonus)",
+      body: "We couldn't check your Pussy888 / 918Kiss credit when it arrived, so the promotion's bonus wasn't added. Contact us if this is wrong.",
+      url: "/en",
+      tag: "deposit",
+    });
+    expect(pushMessage("deposit_nocheck", { amount: 150000 }, "km").body).toBe(
+      "មិនអាចពិនិត្យក្រេឌីត Pussy888 / 918Kiss របស់អ្នកបានពេលប្រាក់ចូល ដូច្នេះមិនបានបន្ថែមប្រាក់រង្វាន់ប្រូម៉ូសិនទេ សូមទាក់ទងយើង បើមិនត្រឹមត្រូវ",
+    );
+  });
+
   test("withdrawals paid or turned down, and deposits turned down, open the wallet in the member's language", () => {
     expect(pushMessage("withdraw_ok", { amount: 200000 }, "en")).toMatchObject({ title: "Withdrawal paid: 2,000 credits", url: "/en/wallet" });
     expect(pushMessage("deposit_no", { amount: 30000 }, "km")).toMatchObject({ title: "ការដាក់ប្រាក់ 300 ក្រេឌីត មិនបានសម្រេច", url: "/wallet" });
     for (const lang of ["km", "en"] as const)
-      for (const kind of ["deposit_ok", "deposit_held", "deposit_nobonus", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
+      for (const kind of ["deposit_ok", "deposit_held", "deposit_nobonus", "deposit_nocheck", "deposit_no", "withdraw_ok", "withdraw_no"] as const) {
         const m = pushMessage(kind, { amount: 100 }, lang);
         expect(m.title.length, `${kind} ${lang}`).toBeGreaterThan(3);
         expect(m.body.length, `${kind} ${lang}`).toBeGreaterThan(3);

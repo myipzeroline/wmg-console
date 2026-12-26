@@ -142,6 +142,7 @@ export const manual: Manual = {
             "A member with a red “Blocked” badge matches the blocklist: make sure before you do anything.",
             "A deposit that was already approved is only matched to money in later: it is never credited twice.",
             "A deposit marked “Held credit” came in while the customer was under a condition: the money is in, waiting for them to top it up on their home page.",
+            "A deposit that chose a promotion but got no bonus because of the credit guard shows why under its amount: the credit was at the line when it arrived, or a game's credit couldn't be checked then (in that case a game didn't answer: check with the customer and decide).",
           ],
         },
         {

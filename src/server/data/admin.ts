@@ -22,7 +22,7 @@ import { recentStaffSignIns } from "@/server/logs";
 import { auditIntegrity } from "@/server/services/audit";
 import { bankMoves, depositsToday, listBankAccounts, rulesReady } from "@/server/services/banks";
 import { readDepositRules } from "@/domain/deposit-accounts";
-import { guardState, readGuard } from "@/domain/credit-guard";
+import { capCut, guardState, readGuard } from "@/domain/credit-guard";
 import { getEmployee, loginUrl, needsTotpSetup, requireEmployee } from "@/server/session";
 import { redirect } from "next/navigation";
 import { ambUsername, CATEGORIES, isCategory, type Category } from "@/domain/game-products";
@@ -415,14 +415,23 @@ async function memberGuard(userId: number, balance: number, turnover: number) {
   if (!row) return null;
   const capTotal = capRow?.condition_cap === null || capRow?.condition_cap === undefined ? null : Number(capRow.condition_cap);
   const state = guardState(settings, { source: row.condition_source, credit: balance, turnover, capped: capTotal !== null });
-  // What was withdrawn under the condition (requests not turned down), as the member site counts it at a withdrawal.
-  const withdrawn =
-    capTotal !== null && row.condition_since !== null
-      ? Number(
-          (await q1<{ n: number | null }>("SELECT SUM(amount) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, Number(row.condition_since)))
-            ?.n ?? 0,
+  // What was withdrawn under the condition (requests not turned down), and the member's own money refunded meanwhile
+  // from a withdrawal made before it (room on top of the cap), as the member site counts them at a withdrawal.
+  const since = row.condition_since === null ? null : Number(row.condition_since);
+  const sums =
+    capTotal !== null && since !== null
+      ? await q1<{ withdrawn: number | null; refunded: number | null }>(
+          `SELECT SUM(CASE WHEN created_at >= ? AND status <> 'rejected' THEN amount ELSE 0 END) AS withdrawn,
+                  SUM(CASE WHEN created_at < ? AND status = 'rejected' AND reviewed_at >= ? THEN amount ELSE 0 END) AS refunded
+           FROM withdrawals WHERE user_id = ?`,
+          since,
+          since,
+          since,
+          userId,
         )
-      : 0;
+      : undefined;
+  const withdrawn = Number(sums?.withdrawn ?? 0);
+  const refunded = Number(sums?.refunded ?? 0);
   return {
     on: settings.enabled,
     line: settings.threshold,
@@ -434,7 +443,7 @@ async function memberGuard(userId: number, balance: number, turnover: number) {
           /** bound: the main balance alone keeps them under it; games: under the line, Pussy888 / 918Kiss credit decides; over: already free (bust, turnover done, switched off), cleared at their next credit */
           status: state.bound ? ("bound" as const) : state.release === "bust" && games ? ("games" as const) : ("over" as const),
           /** the withdrawal cap it carries: the cap, what was withdrawn under it, what may still be (stored units) */
-          cap: capTotal === null ? null : { total: capTotal, withdrawn, left: Math.max(0, capTotal - withdrawn) },
+          cap: capTotal === null ? null : { total: capTotal, withdrawn, left: capCut(0, capTotal, withdrawn, refunded).room },
         }
       : null,
     held: { amount: Number(row.held_balance), turnover: Number(row.held_turnover), source: row.held_source, note: row.held_note },
