@@ -6,8 +6,9 @@ import { cn } from "@/lib/cn";
 export const KPI_TONE = { good: "success", bad: "danger" } as const;
 
 /**
- * A report's headline figures as one strip above its table: each value as staff read it, red when below zero,
- * and the website's results (`signed`) green or red on a tile washed in that colour. Nothing when there are none.
+ * A report's headline figures above its table: one strip, or in sections under their group's heading. Each value as
+ * staff read it, red when below zero, and the website's results (`signed`) green or red on a tile washed in that
+ * colour. Nothing when there are none.
  */
 export function ReportFigures({ figures, className }: { figures: readonly ReportFigure[]; className?: string }) {
   if (figures.length === 0) return null;
@@ -21,8 +22,8 @@ export function ReportFigures({ figures, className }: { figures: readonly Report
   }
   return (
     <div className={cn("grid gap-4 lg:grid-cols-2", className)}>
-      {groups.map((g) => (
-        <section key={g.title} className={cn(g.figures.length > 2 && "lg:col-span-2")}>
+      {groups.map((g, i) => (
+        <section key={i} className={cn(g.figures.length > 2 && "lg:col-span-2")}>
           {g.title && <h2 className="mb-2 text-sm font-semibold text-ink-2">{g.title}</h2>}
           <KpiStrip items={kpis(g.figures)} />
         </section>

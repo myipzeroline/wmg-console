@@ -167,9 +167,11 @@ export const NAV: Section[] = [
     key: "reportsMoney",
     icon: ChartLine,
     items: [
+      // The day's money first: what staff open to close the day.
+      reportItem("cashsummary"),
       { href: "/reports/all", key: "allTransactions", need: "reports.view" },
       { href: "/transactions", key: "transactions", need: "finance.view" },
-      ...REPORT_MENUS.money.map(reportItem),
+      ...REPORT_MENUS.money.filter((id) => id !== "cashsummary").map(reportItem),
     ],
   },
   // Members: every member's credit and points adjustments first, searchable (staff no longer open each member

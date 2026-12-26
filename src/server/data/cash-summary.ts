@@ -2,6 +2,7 @@ import "server-only";
 import type { DateRange } from "@/domain/periods";
 import type { ReportFigure } from "@/domain/report-figures";
 import { q } from "@/server/db";
+import { depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
 import type { ReportCell, ReportColumn, ReportsDict, ReportTable } from "./reports";
 import { entries, figure, times } from "./reports-more";
 
@@ -17,10 +18,10 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** A withdrawal's part paid by hand: all of it, or what a gateway's partial payout left (domain/withdrawals leftToPay). */
-const BY_HAND = "CASE WHEN w.payout_status = 'partial_success' THEN GREATEST(0, w.amount - COALESCE(w.payout_paid, 0)) ELSE w.amount END";
+/** A withdrawal's part paid by hand: all of it, or what a gateway's partial payout left (domain/withdrawals leftToPay; the tests hold them together). */
+export const BY_HAND = "CASE WHEN w.payout_status = 'partial_success' THEN GREATEST(0, w.amount - COALESCE(w.payout_paid, 0)) ELSE w.amount END";
 /** Paid by staff: marked so, or approved before payments through gateways existed. */
-const HAND = "COALESCE(w.payout_method, 'manual') = 'manual'";
+export const HAND = "COALESCE(w.payout_method, 'manual') = 'manual'";
 
 type Staffed = { staff: number | null };
 type Row = { staff: string; deposits: number; depositsN: number; byHand: number; byHandN: number; gateway: number; gatewayN: number; added: number; addedN: number; deducted: number; deductedN: number };
@@ -55,12 +56,8 @@ export async function cashSummary(r: DateRange, now: number, R: ReportsDict): Pr
        GROUP BY t.actor_id`,
       ...period,
     ),
-    live
-      ? q<{ d: number; w: number }>(
-          `SELECT (SELECT COUNT(*) FROM deposits d JOIN users u ON u.id = d.user_id WHERE d.status = 'pending' AND u.is_simulated = 0) AS d,
-                  (SELECT COUNT(*) FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.status = 'pending' AND u.is_simulated = 0) AS w`,
-        )
-      : Promise.resolve([]),
+    // As the deposits and withdrawals lists count what waits (money in from LINE no deposit took included).
+    live ? Promise.all([depositsWaiting(), withdrawalsWaiting()]) : null,
   ]);
 
   // Each staff member's part; what came in by itself or was confirmed with no one is in the figures only.
@@ -136,7 +133,6 @@ export async function cashSummary(r: DateRange, now: number, R: ReportsDict): Pr
     .map(([id, x]) => ({ staff: nameOf.get(id) ?? `#${id}`, ...x }));
 
   const group = (g: string, f: ReportFigure): ReportFigure => ({ ...f, group: g });
-  const pending = waiting[0];
   const c = W.cols;
   const columns: ReportColumn[] = [
     { key: "staff", label: c.staff, kind: "text" },
@@ -162,15 +158,17 @@ export async function cashSummary(r: DateRange, now: number, R: ReportsDict): Pr
       group(W.groups.withdrawals, figure("byHand", W.byHand, sum.byHand, "baht", { sub: entries(R, sum.byHandN) })),
       group(W.groups.adjust, figure("added", W.added, sum.added, "baht", { sub: times(R, sum.addedN) })),
       group(W.groups.adjust, figure("deducted", W.deducted, sum.deducted, "baht", { sub: times(R, sum.deductedN) })),
-      ...(pending
+      ...(waiting
         ? [
-            group(W.groups.waiting, figure("pendingDeposits", W.pendingDeposits, num(pending.d), "int")),
-            group(W.groups.waiting, figure("pendingWithdrawals", W.pendingWithdrawals, num(pending.w), "int")),
+            group(W.groups.waiting, figure("pendingDeposits", W.pendingDeposits, waiting[0], "int")),
+            group(W.groups.waiting, figure("pendingWithdrawals", W.pendingWithdrawals, waiting[1], "int")),
           ]
         : []),
     ],
     columns,
     rows: rows as unknown as Record<string, ReportCell>[],
+    // Money that came in by itself is in the figures and in no staff member's row.
+    empty: W.noStaff,
     note: W.note,
   };
 }

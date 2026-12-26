@@ -63,6 +63,8 @@ export interface ReportTable {
   count?: number;
   /** each row's tone on the page, by its index (none: plain); the CSV leaves it out */
   rowTones?: (RowTone | null)[];
+  /** what the table says with no rows, when the report says it better than "no data" (figures above may hold money) */
+  empty?: string;
 }
 
 /** Report words plus what the builders need to name days in the request's language. */

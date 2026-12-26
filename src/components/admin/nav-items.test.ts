@@ -115,7 +115,8 @@ describe("the back-office menu: main menus with their pages", () => {
     const hrefs = (key: string) => NAV.find((s) => s.key === key)!.items.map((i) => i.href);
     const pages = (ids: readonly string[]) => ids.map((id) => `/reports/${id}`);
     // Money: every movement and the members' wallets first, then the money reports.
-    expect(hrefs("reportsMoney")).toEqual(["/reports/all", "/transactions", ...pages(REPORT_MENUS.money)]);
+    // The day's money first, what staff open to close the day.
+    expect(hrefs("reportsMoney")).toEqual(["/reports/cashsummary", "/reports/all", "/transactions", ...pages(REPORT_MENUS.money.filter((id) => id !== "cashsummary"))]);
     // Members: every member's credit and points adjustments first, searchable, then the member reports.
     expect(hrefs("reportsMembers")).toEqual(["/reports/adjustments", "/reports/point-adjustments", ...pages(REPORT_MENUS.members)]);
     expect(sectionOf("/reports/adjustments")).toBe("reportsMembers");

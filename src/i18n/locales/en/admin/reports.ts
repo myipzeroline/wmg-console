@@ -72,7 +72,7 @@ export const reports: typeof th = {
   list: {
     cashsummary: {
       title: "Deposits and withdrawals summary",
-      description: "Today's money (or the period picked) on one page: deposits and withdrawals in all, deposits credited by themselves or approved by staff, withdrawals via a gateway or paid by staff by hand, the credit staff added and deducted, and each staff member's work",
+      description: "Today's money (or the period picked) on one page: deposits and withdrawals in all, deposits credited automatically or approved by staff, withdrawals via a gateway or paid by staff by hand, the credit staff added and deducted, and each staff member's work",
     },
     daily: {
       title: "Daily profit and loss",
@@ -133,8 +133,9 @@ export const reports: typeof th = {
     byHand: "Withdrawals paid by hand",
     added: "Credit added by staff",
     deducted: "Credit deducted by staff",
-    pendingDeposits: "Deposits to check",
-    pendingWithdrawals: "Withdrawals to pay",
+    pendingDeposits: "Deposits to check now",
+    pendingWithdrawals: "Withdrawals to pay now",
+    noStaff: "No staff work in this period yet. Money that came in by itself is in the figures above.",
     note: "Deposits and withdrawals count when they were approved or paid; simulated members are left out. A withdrawal a gateway paid in part and staff finished by hand is split by who paid what (counted under by hand). Credit adjustments count when staff made them. The table shows each staff member's work.",
   },
   daily: {

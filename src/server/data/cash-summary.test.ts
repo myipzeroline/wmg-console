@@ -14,6 +14,11 @@ vi.mock("@/server/db", () => ({
   json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
 }));
 
+// What waits is counted as the deposits and withdrawals lists count it (money in from LINE no deposit took included).
+const depositsWaiting = vi.fn(async () => 4);
+const withdrawalsWaiting = vi.fn(async () => 3);
+vi.mock("@/server/services/finance", () => ({ depositsWaiting: () => depositsWaiting(), withdrawalsWaiting: () => withdrawalsWaiting() }));
+
 const { cashSummary } = await import("./cash-summary");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
@@ -46,6 +51,8 @@ const groups = (sql: string): unknown[] => {
 beforeEach(() => {
   answer = groups;
   asked.length = 0;
+  depositsWaiting.mockClear();
+  withdrawalsWaiting.mockClear();
 });
 
 test("the day's money in groups: in and out and the difference, how deposits came, how withdrawals went, staff credit, what waits now", async () => {
@@ -61,8 +68,8 @@ test("the day's money in groups: in and out and the difference, how deposits cam
     [W.groups.withdrawals, "byHand", 2_240_000, "5 รายการ"],
     [W.groups.adjust, "added", 300_000, "5 ครั้ง"],
     [W.groups.adjust, "deducted", 50_000, "1 ครั้ง"],
-    [W.groups.waiting, "pendingDeposits", 2, null],
-    [W.groups.waiting, "pendingWithdrawals", 1, null],
+    [W.groups.waiting, "pendingDeposits", 4, null],
+    [W.groups.waiting, "pendingWithdrawals", 3, null],
   ]);
   expect(t.figures?.find((f) => f.key === "net")?.signed).toBe(true);
 });
@@ -89,7 +96,8 @@ test("every money query is of the period and leaves simulated members out", asyn
 test("a past day: no figures for what waits now, and nothing asked about it", async () => {
   const t = await cashSummary(today, today.endMs + 3_600_000, R);
   expect(t.figures?.some((f) => f.group === W.groups.waiting)).toBe(false);
-  expect(asked.some((a) => a.sql.includes("status = 'pending'"))).toBe(false);
+  expect(depositsWaiting).not.toHaveBeenCalled();
+  expect(withdrawalsWaiting).not.toHaveBeenCalled();
 });
 
 test("a day with nothing: zeros, no rows, no staff to look up", async () => {
@@ -98,4 +106,6 @@ test("a day with nothing: zeros, no rows, no staff to look up", async () => {
   expect(t.figures?.filter((f) => f.kind === "baht").every((f) => f.value === 0)).toBe(true);
   expect(t.rows).toEqual([]);
   expect(asked.some((a) => a.sql.includes("FROM employees"))).toBe(false);
+  // The table says why it is empty while money came in by itself.
+  expect(t.empty).toBe(W.noStaff);
 });

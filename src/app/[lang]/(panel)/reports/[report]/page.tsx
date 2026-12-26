@@ -127,7 +127,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
           {shown === 0 && (
             <tr>
               <td colSpan={table.columns.length} className="px-3 py-8 text-center text-ink-3">
-                {filtered ? rp.filter.none : rp.empty}
+                {filtered ? rp.filter.none : (table.empty ?? rp.empty)}
               </td>
             </tr>
           )}
