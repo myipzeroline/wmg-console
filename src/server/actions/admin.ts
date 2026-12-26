@@ -173,7 +173,8 @@ export async function adjustCreditAction(userId: number, units: number, note: st
   const into = await guarded(
     userId,
     async (guard) => {
-      if (guard.bound) return "bound" as const;
+      // Bound only because a game could not be read is said so (try again), not "lift the condition".
+      if (guard.bound) return guard.credit === null ? ("silent" as const) : ("bound" as const);
       const to = await giveCredit(guard, userId, amount, "adjust", { ref, note: reason, actorId: g.viewer.id });
       // Credit added through the back office earns points like a deposit (a deduction takes none back).
       earned = await awardPoints(userId, amount, "topup", { ref, note: reason, actorId: g.viewer.id, now: guard.now });
@@ -183,6 +184,7 @@ export async function adjustCreditAction(userId: number, units: number, note: st
     { now },
   );
   if (into === "bound") return { ok: false, error: g.e.admin.adjustBound };
+  if (into === "silent") return { ok: false, error: g.e.admin.adjustGamesSilent };
   const message = fmt(g.e.admin.adjusted, { credits: formatCredits(amount, { sign: true }), dollars });
   return done(earned > 0 ? `${message} ${fmt(g.e.admin.pointsEarned, { n: earned.toLocaleString("en-US") })}` : message);
 }
@@ -228,9 +230,8 @@ export async function staffDepositAction(
   const r = await staffDeposit(userId, amount, { promotionId, bankAccountId, qrDepositId, notQr: input?.notQr === true, key, note, actorId: g.viewer.id, ip: g.ip });
   if (!r.ok) return { ok: false, error: r.error };
   const vars = { credits: formatCredits(amount), dollars: money(amount), bonus: formatCredits(r.bonus) };
-  const message = r.held
-    ? g.e.admin.staffDepositHeld
-    : r.noBonus === "line"
+  const message =
+    r.noBonus === "line"
       ? g.e.admin.staffDepositNoBonusLine
       : r.noBonus === "unknown"
         ? g.e.admin.staffDepositNoBonusUnknown

@@ -477,6 +477,8 @@ export const people: typeof th = {
       "tournament.pay": "ຈ່າຍລາງວັນທົວນາເມັນ",
       "tournament.skip": "ຂ້າມລາງວັນທົວນາເມັນ",
       "deposit.approve": "ອະນຸມັດຝາກ",
+      "deposit.staff": "ເຕີມເຄຣດິດແບບຝາກ (ພະນັກງານ)",
+      "deposit.nobonus": "ຝາກເຂົ້າແຕ່ບໍ່ໄດ້ໂບນັດ (ລະບົບກັນເຄຣດິດ)",
       "games.sync": "ຊິງຄ໌ລາຍການເກມ",
       "games.product": "ເປີດ/ປິດຄ່າຍເກມ",
       "games.logo": "ແກ້ໂລໂກ້ຄ່າຍເກມ",

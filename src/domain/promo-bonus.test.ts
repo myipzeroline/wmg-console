@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { depositPreview, promoBonus, staffDepositProblem } from "./promo-bonus";
+import { depositAmountProblem, depositPreview, promoBonus, staffDepositProblem } from "./promo-bonus";
 
 // Stored units: hundredths of a credit (500 credits = 50000).
 const firstDeposit = { bonusPercent: 20, maxBonus: 500_00, turnoverX: 3, withdrawCapX: 5 };
@@ -53,5 +53,18 @@ describe("a deposit staff credit by hand", () => {
   test("money for the member's own QR deposit takes that deposit's account: none is chosen", () => {
     expect(staffDepositProblem({ ...ok, accountId: null, qrLinked: true }, limits)).toBeNull();
     expect(staffDepositProblem({ ...ok, accountId: 1, qrLinked: true }, limits)).toBe("account");
+  });
+});
+
+describe("the amount of a deposit staff credit by hand, checked as it is typed", () => {
+  const limits = { min: 10_00, max: 100_000_00 };
+
+  test("whole cents within the deposit limits; else why not", () => {
+    expect(depositAmountProblem(500_00, limits)).toBeNull();
+    expect(depositAmountProblem(500_10, limits)).toBeNull();
+    expect(depositAmountProblem(500_05, limits)).toBe("amount");
+    expect(depositAmountProblem(0, limits)).toBe("amount");
+    expect(depositAmountProblem(9_90, limits)).toBe("range");
+    expect(depositAmountProblem(100_000_10, limits)).toBe("range");
   });
 });

@@ -95,6 +95,13 @@ type DepositRow = {
  * payment), and money in from LINE no deposit took, newest first. It opens on what waits to be checked while
  * anything does. Staff check, credit, refuse and match from the list itself.
  */
+/** Whether deposits have the column of what staff typed with one they credited by hand (migration 43); once true, kept. */
+let staffNotesSeen = false;
+async function staffNotesReady(): Promise<boolean> {
+  if (!staffNotesSeen) staffNotesSeen = await tolerateMissingColumn(async () => (await q("SELECT staff_note FROM deposits LIMIT 0"), true), false);
+  return staffNotesSeen;
+}
+
 export async function getDepositsPage(params: Params) {
   const viewer = await requireEmployee("finance.view");
   await io();
@@ -102,7 +109,7 @@ export async function getDepositsPage(params: Params) {
   // What waits, counted as the menu counts it.
   const [toCheck, awaiting] = await Promise.all([depositsWaiting(), depositsAwaiting(now)]);
   const filter = parseMoneyList(params, DEPOSIT_VIEWS, toCheck > 0 ? "review" : "all", now);
-  const w = depositWhere(filter);
+  const w = depositWhere(filter, { staffNotes: await staffNotesReady() });
   const keys = await pageOf(
     [
       ...(w.deposits
@@ -164,7 +171,8 @@ export async function getDepositsPage(params: Params) {
       blocked: blocked.has(Number(d.user_id)),
       status: d.status,
       /** how the money came in: a QR payment, matched from the bank's LINE message, or checked by staff */
-      channel: gateway ? ("qr" as const) : d.n_id !== null ? ("line" as const) : ("bank" as const),
+      // A deposit staff credited by hand from the member page (not a QR deposit of the member's) says so.
+      channel: gateway ? ("qr" as const) : d.n_id !== null ? ("line" as const) : staffNotes.has(Number(d.id)) ? ("staff" as const) : ("bank" as const),
       amount: Number(d.amount),
       /** what the member typed, when it differs from the deposit (never counted) */
       typed: d.requested_amount !== null && Number(d.requested_amount) !== Number(d.amount) ? Number(d.requested_amount) : null,

@@ -474,6 +474,8 @@ export const people: typeof th = {
       "block.add": "အဖွဲ့ဝင် အချက်အလက် ပိတ်ပင်ခြင်း",
       "block.remove": "ပိတ်ပင်မှု ဖယ်ရှားခြင်း",
       "deposit.approve": "ငွေသွင်း အတည်ပြုခဲ့",
+      "deposit.staff": "ငွေသွင်းအဖြစ် ကိုယ်တိုင်ထည့်ခဲ့",
+      "deposit.nobonus": "ဆုကြေးမပါဘဲ ငွေသွင်းထည့်ခဲ့ (ခရက်ဒစ်ကာကွယ်ရေး)",
       "settings.activities": "ပွိုင့် လှုပ်ရှားမှု ပြင်ဆင်ခြင်း",
       "tournament.settle": "ပြိုင်ပွဲ ရလဒ်ချုပ်",
       "tournament.pay": "ပြိုင်ပွဲဆု ပေး",

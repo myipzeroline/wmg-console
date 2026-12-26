@@ -9,7 +9,7 @@ import { Card, CreditChange, CreditMoney } from "@/components/ui/primitives";
 import { creditsChangeText, creditsText, money } from "@/domain/confirm";
 import { cleanAdjustInput, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
 import { pointsFor, type PointRule } from "@/domain/points";
-import { depositPreview } from "@/domain/promo-bonus";
+import { depositAmountProblem, depositPreview } from "@/domain/promo-bonus";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatStamp } from "@/i18n/format";
 import { cn } from "@/lib/cn";
@@ -113,6 +113,8 @@ export function MemberAdjust({
   const belowPromoMin = promo !== null && delta !== null && delta < promo.minDeposit;
   const overLine = promo !== null && deposit?.line !== null && deposit?.line !== undefined && balance >= deposit.line;
   const bonus = preview && !belowPromoMin && !overLine ? preview.bonus : 0;
+  // A deposit's amount is checked as it is typed: whole cents within the site's deposit limits.
+  const amountProblem = depositing && delta !== null ? depositAmountProblem(delta, deposit) : null;
   // Credit added or deposited by hand is refused while the member is under a condition (the server says so too).
   const blocked = bound && credit && mode !== "deduct";
   const before = credit ? balance : points;
@@ -123,7 +125,8 @@ export function MemberAdjust({
   const qrChosen = typeof source === "number" ? qrOpen.find((d) => d.id === source) : undefined;
   const sourceReady = qrOpen.length === 0 || source !== null;
   const accountReady = !depositing || qrChosen !== undefined || deposit.accounts.length === 0 || accountChoice !== "";
-  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked;
+  // Below the promotion's own minimum the server refuses the whole deposit: it can't be saved with it.
+  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked && !amountProblem && !(depositing && belowPromoMin);
   const account = depositing && accountChoice !== "" && accountChoice !== "gateway" ? deposit.accounts.find((a) => String(a.id) === accountChoice) : undefined;
   const qrText = (d: { at: number; amount: number; status: string }) =>
     fmt(m.depositQrItem, {
@@ -297,6 +300,13 @@ export function MemberAdjust({
             // What the credit typed is in dollars, as it is typed; the rate until then.
             <p id={`adjust-dollars-${userId}`} aria-live="polite" className="tnum -mt-1 text-right text-xs text-ink-3">
               {delta !== null ? fmt(m.inDollars, { amount: money(Math.abs(delta)) }) : fmt(m.rate, { n: CREDITS_PER_DOLLAR })}
+            </p>
+          )}
+          {amountProblem && (
+            <p role="alert" className="tnum -mt-1 text-right text-xs text-danger">
+              {amountProblem === "amount"
+                ? t.errors.admin.staffDepositAmount
+                : fmt(t.errors.admin.staffDepositRange, { min: formatCredits(deposit!.min), max: formatCredits(deposit!.max) })}
             </p>
           )}
         </div>

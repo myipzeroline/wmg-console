@@ -125,7 +125,7 @@ function DepositRow({ no, r, d, t, manage }: { no: number; r: Deposit; d: Deposi
                   { label: dp.toPay, value: <Money satang={r.toPay} />, strong: true },
                   ...(r.amount !== r.toPay ? [{ label: dp.received, value: <Money satang={r.amount} /> }] : []),
                 ]
-              : [{ label: dp.requested, value: <Money satang={r.amount} />, strong: true }]),
+              : [{ label: r.channel === "staff" ? dp.credited : dp.requested, value: <Money satang={r.amount} />, strong: true }]),
             ...(r.received !== null ? [{ label: dp.received, value: <Money satang={r.received} /> }] : []),
             ...(r.bonus > 0 ? [{ label: dp.bonus, value: <Money satang={r.bonus} /> }] : []),
             // Credited by staff by hand: what they typed with it (the bank's reference).

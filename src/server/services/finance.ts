@@ -1,7 +1,7 @@
 import "server-only";
 import { fmt } from "@/i18n/format";
 import { errorsT } from "@/i18n/server";
-import { formatBaht } from "@/core/rules/money";
+import { formatCredits } from "@/lib/credits";
 import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, tx } from "@/server/db";
 import { audit } from "./audit";
 import { bankMove, payoutAccounts } from "./banks";
@@ -148,18 +148,20 @@ export async function lastDepositAt(userId: number, exceptId = 0): Promise<numbe
 async function promotionProblem(userId: number, promotionId: number, amount: number, deposit?: { id: number; createdAt: number }): Promise<string | null> {
   const e = await errorsT();
   const p = await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", promotionId);
-  if (!p || !p.active) return e.wallet.promoClosed;
-  if (p.bonus_percent <= 0) return e.wallet.promoNoBonus;
-  if (amount < p.min_deposit) return fmt(e.wallet.promoMin, { amount: formatBaht(p.min_deposit, { decimals: "auto" }) });
+  // In staff's words (a staff deposit shows them; an approval only needs to know there is one), amounts in credits.
+  const r = e.admin.promoRule;
+  if (!p || !p.active) return r.closed;
+  if (p.bonus_percent <= 0) return r.noBonus;
+  if (amount < p.min_deposit) return fmt(r.min, { credits: formatCredits(p.min_deposit) });
   if (p.once_per_user && (await q1("SELECT 1 FROM promotion_claims WHERE user_id = ? AND promotion_id = ?", userId, promotionId))) {
-    return e.wallet.promoUsed;
+    return r.used;
   }
   const away = Number(p.away_days ?? 0);
-  if (away > 0 && !isComeback(await lastDepositAt(userId, deposit?.id), deposit?.createdAt ?? Date.now(), away)) return fmt(e.wallet.promoAway, { days: away });
+  if (away > 0 && !isComeback(await lastDepositAt(userId, deposit?.id), deposit?.createdAt ?? Date.now(), away)) return fmt(r.away, { days: away });
   // Happy hour, birthday and streak promotions (migration 35), judged as of when the member made the deposit
   const at = deposit?.createdAt ?? Date.now();
   const hours = timeWindow(p.window_from, p.window_to);
-  if (hours && !windowOpen(hours, at)) return fmt(e.wallet.promoHours, { from: clockText(hours.from), to: clockText(hours.to) });
+  if (hours && !windowOpen(hours, at)) return fmt(r.hours, { from: clockText(hours.from), to: clockText(hours.to) });
   const streak = Number(p.streak_days ?? 0);
   if (isBirthdayScope(p.birthday) || streak > 0) {
     const claimed = await lastClaimAt(userId, promotionId, deposit?.id);
@@ -171,11 +173,11 @@ async function promotionProblem(userId: number, promotionId: number, amount: num
         claimed,
         at,
       );
-      if (problem) return { noBirthday: e.wallet.promoNoBirthday, notNow: e.wallet.promoNotBirthday, tooLate: e.wallet.promoBirthdayLate, claimed: e.wallet.promoBirthdayUsed }[problem];
+      if (problem) return { noBirthday: r.noBirthday, notNow: r.notBirthday, tooLate: r.birthdayLate, claimed: r.birthdayUsed }[problem];
     }
     if (streak > 0) {
       const problem = streakProblem(streak, await depositDays(userId, at - streak * DAY, deposit?.id), claimed, at);
-      if (problem) return problem === "short" ? fmt(e.wallet.promoStreakShort, { days: streak }) : e.wallet.promoStreakUsed;
+      if (problem) return problem === "short" ? fmt(r.streakShort, { days: streak }) : r.streakUsed;
     }
   }
   return null;
@@ -251,7 +253,8 @@ export async function staffDeposit(
   const now = o.now ?? Date.now();
   const note = o.note.trim().slice(0, 120);
   const work = async (guard: Guard): Promise<DepositCredited | Fail> => {
-    if (guard.bound) return { ok: false as const, error: e.admin.adjustBound };
+    // Bound only because a game could not be read: said so, rather than sending staff to lift the condition.
+    if (guard.bound) return { ok: false as const, error: guard.credit === null ? e.admin.adjustGamesSilent : e.admin.adjustBound };
     const qrId = o.qrDepositId ?? null;
     if (qrId !== null) {
       // The member's own QR deposit, locked: credited itself with what arrived, so the gateway never pays it again.

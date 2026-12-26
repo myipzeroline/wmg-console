@@ -97,6 +97,11 @@ describe("the deposits list as SQL", () => {
   test("simulated members are never listed", () => {
     expect(depositWhere(list({})).deposits?.sql).toContain("u.is_simulated = 0");
   });
+
+  test("the reference staff typed with a deposit they credited by hand is searched, once the column exists", () => {
+    expect(depositWhere(list({ view: "all", q: "ABA 777" }), { staffNotes: true }).deposits?.sql).toContain("d.staff_note LIKE ?");
+    expect(depositWhere(list({ view: "all", q: "ABA 777" })).deposits?.sql).not.toContain("staff_note");
+  });
 });
 
 describe("the withdrawals list as SQL", () => {

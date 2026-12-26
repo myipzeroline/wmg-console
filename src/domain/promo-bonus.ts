@@ -28,6 +28,12 @@ export function depositPreview(
 
 export type StaffDepositProblem = "amount" | "range" | "account" | "note";
 
+/** Why this amount can't be a deposit, or null: a positive amount in whole cents (at the site's rate) within the limits. */
+export function depositAmountProblem(units: number, limits: { min: number; max: number }): "amount" | "range" | null {
+  if (!Number.isSafeInteger(units) || units <= 0 || !isWholeCents(units)) return "amount";
+  return units < limits.min || units > limits.max ? "range" : null;
+}
+
 /**
  * Why a deposit staff credit by hand can't be saved, or null: a positive amount in whole cents (lib/credits, at the
  * site's rate), within the site's deposit limits; where the money came in: for the member's own QR deposit
@@ -39,8 +45,8 @@ export function staffDepositProblem(
   v: { units: number; accountId: number | null; viaGateway: boolean; qrLinked: boolean; note: string },
   limits: { min: number; max: number; accounts: readonly number[] },
 ): StaffDepositProblem | null {
-  if (!Number.isSafeInteger(v.units) || v.units <= 0 || !isWholeCents(v.units)) return "amount";
-  if (v.units < limits.min || v.units > limits.max) return "range";
+  const amount = depositAmountProblem(v.units, limits);
+  if (amount) return amount;
   const chosen = v.accountId !== null;
   if (chosen && !limits.accounts.includes(v.accountId!)) return "account";
   if (v.qrLinked || v.viaGateway ? chosen : limits.accounts.length > 0 && !chosen) return "account";

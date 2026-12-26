@@ -478,6 +478,8 @@ export const people: typeof th = {
       "tournament.pay": "Paid a tournament prize",
       "tournament.skip": "Skipped a tournament prize",
       "deposit.approve": "Approved deposit",
+      "deposit.staff": "Credited a deposit by hand",
+      "deposit.nobonus": "Deposit credited without its bonus (credit guard)",
       "games.sync": "Sync games",
       "games.product": "Turn provider on/off",
       "games.logo": "Changed a provider's logo",

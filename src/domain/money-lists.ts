@@ -167,7 +167,11 @@ const exactly = (s: MoneySearch | null) => s !== null && s.text === "" && (s.id 
  * read no more). null: nothing for this view. The waiting views ignore the period (nothing waiting may hide), and so
  * does a deposit's number.
  */
-export function depositWhere(f: MoneyList<DepositView>): { deposits: Where | null } {
+/**
+ * The deposits list over deposits `d`, members `u` and bank notices `n`. `staffNotes`: the column of what staff typed
+ * with a deposit they credited by hand exists (migration 43), so a search reads it too.
+ */
+export function depositWhere(f: MoneyList<DepositView>, o: { staffNotes?: boolean } = {}): { deposits: Where | null } {
   const s = parseMoneySearch(f.search, "DP");
   const exact = exactly(s);
   const period = f.view !== "review" && !exact;
@@ -178,7 +182,7 @@ export function depositWhere(f: MoneyList<DepositView>): { deposits: Where | nul
       id: "d.id",
       refs: ["d.ref", "d.gateway_ref", "d.gateway_txn_id"],
       amount: ["d.amount"],
-      text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "n.from_name", "n.from_account"],
+      text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "n.from_name", "n.from_account", ...(o.staffNotes ? ["d.staff_note"] : [])],
     });
   return {
     deposits: dStatus === null ? null : join(["u.is_simulated = 0", dStatus || null, period ? inRange("d.created_at", f.range) : null, dSearch]),
