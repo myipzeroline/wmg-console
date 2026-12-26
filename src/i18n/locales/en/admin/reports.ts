@@ -70,6 +70,10 @@ export const reports: typeof th = {
     },
   },
   list: {
+    cashsummary: {
+      title: "Deposits and withdrawals summary",
+      description: "Today's money (or the period picked) on one page: deposits and withdrawals in all, deposits credited by themselves or approved by staff, withdrawals via a gateway or paid by staff by hand, the credit staff added and deducted, and each staff member's work",
+    },
     daily: {
       title: "Daily profit and loss",
       description: "Turnover, game results, member rewards, and money in and out, day by day",
@@ -115,6 +119,23 @@ export const reports: typeof th = {
     promoclaims: { title: "Promotions claimed", description: "Every promotion bonus a member took with a deposit: which promotion, the deposit, the bonus and the turnover owed" },
     vouchers: { title: "Coupons used", description: "Every coupon a member used: its code and its value" },
     commissions: { title: "Referral commission paid", description: "Commission paid to each referrer, per day of play, into their referral wallet" },
+  },
+  /** The day's money (server/data/cash-summary.ts). */
+  cashsummary: {
+    cols: { staff: "Staff", deposits: "Deposits approved", depositsN: "Deposits (times)", byHand: "Paid by hand", byHandN: "By hand (times)", gateway: "Sent via gateway", gatewayN: "Gateway (times)", added: "Credit added", addedN: "Added (times)", deducted: "Credit deducted", deductedN: "Deducted (times)" },
+    groups: { money: "Money in and out", deposits: "Deposits by how they came", withdrawals: "Withdrawals by how they were paid", adjust: "Staff credit adjustments", waiting: "Waiting now" },
+    deposits: "Deposits",
+    withdrawals: "Withdrawals",
+    net: "Deposits less withdrawals",
+    auto: "Deposits credited automatically",
+    byStaff: "Deposits approved by staff",
+    gateway: "Withdrawals via gateway",
+    byHand: "Withdrawals paid by hand",
+    added: "Credit added by staff",
+    deducted: "Credit deducted by staff",
+    pendingDeposits: "Deposits to check",
+    pendingWithdrawals: "Withdrawals to pay",
+    note: "Deposits and withdrawals count when they were approved or paid; simulated members are left out. A withdrawal a gateway paid in part and staff finished by hand is split by who paid what (counted under by hand). Credit adjustments count when staff made them. The table shows each staff member's work.",
   },
   daily: {
     cols: {

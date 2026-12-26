@@ -20,6 +20,7 @@ import { columnTotals } from "./report-sums";
 import { narrowed, recordList } from "./report-lists";
 import { anyOf, inRange, join, parseMoneySearch, type Where } from "@/domain/money-lists";
 import { filterChoices } from "./report-filters";
+import { cashSummary } from "./cash-summary";
 import { filterText, MEMBER_SEARCH, parseReportFilter, searchWhere, withinChoices, type ReportFilter } from "@/domain/report-filters";
 import { dailyFigures, entries, figure, people, times, topFigures } from "./reports-more";
 
@@ -760,6 +761,8 @@ async function tournament(r: DateRange, viewer: Employee, R: ReportsDict): Promi
 export async function buildReport(id: ReportId, range: DateRange, now: number, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const stats = () => rangeStats(range, now);
   switch (id) {
+    case "cashsummary":
+      return cashSummary(range, now, R);
     case "daily":
       return daily(range, await stats(), R);
     case "players":

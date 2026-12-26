@@ -6,6 +6,7 @@ import type { Permission } from "./permissions";
  * the admin dictionary (admin.reports); the builders in server/data/reports.ts and reports-more.ts.
  */
 export const REPORTS = [
+  "cashsummary",
   "daily",
   "monthly",
   "expenses",
@@ -54,7 +55,7 @@ export const isReportId = (v: unknown): v is ReportId => (REPORTS as readonly st
  * with the audit log, under the staff menu.
  */
 export const REPORT_MENUS = {
-  money: ["daily", "monthly", "expenses", "finance", "topmoney"],
+  money: ["cashsummary", "daily", "monthly", "expenses", "finance", "topmoney"],
   members: ["registrations", "sources", "signupsources", "referrers", "firstdeposits", "nodeposit", "turnover", "players", "memberedits", "signins"],
   promotions: ["promotions", "promoclaims", "vouchers", "rewards", "commissions", "weeklycashback"],
   activities: ["activities", "wheel", "checkins", "missions", "redemptions", "levelups", "welcome", "points", "tournament"],

@@ -7,9 +7,9 @@ test("every report sits in exactly one menu, and every menu's report exists", ()
   expect(new Set(placed).size).toBe(placed.length);
 });
 
-test("the menus: money, members, promotions, activities (each one's records, to check), games; the staff report with the audit log", () => {
+test("the menus: money (the day's money first), members, promotions, activities (each one's records, to check), games; the staff report with the audit log", () => {
   expect(REPORT_MENUS).toEqual({
-    money: ["daily", "monthly", "expenses", "finance", "topmoney"],
+    money: ["cashsummary", "daily", "monthly", "expenses", "finance", "topmoney"],
     members: ["registrations", "sources", "signupsources", "referrers", "firstdeposits", "nodeposit", "turnover", "players", "memberedits", "signins"],
     promotions: ["promotions", "promoclaims", "vouchers", "rewards", "commissions", "weeklycashback"],
     activities: ["activities", "wheel", "checkins", "missions", "redemptions", "levelups", "welcome", "points", "tournament"],

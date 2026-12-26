@@ -20,6 +20,8 @@ export interface ReportFigure {
   signed?: boolean;
   /** the line under the value, in the viewer's language ("58 รายการ") */
   sub?: string;
+  /** the section the figure is shown in, under this heading (figures of one group come one after another) */
+  group?: string;
 }
 
 export type Tone = "good" | "bad" | null;
