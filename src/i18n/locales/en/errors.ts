@@ -340,7 +340,6 @@ export const errors: typeof th = {
     gatewayCheckFail: "Could not connect: {error}",
     gatewayLogoSaved: "Logo saved",
     gatewayLogoRemoved: "Back to the built-in logo",
-    withdrawSlipRequired: "Attach the transfer slip first",
     withdrawRefRequired: "Enter the reference number from the slip (4–64 characters)",
     payoutInFlight: "This withdrawal is out with the payment gateway: wait for the result, so it is never paid twice",
     payoutPartial: "The gateway already paid part of it, so it cannot be rejected. Pay the rest yourself and record it",

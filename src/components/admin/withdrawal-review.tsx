@@ -1,7 +1,7 @@
 "use client";
 
-import { ImageUp, Send } from "lucide-react";
-import { useId, useState } from "react";
+import { Send } from "lucide-react";
+import { useState } from "react";
 import { useConfirm } from "@/components/admin/confirm";
 import { useRun } from "@/components/admin/forms";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ const box = "h-9 rounded-control border border-line-strong bg-surface px-2.5 tex
 
 /**
  * One pending withdrawal: send it through a payment gateway, record that staff paid it by hand (account,
- * the bank's reference and the slip, all required), or reject it (the member gets the money back).
+ * and the bank's reference, both required), or reject it (the member gets the money back).
  */
 export function WithdrawalReview({
   id,
@@ -48,8 +48,6 @@ export function WithdrawalReview({
   const [gatewayId, setGatewayId] = useState<number | null>(payout.gateways[0]?.id ?? null);
   const [from, setFrom] = useState<number | null>(payFrom[0]?.id ?? null);
   const [ref, setRef] = useState("");
-  const [slip, setSlip] = useState<File | null>(null);
-  const slipId = useId();
   const base: [string, string][] = [
     [k.member, summary.member],
     [k.amount, money(summary.amount)],
@@ -143,7 +141,7 @@ export function WithdrawalReview({
             const answer = await ask({
               title: rv.confirmHand,
               tone: "danger",
-              details: [...base, [rv.owed, money(payout.owed)], [rv.payFrom, fromLabel], [rv.transferRef, ref.trim() || "-"], [rv.slip, slip?.name ?? "-"]],
+              details: [...base, [rv.owed, money(payout.owed)], [rv.payFrom, fromLabel], [rv.transferRef, ref.trim() || "-"]],
               note: rv.handNote,
               confirmLabel: rv.saveByHand,
             });
@@ -151,7 +149,6 @@ export function WithdrawalReview({
             const form = new FormData();
             if (from !== null) form.set("paidFrom", String(from));
             form.set("transferRef", ref);
-            if (slip) form.set("slip", slip);
             run(() => payWithdrawalByHandAction(id, form), () => setHand(false));
           }}
         >
@@ -173,16 +170,8 @@ export function WithdrawalReview({
             <span className="text-ink-3">{rv.transferRef}</span>
             <input value={ref} onChange={(e) => setRef(e.target.value.slice(0, 64))} required minLength={4} className={`${box} tnum`} autoComplete="off" />
           </label>
-          <div className="flex flex-col gap-1 text-xs">
-            <span className="text-ink-3">{rv.slip}</span>
-            <label htmlFor={slipId} className={`${box} inline-flex cursor-pointer items-center gap-1.5 font-medium hover:bg-surface`}>
-              <ImageUp className="size-4" aria-hidden="true" />
-              <span className="truncate">{slip ? slip.name : rv.chooseSlip}</span>
-            </label>
-            <input id={slipId} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => setSlip(e.target.files?.[0] ?? null)} />
-          </div>
           <p className="text-xs text-ink-3">{rv.handNote}</p>
-          <Button type="submit" size="sm" loading={pending} disabled={!slip || ref.trim().length < 4} className="self-start">
+          <Button type="submit" size="sm" loading={pending} disabled={ref.trim().length < 4} className="self-start">
             {rv.saveByHand}
           </Button>
         </form>

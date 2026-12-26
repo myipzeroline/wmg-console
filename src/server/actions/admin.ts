@@ -726,8 +726,8 @@ export async function sendWithdrawalToGatewayAction(id: number, gatewayId: numbe
 }
 
 /**
- * Staff paid a withdrawal themselves: from which website account, the bank's reference number, and the
- * slip. Recorded with who and from which address; nothing of it can be edited afterwards.
+ * Staff paid a withdrawal themselves: from which website account, and the bank's reference number.
+ * Recorded with who and from which address; nothing of it can be edited afterwards.
  */
 export async function payWithdrawalByHandAction(id: number, formData: FormData): Promise<ActionResult> {
   const g = await gate("finance.withdraw");
@@ -736,15 +736,8 @@ export async function payWithdrawalByHandAction(id: number, formData: FormData):
   const from = Number(formData.get("paidFrom"));
   const paidFromId = isId(from) ? from : null;
   const transferRef = String(formData.get("transferRef") ?? "").slice(0, 100);
-  const file = formData.get("slip");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: g.e.admin.withdrawSlipRequired };
-  const saved = await saveImage(new Uint8Array(await file.arrayBuffer()), `wd-${id}`, { kind: "slip", ownerId: g.viewer.id, profile: "slip" });
-  if (!saved.ok) return { ok: false, error: saved.error };
-  const r = await approveWithdrawal(id, g.viewer.id, Date.now(), g.ip, paidFromId, { slip: saved.name, transferRef });
-  if (!r.ok) {
-    await removeImage(saved.name);
-    return { ok: false, error: r.error };
-  }
+  const r = await approveWithdrawal(id, g.viewer.id, Date.now(), g.ip, paidFromId, { transferRef });
+  if (!r.ok) return { ok: false, error: r.error };
   return done(g.e.admin.withdrawPaid);
 }
 

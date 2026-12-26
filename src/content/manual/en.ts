@@ -151,12 +151,12 @@ export const manual: Manual = {
           what: "Every member's withdrawal: the number, the status, the account to pay, how it was paid (a payment gateway or by hand), the amount asked and what was paid (the credits the member asked to withdraw show under the dollars to pay), and the times. Pay or refuse right from the row.",
           steps: [
             "The “To pay” tab has every withdrawal waiting; the page opens on it while anything waits. Check the name and number of the account to pay, the amount, and the member's history. The number on the “Withdrawals” menu is this tab's count, a payout still out at a payment gateway included; paid or refused ones no longer count.",
-            "Choose how to pay: the “Send via …” button (followed by the payment gateway's name) sends real money to the member's account at once and can't be undone; or “Pay by hand”: transfer in the banking app, then enter the account you paid from, the reference number from the slip, attach the slip picture, and press “Record as paid”.",
+            "Choose how to pay: the “Send via …” button (followed by the payment gateway's name) sends real money to the member's account at once and can't be undone; or “Pay by hand”: transfer in the banking app, then enter the account you paid from, the reference number from the slip, and press “Record as paid”.",
             "If the withdrawal can't be paid (for example the account doesn't match, or you suspect fraud), press “Reject” with a reason. The money goes back into the member's wallet by itself.",
             "Search by withdrawal number, member name or phone, account number, reference or amount.",
           ],
           careful: [
-            "A withdrawal paid by hand always needs the slip and the reference number. Once recorded it can't be changed.",
+            "A withdrawal paid by hand always needs the reference number. Once recorded it can't be changed.",
             "If sending through a payment gateway fails, check with the provider that the money hasn't left before you send again or pay by hand, so the member isn't paid twice.",
             "Full account numbers show only to staff who pay withdrawals.",
           ],
@@ -603,7 +603,7 @@ export const manual: Manual = {
       },
       {
         q: "A member withdrew but hasn't received the money",
-        a: "Open Withdrawals and search by name, phone or withdrawal number: the row shows its status and how it was paid. If it went through a payment gateway, check the provider's reference; if it was paid by hand, look at the attached slip. If the money really didn't go out, tell your supervisor.",
+        a: "Open Withdrawals and search by name, phone or withdrawal number: the row shows its status and how it was paid. If it went through a payment gateway, check the provider's reference; if it was paid by hand, look at the reference number recorded. If the money really didn't go out, tell your supervisor.",
       },
       {
         q: "A member can't withdraw: they are told to wager more first",

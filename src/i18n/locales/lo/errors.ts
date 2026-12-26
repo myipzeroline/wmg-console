@@ -340,7 +340,6 @@ export const errors: typeof th = {
     gatewayCheckFail: "ເຊື່ອມຕໍ່ບໍ່ໄດ້: {error}",
     gatewayLogoSaved: "ບັນທຶກໂລໂກ້ແລ້ວ",
     gatewayLogoRemoved: "ກັບໄປໃຊ້ໂລໂກ້ມາດຕະຖານແລ້ວ",
-    withdrawSlipRequired: "ແນບສະລິບການໂອນກ່ອນບັນທຶກ",
     withdrawRefRequired: "ໃສ່ເລກອ້າງອີງຈາກສະລິບ (4–64 ຕົວ)",
     payoutInFlight: "ລາຍການນີ້ກຳລັງສົ່ງຜ່ານຊ່ອງທາງຊຳລະເງິນ ລໍຜົນກ່ອນ (ປ້ອງກັນການຈ່າຍຊ້ຳ)",
     payoutPartial: "ຊ່ອງທາງຊຳລະເງິນຈ່າຍໄປບາງສ່ວນແລ້ວ ປະຕິເສດບໍ່ໄດ້ ໃຫ້ໂອນສ່ວນທີ່ເຫຼືອເອງແລ້ວບັນທຶກ",

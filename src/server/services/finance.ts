@@ -286,7 +286,7 @@ export interface WithdrawalRow {
   payout_at?: number | null;
   payout_paid?: number | null;
   payout_fee?: number | null;
-  /** staff's transfer slip (image reference) and the bank's reference number, for payments by hand */
+  /** for payments by hand: the bank's reference number, and the slip staff attached while one was asked for (older rows) */
   slip?: string | null;
   transfer_ref?: string | null;
   reviewed_ip?: string | null;
@@ -304,15 +304,14 @@ export async function approveWithdrawal(
   now = Date.now(),
   ip: string | null = null,
   paidFromId: number | null = null,
-  proof: { slip: string | null; transferRef: string } = { slip: null, transferRef: "" },
+  proof: { transferRef: string } = { transferRef: "" },
 ): Promise<{ ok: true; ref: string } | Fail> {
   const e = await errorsT();
   const accounts = await payoutAccounts();
   if (accounts.length > 0 && paidFromId === null) return { ok: false, error: e.admin.payFromRequired };
   if (paidFromId !== null && !accounts.some((a) => a.id === paidFromId)) return { ok: false, error: e.admin.payFromInvalid };
-  // Paying by hand leaves a trail staff cannot edit later: the bank's slip and its reference number.
+  // Paying by hand leaves a trail staff cannot edit later: the bank's reference number.
   const transferRef = proof.transferRef.trim().replace(/\s+/g, " ");
-  if (!proof.slip) return { ok: false, error: e.admin.withdrawSlipRequired };
   if (transferRef.length < 4 || transferRef.length > 64) return { ok: false, error: e.admin.withdrawRefRequired };
   return tx(async () => {
     const w = await q1<WithdrawalRow>("SELECT * FROM withdrawals WHERE id = ? FOR UPDATE", id);
@@ -323,18 +322,17 @@ export async function approveWithdrawal(
     const ref = w.ref || ((await numberRequest("WD", id)) ?? legacyRef("WD", id));
     await run(
       `UPDATE withdrawals SET status = 'approved', reviewed_at = ?, reviewed_by = ?, paid_from_id = ?, payout_method = 'manual',
-         slip = ?, transfer_ref = ?, reviewed_ip = ? WHERE id = ?`,
+         transfer_ref = ?, reviewed_ip = ? WHERE id = ?`,
       now,
       actorId,
       paidFromId,
-      proof.slip,
       transferRef,
       ip?.slice(0, 45) ?? null,
       id,
     );
     if (paidFromId !== null) await bankMove(paidFromId, -owed, "withdrawal", ref, null, actorId, now);
     await queuePush(Number(w.user_id), "withdraw_ok", { amount: Number(w.amount) }, `withdraw_ok:${id}`, now);
-    await audit(actorId, "withdraw.approve", `withdrawal:${id}`, { amount: w.amount, paidByHand: owed, paidFrom: paidFromId, transferRef, slip: proof.slip }, now, ip);
+    await audit(actorId, "withdraw.approve", `withdrawal:${id}`, { amount: w.amount, paidByHand: owed, paidFrom: paidFromId, transferRef }, now, ip);
     return { ok: true as const, ref };
   });
 }

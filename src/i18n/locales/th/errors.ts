@@ -339,7 +339,6 @@ export const errors = {
     gatewayCheckFail: "เชื่อมต่อไม่ได้: {error}",
     gatewayLogoSaved: "บันทึกโลโก้แล้ว",
     gatewayLogoRemoved: "กลับไปใช้โลโก้มาตรฐานแล้ว",
-    withdrawSlipRequired: "แนบสลิปการโอนก่อนบันทึก",
     withdrawRefRequired: "กรอกเลขอ้างอิงจากสลิป (4–64 ตัว)",
     payoutInFlight: "รายการนี้อยู่ระหว่างส่งผ่าน Payment Gateway รอผลก่อน (ป้องกันการจ่ายซ้ำ)",
     payoutPartial: "Payment Gateway จ่ายไปบางส่วนแล้ว ปฏิเสธไม่ได้ ให้โอนส่วนที่เหลือเองแล้วบันทึก",
