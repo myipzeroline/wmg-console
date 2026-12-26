@@ -79,3 +79,18 @@ test("a word on the last line when the filter had more rows than one file holds"
   const all = await lines(await get());
   expect(all.at(-1)).toBe('"ไฟล์นี้มี 50,000 แถวแรกจากทั้งหมด 50,001 แถว เลือกช่วงให้สั้นลงเพื่อดาวน์โหลดครบ"');
 });
+
+test("the ledger page: turning to page 2 of the same filter doesn't count its totals again", async () => {
+  const { getLedger } = await import("@/server/data/ledger");
+  let counted = 0;
+  answer = (sql) => {
+    if (sql.includes("COUNT(*)")) {
+      counted++;
+      return [SUMMARY];
+    }
+    return ROWS;
+  };
+  await getLedger({ from: "2026-12-20", to: "2026-12-26", q: "page-turn" });
+  await getLedger({ from: "2026-12-20", to: "2026-12-26", q: "page-turn", page: "2" });
+  expect(counted).toBe(1);
+});

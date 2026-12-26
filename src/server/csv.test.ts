@@ -81,3 +81,8 @@ test("labels, periods and sub-lines that start like a formula never run in a spr
   });
   expect(lines(csv).slice(1)).toEqual(["", "สรุป,'=HYPERLINK(1),'+1", "'@x,1,'-2", "'=cmd"]);
 });
+
+test("money keeps the screen's third decimal when an amount has one (a tenth of a cent), two decimals otherwise", () => {
+  const csv = toCsv(columns, [{ at, name: "Dara", amount: 1_255 }, { at, name: "Sok", amount: 1_250 }, { at, name: "Vi", amount: -1_001 }], "USD");
+  expect(lines(csv).slice(1).map((l) => l.split(",").at(-1))).toEqual(["1.255", "1.25", "-1.001"]);
+});

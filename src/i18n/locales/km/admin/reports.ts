@@ -35,6 +35,8 @@ export const reports: typeof th = {
     gained: "ពិន្ទុដែលទទួលបាន",
     spent: "ពិន្ទុដែលបានប្រើ ឬត្រូវកាត់",
     rounds: "{n} ជុំ",
+    shownTop: "តារាងបង្ហាញ {n} ចំណាត់ថ្នាក់ដំបូង",
+    ofTop: "{n} ចំណាត់ថ្នាក់ដំបូង",
   },
   list: {
     daily: {

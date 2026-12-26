@@ -603,6 +603,8 @@ export const content: typeof th = {
       phone: "ဖုန်းနံပါတ်",
       way: "ဦးတည်ရာ",
       message: "ဂိမ်း၏ စာ",
+      /** the CSV's column of what each move moved when it went through (blank otherwise), totalled */
+      done: "အောင်မြင်သော ပမာဏ",
       views: { all: "အားလုံး", in: "ဂိမ်းထဲသို့", out: "ဂိမ်းထဲမှ", problems: "တစ်ဆို့ သို့မဟုတ် မအောင်မြင်" },
       kpi: { in: "ဂိမ်းထဲသို့ လွှဲငွေ", out: "ဂိမ်းထဲမှ လွှဲငွေ", net: "ဂိမ်းထဲ ကျန်ငွေ (အသားတင်)", netHint: "လွှဲထည့်ငွေ နုတ် လွှဲထုတ်ငွေ၊ အောင်မြင်သည်များသာ", moves: "လွှဲမှု အရေအတွက်", members: "အဖွဲ့ဝင် {n}", bets: "ကစားငွေ", houseWin: "ဝက်ဘ်ဆိုက်အမြတ်" },
       movesTitle: "ငွေလွှဲမှုများ",

@@ -34,6 +34,8 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
     { key: "username", label: tg.member.username, kind: "text" },
     { key: "way", label: tg.report.way, kind: "text" },
     { key: "amount", label: c.amount, kind: "baht" },
+    // What went through: the moves that failed or are still waiting moved nothing; its total is what stayed in the game.
+    { key: "done", label: tg.report.done, kind: "baht", total: true },
     { key: "status", label: c.status, kind: "text" },
     { key: "by", label: c.by, kind: "text" },
     { key: "order", label: c.order, kind: "text" },
@@ -46,6 +48,7 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
     username: m.username,
     way: m.amount > 0 ? tg.into : tg.outOf,
     amount: m.amount,
+    done: m.status === "done" ? m.amount : null,
     status: tg.status[m.status],
     by: [m.reason === "member" ? tg.by.member : m.reason === "close" ? tg.by.close : tg.by.staff, m.staff].filter(Boolean).join(" · "),
     order: m.orderId,
@@ -54,8 +57,8 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
   const f = d.filter;
   const slug = TRANSFER_REPORT_SLUG[product];
   await audit(viewer.id, "report.export", slug, { ...rangeEnds(f.range), view: f.view, q: f.search || undefined, rows: rows.length });
-  // The file ends as the report's strip reads, over the whole filter: money moved in and out, what stayed in the game, how many moves.
-  // (The play per day is its own table on the page, from the game's reports, and is not part of this file.)
+  // The file ends as the report's strip reads, over the whole filter: money moved in and out, what stayed in the game, how many moves,
+  // and the play from the game's reports (over the period's whole days) when they can be read.
   const rp = t.admin.reports;
   const k = tg.report.kpi;
   const s = d.totals;
@@ -64,8 +67,16 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
     { key: "out", label: k.out, value: s.out, kind: "baht" },
     { key: "net", label: k.net, value: s.net, kind: "baht", signed: true },
     { key: "moves", label: k.moves, value: s.moves, kind: "int" },
+    ...(d.reports
+      ? ([
+          { key: "bets", label: k.bets, value: d.play.bets, kind: "baht" },
+          { key: "house", label: k.houseWin, value: d.play.houseWin, kind: "baht", signed: true, ...(f.range.whole ? {} : { sub: fmt(tg.report.playPartDays, { game: d.name }) }) },
+        ] satisfies ReportFigure[])
+      : []),
   ];
   const csv = toCsv(columns, rows, rp.bahtUnit, {
+    totals: { done: s.net },
+    totalLabel: rp.total,
     summary: {
       word: rp.summary,
       title: fmt(tg.report.title, { game: d.name }),

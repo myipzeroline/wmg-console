@@ -54,6 +54,20 @@ export const times = (R: ReportsDict, n: number) => fmt(R.sum.times, { n: format
 export const share = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : null);
 
 /**
+ * A top list's figures (top players, top depositors): how many there are in the whole period (the line under it
+ * says the table shows only the top when it does), then the money tiles of the table's members, each saying
+ * so when they are only the top's.
+ */
+export function topFigures(R: ReportsDict, who: { key: string; label: string }, everyone: number, shown: number, money: ReportFigure[]): ReportFigure[] {
+  const capped = everyone > shown;
+  const top = fmt(R.sum.ofTop, { n: formatNumber(shown) });
+  return [
+    figure(who.key, who.label, everyone, "int", { sub: capped ? fmt(R.sum.shownTop, { n: formatNumber(shown) }) : undefined }),
+    ...money.map((f) => (capped ? { ...f, sub: f.sub ? `${top} · ${f.sub}` : top } : f)),
+  ];
+}
+
+/**
  * The daily and monthly reports' figures from their column totals: money in and out and the difference, play,
  * and the website's results (signed).
  */
@@ -137,7 +151,10 @@ export async function expenses(r: DateRange, s: RangeStats, R: ReportsDict): Pro
   const by = new Map(rows.map((x) => [x.type, x]));
   const label = R.t.ledger.tx as Record<string, string>;
   const total = sum(rows, (x) => Number(x.total ?? 0));
+  const items = sum(rows, (x) => Number(x.n ?? 0));
   return {
+    // Without deposits there is no share of them: the totals row leaves it empty, as the rows and the headline do.
+    totals: { items, amount: total, ...(deposits > 0 ? { share: total / deposits } : {}) },
     columns: [
       { key: "type", label: c.type, kind: "text" },
       { key: "items", label: c.items, kind: "int", total: true },
@@ -147,7 +164,7 @@ export async function expenses(r: DateRange, s: RangeStats, R: ReportsDict): Pro
       { key: "share", label: c.share, kind: "pct", total: true },
     ],
     figures: [
-      figure("expenses", R.sum.expenses, total, "baht", { sub: entries(R, sum(rows, (x) => Number(x.n ?? 0))) }),
+      figure("expenses", R.sum.expenses, total, "baht", { sub: entries(R, items) }),
       figure("deposits", R.sum.depositsInPeriod, deposits, "baht"),
       figure("share", c.share, deposits > 0 ? total / deposits : null, "pct"),
     ],
@@ -174,16 +191,19 @@ export async function topMoney(r: DateRange, viewer: Employee, R: ReportsDict): 
   const view = contactView(viewer);
   // By when they were approved. A deposit is approved within days of being made, a withdrawal within weeks:
   // those bounds keep the reads on the time index.
-  const top = await q<{ user_id: number; name: string; phone: string | null; n: number; total: number; last: number }>(
-    `SELECT d.user_id, u.name, u.phone, COUNT(*) AS n, SUM(d.amount) AS total, MAX(d.reviewed_at) AS last
-     FROM deposits d JOIN users u ON u.id = d.user_id
-     WHERE d.created_at >= ? AND d.created_at < ? AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ? AND u.is_simulated = 0
-     GROUP BY d.user_id, u.name, u.phone ORDER BY total DESC, d.user_id LIMIT 100`,
-    r.startMs - 7 * DAY_MS,
-    r.endMs,
-    r.startMs,
-    r.endMs,
-  );
+  const approved = "d.created_at >= ? AND d.created_at < ? AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ? AND u.is_simulated = 0";
+  const bounds = [r.startMs - 7 * DAY_MS, r.endMs, r.startMs, r.endMs];
+  const [top, [depositors]] = await Promise.all([
+    q<{ user_id: number; name: string; phone: string | null; n: number; total: number; last: number }>(
+      `SELECT d.user_id, u.name, u.phone, COUNT(*) AS n, SUM(d.amount) AS total, MAX(d.reviewed_at) AS last
+       FROM deposits d JOIN users u ON u.id = d.user_id
+       WHERE ${approved}
+       GROUP BY d.user_id, u.name, u.phone ORDER BY total DESC, d.user_id LIMIT 100`,
+      ...bounds,
+    ),
+    // Every member who deposited in the period, beyond the 100 listed.
+    q<{ n: number }>(`SELECT COUNT(DISTINCT d.user_id) AS n FROM deposits d JOIN users u ON u.id = d.user_id WHERE ${approved}`, ...bounds),
+  ]);
   const ids = top.map((x) => Number(x.user_id));
   const out = ids.length
     ? await q<{ user_id: number; n: number; total: number }>(
@@ -212,12 +232,11 @@ export async function topMoney(r: DateRange, viewer: Employee, R: ReportsDict): 
       { key: "net", label: c.net, kind: "baht", total: true, signed: true },
       { key: "lastDeposit", label: c.lastDeposit, kind: "datetime" },
     ],
-    figures: [
-      figure("members", R.adjust.tiles.members, top.length, "int"),
+    figures: topFigures(R, { key: "members", label: R.adjust.tiles.members }, Math.max(Number(depositors?.n ?? 0), top.length), top.length, [
       figure("deposits", c.deposits, deposited, "baht", { sub: times(R, sum(top, (x) => Number(x.n))) }),
       figure("withdrawals", c.withdrawals, withdrawn, "baht", { sub: times(R, sum(out, (x) => Number(x.n))) }),
       figure("net", c.net, deposited - withdrawn, "baht", { signed: true }),
-    ],
+    ]),
     rows: top.map((x, i) => {
       const w = wd.get(Number(x.user_id));
       const deposits = Number(x.total);
@@ -793,9 +812,9 @@ const PERSON = [
  * A member's activity records of the period from one table (`x`, its members `u`), newest first, simulated
  * members left out, with what they add up to and how many members they are (`uid`).
  */
-function activity<T>(r: DateRange, limit: number, q: { select: string; from: string; order: string }, sums: string[], { distinct = [], column = "created_at" }: { distinct?: string[]; column?: string } = {}) {
+function activity<T>(r: DateRange, limit: number, list: { select: string; from: string; order: string }, sums: string[], { distinct = [], column = "created_at" }: { distinct?: string[]; column?: string } = {}) {
   return recordList<T & Who>(
-    { select: `${q.select}, u.name, u.phone, x.user_id AS uid`, from: q.from, where: `x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`, order: q.order, params: [r.startMs, r.endMs] },
+    { select: `${list.select}, u.name, u.phone, x.user_id AS uid`, from: list.from, where: `x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`, order: list.order, params: [r.startMs, r.endMs] },
     limit,
     { sums, distinct: ["uid", ...distinct] },
     { optional: noTable },

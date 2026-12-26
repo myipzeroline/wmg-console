@@ -35,6 +35,8 @@ export const reports: typeof th = {
     gained: "ແຕ້ມທີ່ໄດ້",
     spent: "ແຕ້ມທີ່ໃຊ້ ຫຼື ຖືກຫັກ",
     rounds: "{n} ຕາ",
+    shownTop: "ຕາຕະລາງສະແດງ {n} ອັນດັບທຳອິດ",
+    ofTop: "{n} ອັນດັບທຳອິດ",
   },
   list: {
     daily: {

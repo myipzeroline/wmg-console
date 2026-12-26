@@ -18,7 +18,7 @@ import type { ReportFigure } from "@/domain/report-figures";
 import { money } from "@/domain/confirm";
 import { columnTotals } from "./report-sums";
 import { recordList } from "./report-lists";
-import { dailyFigures, entries, figure, people, times } from "./reports-more";
+import { dailyFigures, entries, figure, people, times, topFigures } from "./reports-more";
 
 export { columnTotals } from "./report-sums";
 export { dailyFigures } from "./reports-more";
@@ -117,7 +117,7 @@ async function daily(r: DateRange, s: RangeStats, R: ReportsDict): Promise<Repor
 
 async function players(s: RangeStats, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
   const c = R.players.cols;
-  const top = await s.users({ bettorsOnly: true, sortBy: "bets", limit: 200 });
+  const [top, played] = await Promise.all([s.users({ bettorsOnly: true, sortBy: "bets", limit: 200 }), s.players()]);
   const people = await usersById(top.map((x) => x.u));
   const prefix = ambPrefix();
   const full = can(viewer, "members.contact");
@@ -133,13 +133,13 @@ async function players(s: RangeStats, viewer: Employee, R: ReportsDict): Promise
       { key: "withdrawals", label: c.withdrawals, kind: "baht", total: true },
     ],
     // The headline is the website's: what these members' play left it (their result turned round), signed.
-    figures: [
-      figure("players", R.daily.cols.players, top.length, "int"),
+    // Everyone who played is counted; when the table holds only the top, its money tiles say they are the top's.
+    figures: topFigures(R, { key: "players", label: R.daily.cols.players }, Math.max(played, top.length), top.length, [
       figure("turnover", c.turnover, all((x) => x.bets), "baht"),
       figure("web", R.providers.cols.houseWin, all((x) => x.houseWin), "baht", { signed: true }),
       figure("deposits", c.deposits, all((x) => x.dep), "baht"),
       figure("withdrawals", c.withdrawals, all((x) => x.wd), "baht"),
-    ],
+    ]),
     rows: top.map((x) => {
       const p = people.get(x.u);
       return {
@@ -366,9 +366,13 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
   };
 }
 
+/** The coupons the promotions report lists, most used first. */
+const VOUCHER_ROWS = 300;
+
 async function promotions(r: DateRange, R: ReportsDict): Promise<ReportTable> {
   const c = R.promotions.cols;
-  const [promos, vouchers] = await Promise.all([
+  // The coupons listed stop at 300 (most used first); what all coupons used in the period add up to is read apart.
+  const [promos, listed, [used]] = await Promise.all([
     q<{ title: string; active: number; claims: number; members: number; bonus: number | null }>(
       `SELECT p.title, p.active, COUNT(c.id) AS claims, COUNT(DISTINCT c.user_id) AS members, SUM(c.bonus) AS bonus
        FROM promotions p LEFT JOIN promotion_claims c ON c.promotion_id = p.id AND c.created_at >= ? AND c.created_at < ?
@@ -379,15 +383,27 @@ async function promotions(r: DateRange, R: ReportsDict): Promise<ReportTable> {
     q<{ code: string; active: number; value: number; used: number; max_uses: number; uses: number }>(
       `SELECT v.code, v.active, v.value, v.used, v.max_uses, COUNT(x.user_id) AS uses
        FROM vouchers v LEFT JOIN voucher_redemptions x ON x.voucher_id = v.id AND x.created_at >= ? AND x.created_at < ?
-       GROUP BY v.id, v.code, v.active, v.value, v.used, v.max_uses ORDER BY uses DESC, v.created_at DESC LIMIT 300`,
+       GROUP BY v.id, v.code, v.active, v.value, v.used, v.max_uses ORDER BY uses DESC, v.created_at DESC LIMIT ${VOUCHER_ROWS + 1}`,
+      r.startMs,
+      r.endMs,
+    ),
+    q<{ uses: number; value: number | null; vouchers: number }>(
+      `SELECT COUNT(*) AS uses, SUM(v.value) AS value, (SELECT COUNT(*) FROM vouchers) AS vouchers
+       FROM voucher_redemptions x JOIN vouchers v ON v.id = x.voucher_id WHERE x.created_at >= ? AND x.created_at < ?`,
       r.startMs,
       r.endMs,
     ),
   ]);
+  const vouchers = listed.slice(0, VOUCHER_ROWS);
   const add = <T,>(rows: T[], of: (x: T) => number) => rows.reduce((s, x) => s + of(x), 0);
   const bonus = add(promos, (p) => Number(p.bonus ?? 0));
-  const coupons = add(vouchers, (v) => Number(v.uses) * Number(v.value));
+  const claims = add(promos, (p) => Number(p.claims));
+  const coupons = Number(used?.value ?? 0);
+  const uses = Number(used?.uses ?? 0);
   return {
+    totals: { uses: claims + uses, amount: bonus + coupons },
+    truncated: listed.length > VOUCHER_ROWS,
+    count: promos.length + Math.max(Number(used?.vouchers ?? 0), vouchers.length),
     columns: [
       { key: "name", label: c.name, kind: "text" },
       { key: "kind", label: c.kind, kind: "text" },
@@ -398,8 +414,8 @@ async function promotions(r: DateRange, R: ReportsDict): Promise<ReportTable> {
       { key: "lifetime", label: c.lifetime, kind: "text" },
     ],
     figures: [
-      figure("bonus", R.promotions.bonus, bonus, "baht", { sub: times(R, add(promos, (p) => Number(p.claims))) }),
-      figure("voucher", R.promotions.voucher, coupons, "baht", { sub: times(R, add(vouchers, (v) => Number(v.uses))) }),
+      figure("bonus", R.promotions.bonus, bonus, "baht", { sub: times(R, claims) }),
+      figure("voucher", R.promotions.voucher, coupons, "baht", { sub: times(R, uses) }),
       figure("amount", c.amount, bonus + coupons, "baht"),
     ],
     rows: [

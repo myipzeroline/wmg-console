@@ -25,10 +25,10 @@ let report = {
   reports: true,
   filter: { range, view: "all", search: "", page: 1, per: 50 },
   canExport: true,
-  rows: [move],
+  rows: [move, { ...move, name: "Sok", amount: -20_000, status: "failed", orderId: "O2" }],
   older: true,
   totals: { into: 300_000, out: 120_000, net: 180_000, moves: 4, members: 2 },
-  play: { days: [], bets: 0, houseWin: 0 },
+  play: { days: [], bets: 500_000, houseWin: 50_000 },
 };
 vi.mock("@/server/data/transfer-games", () => ({ getTransferGameReport: async () => report }));
 
@@ -40,25 +40,38 @@ beforeEach(() => {
   audit.mockClear();
 });
 
-test("the moves, then what the whole filter moved in and out and what stayed in the game, and a word that the file was cut", async () => {
+test("the moves with what each moved when it went through, the total of those under them, then what the whole filter moved, the play from the game's reports, and a word that the file was cut", async () => {
   const all = await lines(await GET(new Request("http://console.test/reports/pussy888/export?period=today")));
-  expect(all.slice(2)).toEqual([
+  expect(all[0].split(",").slice(5, 7)).toEqual(["จำนวน (USD)", "ยอดที่สำเร็จ (USD)"]);
+  expect(all.slice(1, 3).map((l) => l.split(",").slice(5, 7))).toEqual([
+    ["100.00", "100.00"],
+    ["-20.00", ""],
+  ]);
+  expect(all[4]).toBe("รวม,,,,,,180.00,,,,");
+  expect(all.slice(5)).toEqual([
     "",
     "สรุป,รายงาน Pussy888,วันนี้ · 26 ธันวาคม 2569",
     "โยกเข้าเกมส์ (USD),300.00,2 สมาชิก",
     "โยกออกจากเกมส์ (USD),120.00,",
     "คงอยู่ในเกมส์ (สุทธิ) (USD),180.00,",
     "จำนวนรายการ,4,",
-    "ไฟล์นี้มี 1 แถวแรกจากทั้งหมด 4 แถว เลือกช่วงให้สั้นลงเพื่อดาวน์โหลดครบ",
+    "ยอดเล่น (USD),500.00,",
+    "กำไรเว็บ (USD),50.00,",
+    "ไฟล์นี้มี 2 แถวแรกจากทั้งหมด 4 แถว เลือกช่วงให้สั้นลงเพื่อดาวน์โหลดครบ",
   ]);
 });
 
 test("a count read apart from the moves never calls a whole file cut", async () => {
   report = { ...report, older: false };
+  expect((await lines(await GET(new Request("http://console.test/reports/pussy888/export")))).at(-1)).toBe("กำไรเว็บ (USD),50.00,");
+});
+
+test("a game whose reports can't be read: no play lines", async () => {
+  report = { ...report, older: false, reports: false };
   expect((await lines(await GET(new Request("http://console.test/reports/pussy888/export")))).at(-1)).toBe("จำนวนรายการ,4,");
 });
 
 test("a file with every move has no cut line", async () => {
-  report = { ...report, older: false, totals: { ...report.totals, moves: 1 } };
-  expect((await lines(await GET(new Request("http://console.test/reports/pussy888/export")))).at(-1)).toBe("จำนวนรายการ,1,");
+  report = { ...report, older: false, reports: true, totals: { ...report.totals, moves: 2 } };
+  expect((await lines(await GET(new Request("http://console.test/reports/pussy888/export")))).at(-1)).toBe("กำไรเว็บ (USD),50.00,");
 });

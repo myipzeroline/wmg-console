@@ -26,7 +26,8 @@ import { depositsAwaiting, depositsWaiting, withdrawalsWaiting } from "@/server/
 import { can } from "@/server/services/employee-auth";
 import { payoutGateways } from "@/server/services/payouts";
 import { requireEmployee } from "@/server/session";
-import { contactView } from "./admin";
+import { contactView } from "@/server/contact-view";
+import { pageTotals } from "./page-totals";
 import { gatewayLogoSrc } from "./payments";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -445,6 +446,9 @@ export async function getAllMoves(params: Params, limit?: number) {
   const now = Date.now();
   const filter = parseMoneyList(params, MOVE_KINDS, "all", now);
   const w = allWhere(filter);
+  // Members' wallet moves are the finance team's, as the wallet ledger is: without finance.view, the other parts only.
+  const wallets = can(viewer, "finance.view");
+  const mayShow = (k: Exclude<MoveKind, "all">) => k !== "wallet" || wallets;
   // A table the old system never had (points before they existed) reads as empty.
   const present = await Promise.all(
     PART_KEYS.map((k) =>
@@ -459,20 +463,24 @@ export async function getAllMoves(params: Params, limit?: number) {
       ),
     ),
   );
-  const parts = PART_KEYS.flatMap((k, i) => (w[k] && present[i] ? [{ k, sql: MOVE_PARTS[k].keys, where: w[k] }] : []));
+  const parts = PART_KEYS.flatMap((k, i) => (w[k] && present[i] && mayShow(k) ? [{ k, sql: MOVE_PARTS[k].keys, where: w[k] }] : []));
   const per = limit ?? filter.per;
-  // What each part in view adds up to over the whole filter, beside the page of rows.
+  // What each part in view adds up to over the whole filter, beside the page of rows: counted afresh on the
+  // first page (and in the CSV); a later page of the same filter reuses it for a minute.
+  const tallyKey = `moves:${JSON.stringify(parts.map((p) => [p.k, p.where.sql, p.where.params]))}`;
   const [keys, tallied, { t }] = await Promise.all([
     pageOf(parts, per, limit ? 1 : filter.page),
-    Promise.all(
-      parts.map(async (p) => {
-        const m = MOVE_PARTS[p.k];
-        const [x] = await q<{ n: number; inflow: number | null; outflow: number | null }>(
-          `SELECT COUNT(*) AS n, SUM(GREATEST(${m.amount}, 0)) AS inflow, SUM(LEAST(${m.amount}, 0)) AS outflow FROM ${m.from} WHERE ${p.where.sql}`,
-          ...p.where.params,
-        );
-        return [p.k, { n: Number(x?.n ?? 0), inflow: Number(x?.inflow ?? 0), outflow: Number(x?.outflow ?? 0) }] as const;
-      }),
+    pageTotals(tallyKey, limit ? 1 : filter.page, () =>
+      Promise.all(
+        parts.map(async (p) => {
+          const m = MOVE_PARTS[p.k];
+          const [x] = await q<{ n: number; inflow: number | null; outflow: number | null }>(
+            `SELECT COUNT(*) AS n, SUM(GREATEST(${m.amount}, 0)) AS inflow, SUM(LEAST(${m.amount}, 0)) AS outflow FROM ${m.from} WHERE ${p.where.sql}`,
+            ...p.where.params,
+          );
+          return [p.k, { n: Number(x?.n ?? 0), inflow: Number(x?.inflow ?? 0), outflow: Number(x?.outflow ?? 0) }] as const;
+        }),
+      ),
     ),
     serverI18n(),
   ]);
@@ -487,6 +495,8 @@ export async function getAllMoves(params: Params, limit?: number) {
     older: keys.length > per,
     members: can(viewer, "members.view"),
     canExport: can(viewer, "reports.export"),
+    /** the tabs this viewer may open */
+    views: MOVE_KINDS.filter((k) => k === "all" || mayShow(k)),
     figures: moveFigures(tallies, filter.view, t),
     /** every move of the filter: more than the rows when a file was cut */
     count: tallied.reduce((s, [, x]) => s + x.n, 0),

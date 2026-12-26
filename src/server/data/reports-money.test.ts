@@ -16,8 +16,10 @@ vi.mock("@/server/db", () => ({
 }));
 vi.mock("next/cache", () => ({ io: async () => undefined }));
 let statDays: unknown[] = [];
+let statUsers: unknown[] = [];
+let statPlayers = 0;
 vi.mock("@/server/stats/store", () => ({
-  rangeStats: async () => ({ days: statDays, users: async () => [], players: async () => 0, playersPerDay: async () => new Map() }),
+  rangeStats: async () => ({ days: statDays, users: async () => statUsers, players: async () => statPlayers, playersPerDay: async () => new Map() }),
 }));
 
 const { activityFigures, buildReport, dailyFigures } = await import("./reports");
@@ -30,6 +32,8 @@ const now = dayStartMs("2026-12-26") + 3_600_000;
 beforeEach(() => {
   answer = () => [];
   statDays = [];
+  statUsers = [];
+  statPlayers = 0;
 });
 
 test("deposits and withdrawals: what was approved, their difference, what waits and what was refused, over the whole period", async () => {
@@ -158,7 +162,9 @@ test("promotions and coupons: the deposit bonuses and the coupons apart, each wi
       ? [{ title: "ฝากแรก", active: 1, claims: 3, members: 2, bonus: "15000" }]
       : sql.includes("FROM vouchers v")
         ? [{ code: "NEW50", active: 1, value: 5_000, used: 4, max_uses: 10, uses: 2 }]
-        : [];
+        : sql.includes("FROM voucher_redemptions")
+          ? [{ uses: 2, value: "10000", vouchers: 1 }]
+          : [];
   const t = await buildReport("promotions", period, now, viewer, R, 2_000);
   expect(t.figures).toEqual([
     { key: "bonus", label: "โบนัสเงินฝาก", value: 15_000, kind: "baht", sub: "3 ครั้ง" },
@@ -215,5 +221,59 @@ test("first deposits are not called a rate of the period's sign-ups: they come f
     { key: "referred", label: "มาจากการแนะนำ", value: 1, kind: "int" },
     { key: "ftd", label: "ฝากครั้งแรก", value: 5, kind: "int" },
     { key: "ftdAmount", label: "ยอดฝากครั้งแรก", value: 100_000, kind: "baht" },
+  ]);
+});
+
+test("coupons past the list's 300: the figures and the totals count every coupon used in the period", async () => {
+  const listed = Array.from({ length: 301 }, (_, i) => ({ code: `C${i}`, active: 1, value: 100, used: 1, max_uses: 1, uses: 1 }));
+  answer = (sql) =>
+    sql.includes("FROM promotions p")
+      ? [{ title: "ฝากแรก", active: 1, claims: 3, members: 2, bonus: "15000" }]
+      : sql.includes("FROM vouchers v")
+        ? listed
+        : sql.includes("FROM voucher_redemptions")
+          ? [{ uses: 450, value: "45000", vouchers: 500 }]
+          : [];
+  const t = await buildReport("promotions", period, now, viewer, R, 2_000);
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([
+    ["bonus", 15_000, "3 ครั้ง"],
+    ["voucher", 45_000, "450 ครั้ง"],
+    ["amount", 60_000, undefined],
+  ]);
+  expect(t.totals).toEqual({ uses: 453, amount: 60_000 });
+  expect(t.rows.length).toBe(301);
+  expect(t.truncated).toBe(true);
+  expect(t.count).toBe(501);
+});
+
+test("top players past the table's 200: everyone who played is counted, and the money tiles say they are the top 200's", async () => {
+  statUsers = Array.from({ length: 200 }, (_, i) => ({ u: i + 1, bets: 1_000, houseWin: 100, dep: 500, wd: 200 }));
+  statPlayers = 350;
+  const t = await buildReport("players", period, now, viewer, R, 2_000);
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([
+    ["players", 350, "ตารางแสดง 200 อันดับแรก"],
+    ["turnover", 200_000, "200 อันดับแรก"],
+    ["web", 20_000, "200 อันดับแรก"],
+    ["deposits", 100_000, "200 อันดับแรก"],
+    ["withdrawals", 40_000, "200 อันดับแรก"],
+  ]);
+});
+
+test("top players all in the table: no lines about the top", async () => {
+  statUsers = [{ u: 1, bets: 1_000, houseWin: 100, dep: 500, wd: 200 }];
+  statPlayers = 1;
+  const t = await buildReport("players", period, now, viewer, R, 2_000);
+  expect(t.figures?.every((f) => f.sub === undefined)).toBe(true);
+});
+
+test("top depositors past the table's 100: every member who deposited is counted, and the money tiles say they are the top 100's", async () => {
+  const top = Array.from({ length: 100 }, (_, i) => ({ user_id: i + 1, name: "ก", phone: null, n: 2, total: "1000", last: at }));
+  answer = (sql) => (sql.includes("COUNT(DISTINCT d.user_id)") ? [{ n: 150 }] : sql.includes("GROUP BY d.user_id") ? top : []);
+  const t = await buildReport("topmoney", period, now, viewer, R, 2_000);
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([
+    ["members", 150, "ตารางแสดง 100 อันดับแรก"],
+    ["deposits", 100_000, "100 อันดับแรก · 200 ครั้ง"],
+    ["withdrawals", 0, "100 อันดับแรก · 0 ครั้ง"],
+    ["net", 100_000, "100 อันดับแรก"],
   ]);
 });

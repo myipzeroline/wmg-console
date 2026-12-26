@@ -281,8 +281,8 @@ export async function getTransferGameReport(product: TransferProduct, params: Re
       ...where,
     ),
     // The play per day follows the period only (a view or search is about moves), over its whole days: the
-    // game reports play per day, so a day the period covers in part has none to show.
-    limit || !playDays
+    // game reports play per day, so a day the period covers in part has none to show. The CSV ends with it too.
+    !playDays
       ? Promise.resolve([])
       : q<{ day_key: string; players: number; bets: number | null; house: number | null }>(
           `SELECT day_key, COUNT(*) AS players, SUM(bets) AS bets, SUM(house_win) AS house FROM transfer_game_days

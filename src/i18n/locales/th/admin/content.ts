@@ -603,6 +603,8 @@ export const content = {
       phone: "เบอร์มือถือ",
       way: "ทิศทาง",
       message: "ข้อความจากเกมส์",
+      /** the CSV's column of what each move moved when it went through (blank otherwise), totalled */
+      done: "ยอดที่สำเร็จ",
       views: { all: "ทั้งหมด", in: "เข้าเกมส์", out: "ออกจากเกมส์", problems: "ค้างหรือไม่สำเร็จ" },
       kpi: { in: "โยกเข้าเกมส์", out: "โยกออกจากเกมส์", net: "คงอยู่ในเกมส์ (สุทธิ)", netHint: "โยกเข้าลบโยกออก เฉพาะรายการที่สำเร็จ", moves: "จำนวนรายการ", members: "{n} สมาชิก", bets: "ยอดเล่น", houseWin: "กำไรเว็บ" },
       movesTitle: "รายการโยกเงิน",

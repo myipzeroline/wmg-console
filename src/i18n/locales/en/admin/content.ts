@@ -604,6 +604,8 @@ export const content: typeof th = {
       phone: "Mobile",
       way: "Direction",
       message: "Game's message",
+      /** the CSV's column of what each move moved when it went through (blank otherwise), totalled */
+      done: "Amount done",
       views: { all: "All", in: "Into the game", out: "Out of the game", problems: "Stuck or failed" },
       kpi: { in: "Moved into the game", out: "Moved out of the game", net: "Left in the game (net)", netHint: "Moved in less moved out, completed moves only", moves: "Moves", members: "{n} members", bets: "Bets", houseWin: "House win" },
       movesTitle: "Money moves",

@@ -5,7 +5,7 @@ import { MovesTable } from "@/components/admin/moves-table";
 import { Pager } from "@/components/admin/pager";
 import { ReportFigures } from "@/components/admin/report-figures";
 import { Card, PageHeader, Skeleton } from "@/components/ui/primitives";
-import { listQuery, MOVE_KINDS } from "@/domain/money-lists";
+import { listQuery } from "@/domain/money-lists";
 import { getI18n, titled } from "@/i18n/rsc";
 import { getAllMoves } from "@/server/data/money";
 
@@ -45,7 +45,7 @@ async function Body({ searchParams }: Pick<PageProps<"/[lang]/reports/all">, "se
       <MoneyToolbar
         basePath="/reports/all"
         filter={f}
-        views={MOVE_KINDS.map((id) => ({ id, label: al.kinds[id] }))}
+        views={d.views.map((id) => ({ id, label: al.kinds[id] }))}
         search={al.search}
         words={{ search: m.search, clear: m.clear, perPage: m.perPage, views: al.title }}
       />

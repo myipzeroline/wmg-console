@@ -35,6 +35,8 @@ export const reports: typeof th = {
     gained: "ရရှိသော ပွိုင့်",
     spent: "အသုံးပြု သို့မဟုတ် နုတ်ယူခံရသော ပွိုင့်",
     rounds: "{n} ပွဲ",
+    shownTop: "ဇယားတွင် ထိပ်ဆုံး {n} ဦးကို ပြသည်",
+    ofTop: "ထိပ်ဆုံး {n} ဦး",
   },
   list: {
     daily: {

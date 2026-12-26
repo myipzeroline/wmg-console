@@ -72,7 +72,8 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
         note={d.rows.some((r) => r.held) ? ad.heldNote : null}
       />
       <dl className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Figure label={ad.tiles.added} tone={s.added > 0 ? "good" : undefined} hint={entries(s.added, s.adds)}>
+        {/* Credit given to members is not the website's profit: no green (the reports' colour rule, domain/report-figures.ts). */}
+        <Figure label={ad.tiles.added} hint={entries(s.added, s.adds)}>
           {tile(s.added)}
         </Figure>
         <Figure label={ad.tiles.deducted} tone={s.deducted < 0 ? "bad" : undefined} hint={entries(s.deducted, s.deducts)}>

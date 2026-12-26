@@ -35,6 +35,8 @@ export const reports: typeof th = {
     gained: "Points earned",
     spent: "Points spent or taken",
     rounds: "{n} rounds",
+    shownTop: "The table shows the top {n}",
+    ofTop: "Top {n}",
   },
   list: {
     daily: {

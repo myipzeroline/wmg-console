@@ -2,10 +2,21 @@ import "server-only";
 import type { ReportFigure } from "@/domain/report-figures";
 import { formatStamp } from "@/i18n/format";
 import type { ReportColumn, ReportCell } from "@/server/data/reports";
-import { dollarsOfUnits } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR } from "@/lib/credits";
 
 /** Bangkok time to the second, as the screens show it; a date alone is its first ten characters. */
 const bkk = (ms: number, withTime: boolean) => (withTime ? formatStamp(ms) : formatStamp(ms).slice(0, 10));
+
+/**
+ * Dollars as a plain number, to the screen's own rule (formatBaht): two decimals, three when the amount has a
+ * tenth of a cent, so a file reads to the same digit as the page. Whole numbers of units, without grouping commas.
+ */
+function dollars(units: number): string {
+  const mills = Math.round((Math.abs(Math.trunc(units)) * 10) / CREDITS_PER_DOLLAR);
+  const rest = mills % 1000;
+  const cents = rest % 10 === 0 ? String(rest / 10).padStart(2, "0") : String(rest).padStart(3, "0");
+  return `${units < 0 && mills > 0 ? "-" : ""}${Math.floor(mills / 1000)}.${cents}`;
+}
 
 /** One CSV cell. Text that a spreadsheet would run as a formula is neutralised with a leading quote. */
 function cell(value: ReportCell, kind: ReportColumn["kind"]): string {
@@ -13,7 +24,7 @@ function cell(value: ReportCell, kind: ReportColumn["kind"]): string {
   let out: string;
   switch (kind) {
     case "baht":
-      out = (dollarsOfUnits(Number(value))).toFixed(2);
+      out = dollars(Number(value));
       break;
     case "credits":
       out = (Number(value) / 100).toFixed(2);

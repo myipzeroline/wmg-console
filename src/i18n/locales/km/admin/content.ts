@@ -602,6 +602,8 @@ export const content: typeof th = {
       phone: "លេខទូរស័ព្ទ",
       way: "ទិសដៅ",
       message: "សារពីហ្គេម",
+      /** the CSV's column of what each move moved when it went through (blank otherwise), totalled */
+      done: "ចំនួនដែលបានសម្រេច",
       views: { all: "ទាំងអស់", in: "ចូលហ្គេម", out: "ចេញពីហ្គេម", problems: "ជាប់គាំង ឬមិនសម្រេច" },
       kpi: { in: "ផ្ទេរចូលហ្គេម", out: "ផ្ទេរចេញពីហ្គេម", net: "នៅសល់ក្នុងហ្គេម (សុទ្ធ)", netHint: "ផ្ទេរចូលដកផ្ទេរចេញ តែប្រតិបត្តិការដែលសម្រេច", moves: "ចំនួនប្រតិបត្តិការ", members: "{n} សមាជិក", bets: "ការភ្នាល់", houseWin: "ចំណេញគេហទំព័រ" },
       movesTitle: "ការផ្ទេរប្រាក់",

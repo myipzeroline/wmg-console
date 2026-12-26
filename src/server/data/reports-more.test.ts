@@ -18,7 +18,7 @@ vi.mock("@/server/db", () => ({
   json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
 }));
 
-const { checkins, commissions, firstDeposits, memberEdits, missions, points, promoClaims, providers, vouchers, wheel } = await import("./reports-more");
+const { checkins, commissions, expenses, firstDeposits, memberEdits, missions, points, promoClaims, providers, vouchers, wheel } = await import("./reports-more");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
 // A staff member who may not contact members: phone numbers come out masked.
@@ -210,4 +210,11 @@ test("coupons used: how many uses by how many members, their value, and how many
     { key: "value", label: "มูลค่า", value: 200_00, kind: "baht" },
     { key: "codes", label: "คูปองที่ใช้", value: 2, kind: "int" },
   ]);
+});
+
+test("costs over a period without deposits: no share of deposits anywhere, not 0%", async () => {
+  rows.set("transactions", [{ type: "bonus", n: 2, members: 1, total: 5_000 }]);
+  const t = await expenses(period, { days: [] } as never, R);
+  expect(t.totals).toEqual({ items: 2, amount: 5_000 });
+  expect(t.figures?.find((f) => f.key === "share")?.value).toBe(null);
 });

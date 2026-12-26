@@ -11,6 +11,7 @@ import { q } from "@/server/db";
 import { can } from "@/server/services/employee-auth";
 import { requireEmployee } from "@/server/session";
 import { contactView } from "@/server/contact-view";
+import { pageTotals } from "./page-totals";
 
 /**
  * One page of every member's money movements, newest first, with what the whole filter adds up to: money in,
@@ -46,10 +47,13 @@ export async function getLedger(params: Record<string, string | string[] | undef
       per + 1,
       limit ? 0 : (filter.page - 1) * LIST_PAGE,
     ),
-    q<{ n: number; members: number; money_in: number | null; money_out: number | null }>(
-      `SELECT COUNT(*) AS n, COUNT(DISTINCT t.user_id) AS members, SUM(GREATEST(t.amount, 0)) AS money_in, SUM(LEAST(t.amount, 0)) AS money_out
-       FROM transactions t JOIN users u ON u.id = t.user_id WHERE ${where.sql}`,
-      ...where.params,
+    // Counted afresh on the first page (and in the CSV); a later page of the same filter reuses them for a minute.
+    pageTotals(`ledger:${where.sql}:${JSON.stringify(where.params)}`, limit ? 1 : filter.page, () =>
+      q<{ n: number; members: number; money_in: number | null; money_out: number | null }>(
+        `SELECT COUNT(*) AS n, COUNT(DISTINCT t.user_id) AS members, SUM(GREATEST(t.amount, 0)) AS money_in, SUM(LEAST(t.amount, 0)) AS money_out
+         FROM transactions t JOIN users u ON u.id = t.user_id WHERE ${where.sql}`,
+        ...where.params,
+      ),
     ),
     serverI18n(),
   ]);

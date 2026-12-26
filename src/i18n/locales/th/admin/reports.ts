@@ -35,6 +35,8 @@ export const reports = {
     gained: "แต้มที่ได้",
     spent: "แต้มที่ใช้หรือถูกหัก",
     rounds: "{n} ตา",
+    shownTop: "ตารางแสดง {n} อันดับแรก",
+    ofTop: "{n} อันดับแรก",
   },
   list: {
     daily: {

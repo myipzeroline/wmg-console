@@ -274,7 +274,7 @@ export const manual: Manual = {
             "Search by member name or phone, reference, note or amount (an amount is found coming in or going out).",
             "Press a reference to see that entry in full, and press “Download CSV” to open it in Excel (needs the permission to export reports).",
           ],
-          careful: ["The downloaded file holds member details: never pass it outside the team. Every download is recorded."],
+          careful: ["The downloaded file holds member details: never pass it outside the team. Every download is recorded.", "The Member wallets tab shows only to staff with the permission to see finance, as the member wallet movements page does."],
         },
         {
           id: "transactions",
