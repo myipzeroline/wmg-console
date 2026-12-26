@@ -38,6 +38,37 @@ export const reports: typeof th = {
     shownTop: "តារាងបង្ហាញ {n} ចំណាត់ថ្នាក់ដំបូង",
     ofTop: "{n} ចំណាត់ថ្នាក់ដំបូង",
   },
+  /** The list reports' filter row (domain/report-filters.ts); a filtered CSV's summary names the filters in these words. */
+  filter: {
+    label: "តម្រង",
+    none: "គ្មានទិន្នន័យដែលត្រូវនឹងតម្រងក្នុងរយៈពេលនេះ",
+    all: "ទាំងអស់",
+    status: "ស្ថានភាព",
+    allStatuses: "គ្រប់ស្ថានភាព",
+    product: "អ្នកផ្តល់ហ្គេម",
+    allProducts: "គ្រប់អ្នកផ្តល់ហ្គេម",
+    promo: "ប្រូម៉ូសិន",
+    allPromos: "គ្រប់ប្រូម៉ូសិន",
+    staff: "បុគ្គលិក",
+    allStaff: "បុគ្គលិកទាំងអស់",
+    search: "ស្វែងរក",
+    clear: "សម្អាតតម្រង",
+    searched: "ស្វែងរក “{q}”",
+    pointKinds: {
+      earned: "ទទួលបានពិន្ទុ",
+      spent: "ប្រើពិន្ទុ",
+      adjust: "បុគ្គលិកកែតម្រូវ",
+    },
+    betsBack: "សងវិញ ឬលុបចោល",
+    placeholder: {
+      finance: "ស្វែងរក ឈ្មោះ ឬលេខទូរស័ព្ទសមាជិក លេខប្រតិបត្តិការ លេខយោង ឬចំនួនទឹកប្រាក់",
+      bets: "ស្វែងរក ឈ្មោះ ឬលេខទូរស័ព្ទសមាជិក ឬលេខប្រតិបត្តិការហ្គេម",
+      vouchers: "ស្វែងរក កូដគូប៉ុង ឈ្មោះ ឬលេខទូរស័ព្ទសមាជិក",
+      signins: "ស្វែងរក អ្វីដែលបានបញ្ចូលពេលចូល ឬ IP",
+      referrers: "ស្វែងរក ឈ្មោះ ឬលេខទូរស័ព្ទសមាជិក ឬលេខកូដណែនាំ",
+      member: "ស្វែងរក ឈ្មោះ ឬលេខទូរស័ព្ទសមាជិក",
+    },
+  },
   list: {
     daily: {
       title: "សង្ខេបចំណេញខាតប្រចាំថ្ងៃ",

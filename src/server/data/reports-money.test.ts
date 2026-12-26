@@ -9,12 +9,15 @@ import th from "@/i18n/locales/th";
  * Stored units are hundredths of a credit, ten credits to the dollar: $1 = 1,000 units.
  */
 let answer: (sql: string) => unknown[] = () => [];
+/** Every query the builders sent, with its parameters, in order. */
+const asked: { sql: string; params: unknown[] }[] = [];
 vi.mock("@/server/db", () => ({
-  q: async (sql: string) => answer(sql),
+  q: async (sql: string, ...params: unknown[]) => (asked.push({ sql, params }), answer(sql)),
   tolerateMissingTable: async <T,>(read: () => Promise<T>) => read(),
   json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
 }));
 vi.mock("next/cache", () => ({ io: async () => undefined }));
+vi.mock("@/server/services/settings", () => ({ getSettings: async () => ({ activities: { missions: { missions: [] } } }) }));
 let statDays: unknown[] = [];
 let statUsers: unknown[] = [];
 let statPlayers = 0;
@@ -23,6 +26,7 @@ vi.mock("@/server/stats/store", () => ({
 }));
 
 const { activityFigures, buildReport, dailyFigures } = await import("./reports");
+const { REPORT_FILTERS } = await import("@/domain/report-filters");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
 const viewer = { id: 1, username: "s", name: "s", roleId: null, roleName: null, permissions: ["reports.view"], isOwner: false, totpEnabled: false, mustChangePassword: false };
@@ -31,6 +35,7 @@ const now = dayStartMs("2026-12-26") + 3_600_000;
 
 beforeEach(() => {
   answer = () => [];
+  asked.length = 0;
   statDays = [];
   statUsers = [];
   statPlayers = 0;
@@ -276,4 +281,75 @@ test("top depositors past the table's 100: every member who deposited is counted
     ["withdrawals", 0, "100 อันดับแรก · 0 ครั้ง"],
     ["net", 100_000, "100 อันดับแรก"],
   ]);
+});
+
+test("deposits and withdrawals narrowed to refused withdrawals found by a search: only withdrawals are read, the rows and the tally alike, with % and _ as typed", async () => {
+  answer = (sql) => (sql.includes("GROUP BY") ? [{ kind: "withdraw", status: "rejected", n: 2, amount: "3000", bonus: 0 }] : []);
+  const t = await buildReport("finance", period, now, viewer, R, 2_000, { kind: "withdraw", status: "rejected", q: "50%_" });
+  expect(asked).toHaveLength(2);
+  expect(asked.some((a) => a.sql.includes("FROM deposits"))).toBe(false);
+  for (const a of asked) {
+    expect(a.sql).toContain("w.status = ?");
+    expect(a.sql).toContain("u.name LIKE ?");
+    expect(a.params.slice(0, 3)).toEqual([period.startMs, period.endMs, "rejected"]);
+    expect(a.params).toContain("%50\\%\\_%");
+  }
+  // Only the tiles the filter leaves room for; one kind and one status add up, so the amounts have a total.
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([["rejected", 2, "$3.00"]]);
+  expect(t.totals).toEqual({ bonus: 0, amount: 3_000 });
+  expect(t.columns.find((c) => c.key === "amount")?.total).toBe(true);
+  expect(t.count).toBe(2);
+});
+
+test("deposits only: no withdrawals read, no tiles of theirs, and the amounts of mixed statuses not added up", async () => {
+  const t = await buildReport("finance", period, now, viewer, R, 2_000, { kind: "deposit" });
+  expect(asked.some((a) => a.sql.includes("FROM withdrawals"))).toBe(false);
+  expect(t.figures?.map((f) => f.key)).toEqual(["deposits", "pending", "rejected", "bonus"]);
+  expect(t.totals).toEqual({ bonus: 0 });
+  expect(t.columns.find((c) => c.key === "amount")?.total).toBeUndefined();
+});
+
+test("bets of one provider that went back, found by a transaction: read by them, the totals the same", async () => {
+  const t = await buildReport("bets", period, now, viewer, R, 2_000, { product: "PGSOFT", status: "back", q: "T-1" });
+  const [read] = asked.filter((a) => a.sql.includes("FROM game_txns"));
+  expect(read.sql).toContain("t.product_id = ? AND t.status IN ('REFUND', 'REJECT', 'VOID') AND (u.name LIKE ? OR u.phone LIKE ? OR t.txn_id = ?)");
+  expect(read.params).toEqual([period.startMs, period.endMs, "PGSOFT", "%T-1%", "%T-1%", "T-1"]);
+  // Stakes that went back read as 0: only how many is left to show.
+  expect(t.figures?.map((x) => x.key)).toEqual(["rows"]);
+});
+
+test("every list report reads its search: the filter reaches each builder, its value as a parameter", async () => {
+  for (const id of Object.keys(REPORT_FILTERS) as (keyof typeof REPORT_FILTERS)[]) {
+    asked.length = 0;
+    await buildReport(id, period, now, viewer, R, 2_000, { q: "Dara" });
+    expect(asked.some((a) => a.sql.includes("LIKE ?") && a.params.includes("%Dara%")), id).toBe(true);
+  }
+});
+
+test("no filter adds nothing: deposits and withdrawals read by the period alone, both parts", async () => {
+  await buildReport("finance", period, now, viewer, R, 2_000);
+  const [rows] = asked;
+  expect(rows.sql).toContain("WHERE d.created_at >= ? AND d.created_at < ? AND d.status IN ('pending','approved','rejected'))");
+  expect(rows.sql).toContain("WHERE w.created_at >= ? AND w.created_at < ?) ORDER BY created_at DESC");
+  expect(rows.params).toEqual([period.startMs, period.endMs, period.startMs, period.endMs]);
+  asked.length = 0;
+  await buildReport("bets", period, now, viewer, R, 2_000);
+  expect(asked[0].sql).toContain("WHERE t.created_at >= ? AND t.created_at < ? ORDER BY t.id DESC");
+  expect(asked[0].params).toEqual([period.startMs, period.endMs]);
+});
+
+test("the bets' status choices cover every status a game transaction can have, each once", async () => {
+  const seen: string[] = [];
+  for (const status of REPORT_FILTERS.bets?.statuses ?? []) {
+    asked.length = 0;
+    await buildReport("bets", period, now, viewer, R, 2_000, { status });
+    const where = asked[0].sql.split(" WHERE ")[1]?.split(" ORDER BY ")[0] ?? "";
+    seen.push(...[...where.matchAll(/'([A-Z]+)'/g)].map((m) => m[1]));
+  }
+  expect(seen.sort()).toEqual(Object.keys(R.bets.status).sort());
+});
+
+test("bets still waiting for their result: how many and what is staked, no result yet to show", async () => {
+  const t = await buildReport("bets", period, now, viewer, R, 2_000, { status: "open" });
+  expect(t.figures?.map((x) => x.key)).toEqual(["rows", "bet"]);
 });

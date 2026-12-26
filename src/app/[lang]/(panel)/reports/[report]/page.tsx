@@ -5,9 +5,11 @@ import { Suspense } from "react";
 import { PeriodFilter } from "@/components/admin/period-filter";
 import { cellText, cellTone, isNumeric, showsTopTotals } from "@/components/admin/report-cells";
 import { ReportFigures } from "@/components/admin/report-figures";
+import { ReportFilters } from "@/components/admin/report-filters";
 import { Table, Td, Th } from "@/components/admin/ui";
 import { PageHeader, Skeleton } from "@/components/ui/primitives";
 import { rangeParams } from "@/domain/periods";
+import { filterParams, REPORT_FILTERS } from "@/domain/report-filters";
 import type { Tone } from "@/domain/report-figures";
 import type { Locale } from "@/i18n/config";
 import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
@@ -54,11 +56,15 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
   const { report } = await params;
   if (!isReportId(report)) notFound();
   const sp = await searchParams;
-  const input = { period: one(sp.period), from: one(sp.from), to: one(sp.to) };
-  const [{ meta, range, now, table, totals, figures, count, canExport }, { lang, t }] = await Promise.all([getReport(report, input), getI18n()]);
+  // The period and the report's filters, as the address holds them (getReport checks them).
+  const input = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, one(v)]));
+  const [{ meta, range, now, table, totals, figures, count, canExport, filters }, { lang, t }] = await Promise.all([getReport(report, input), getI18n()]);
   const rp = t.admin.reports;
   const per = t.admin.shell.period;
-  const query = new URLSearchParams(rangeParams(range));
+  const set = filterParams(filters.value);
+  const filtered = Object.keys(set).length > 0;
+  // The CSV holds what the screen shows: the period and the filters.
+  const query = new URLSearchParams({ ...rangeParams(range), ...set });
   const shown = table.rows.length;
   // Cut when the builder found more rows than it shows; the whole period's count is then the larger one.
   const cut = Boolean(table.truncated);
@@ -83,9 +89,20 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
         }
       />
       {/* A report about now (the turnover still owed) has no period to pick. */}
-      {!now && <PeriodFilter basePath={`/reports/${report}`} range={range} />}
-      <p className={cn("mb-4 text-sm text-ink-2", !now && "-mt-4")}>
-        {now ? rp.turnover.now : formatPeriod(range, lang, per)}{" "}
+      {!now && <PeriodFilter basePath={`/reports/${report}`} range={range} extra={set} />}
+      {/* The list reports' own filters; the period's links and form keep them, and they keep the period. */}
+      <ReportFilters
+        id={report}
+        basePath={`/reports/${report}`}
+        keep={now ? {} : rangeParams(range)}
+        filter={filters.value}
+        choices={filters.choices}
+        words={rp.filter}
+        className={now ? "mb-4" : "-mt-3 mb-4"}
+      />
+      <p className={cn("mb-4 text-sm text-ink-2", !now && !REPORT_FILTERS[report] && "-mt-4")}>
+        {now ? rp.turnover.now : formatPeriod(range, lang, per)}
+        {filters.text && ` · ${filters.text}`}{" "}
         · {cut ? fmt(rp.rowsOf, { shown: formatNumber(shown), n: formatNumber(all) }) : fmt(rp.rows, { n: formatNumber(shown) })}
         {cut && rp.truncated}
         {all > FILE_ROWS && fmt(rp.tooMany, { max: formatNumber(FILE_ROWS) })}
@@ -110,7 +127,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
           {shown === 0 && (
             <tr>
               <td colSpan={table.columns.length} className="px-3 py-8 text-center text-ink-3">
-                {rp.empty}
+                {filtered ? rp.filter.none : rp.empty}
               </td>
             </tr>
           )}

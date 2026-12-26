@@ -38,6 +38,37 @@ export const reports: typeof th = {
     shownTop: "The table shows the top {n}",
     ofTop: "Top {n}",
   },
+  /** The list reports' filter row (domain/report-filters.ts); a filtered CSV's summary names the filters in these words. */
+  filter: {
+    label: "Filters",
+    none: "Nothing in this period matches the filters",
+    all: "All",
+    status: "Status",
+    allStatuses: "All statuses",
+    product: "Game provider",
+    allProducts: "All providers",
+    promo: "Promotion",
+    allPromos: "All promotions",
+    staff: "Staff",
+    allStaff: "All staff",
+    search: "Search",
+    clear: "Clear filters",
+    searched: "Search “{q}”",
+    pointKinds: {
+      earned: "Earned",
+      spent: "Spent",
+      adjust: "Adjusted by staff",
+    },
+    betsBack: "Refunded or voided",
+    placeholder: {
+      finance: "Search member name or phone, number, reference or amount",
+      bets: "Search member name or phone, or transaction ID",
+      vouchers: "Search coupon code, member name or phone",
+      signins: "Search what was typed to sign in, or IP",
+      referrers: "Search member name or phone, or referral code",
+      member: "Search member name or phone",
+    },
+  },
   list: {
     daily: {
       title: "Daily profit and loss",

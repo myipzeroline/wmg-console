@@ -17,7 +17,10 @@ import { FILE_ROWS, NOW_REPORTS, OPENING_PERIOD, REPORT_EXTRA, SCREEN_ROWS, type
 import type { ReportFigure } from "@/domain/report-figures";
 import { money } from "@/domain/confirm";
 import { columnTotals } from "./report-sums";
-import { recordList } from "./report-lists";
+import { narrowed, recordList } from "./report-lists";
+import { anyOf, inRange, join, parseMoneySearch, type Where } from "@/domain/money-lists";
+import { filterChoices } from "./report-filters";
+import { filterText, MEMBER_SEARCH, parseReportFilter, searchWhere, withinChoices, type ReportFilter } from "@/domain/report-filters";
 import { dailyFigures, entries, figure, people, times, topFigures } from "./reports-more";
 
 export { columnTotals } from "./report-sums";
@@ -160,9 +163,16 @@ async function players(s: RangeStats, viewer: Employee, R: ReportsDict): Promise
 const BACK = "t.status IN ('REFUND', 'REJECT', 'VOID')";
 const BET = `CASE WHEN ${BACK} THEN 0 ELSE t.debited END`;
 const PAYOUT = `CASE WHEN ${BACK} THEN 0 ELSE t.credited END`;
+/** What a bet's status filter keeps: settled, still waiting for its result, gone back (refunded, rejected, voided), or a tip or a move in or out of a game. */
+const BET_STATUS: Record<string, string> = {
+  settled: "t.status = 'SETTLED'",
+  open: "t.status IN ('OPEN', 'WAITING')",
+  back: BACK,
+  moves: "t.status IN ('TIPS', 'DEBIT', 'CREDIT')",
+};
 
 /** Every game transaction (AMB) placed in the range: the stake taken, what was paid, and the member's result. */
-async function bets(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+async function bets(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.bets.cols;
   const { rows, truncated, tally } = await recordList<{
     uid: number;
@@ -180,16 +190,24 @@ async function bets(r: DateRange, viewer: Employee, R: ReportsDict, limit: numbe
     payout: number;
     net: number;
   }>(
-    {
-      select: `t.user_id AS uid, t.created_at, t.txn_id, t.product_id, t.game_code, t.kind, t.status, u.name, u.phone,
-               p.name AS product, c.name AS game, ${BET} AS bet, ${PAYOUT} AS payout, (${PAYOUT}) - (${BET}) AS net`,
-      from: `game_txns t JOIN users u ON u.id = t.user_id
-             LEFT JOIN game_products p ON p.product_id = t.product_id
-             LEFT JOIN game_catalog c ON c.product_id = t.product_id AND c.code = t.game_code`,
-      where: "t.created_at >= ? AND t.created_at < ?",
-      order: "t.id DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `t.user_id AS uid, t.created_at, t.txn_id, t.product_id, t.game_code, t.kind, t.status, u.name, u.phone,
+                 p.name AS product, c.name AS game, ${BET} AS bet, ${PAYOUT} AS payout, (${PAYOUT}) - (${BET}) AS net`,
+        from: `game_txns t JOIN users u ON u.id = t.user_id
+               LEFT JOIN game_products p ON p.product_id = t.product_id
+               LEFT JOIN game_catalog c ON c.product_id = t.product_id AND c.code = t.game_code`,
+        where: "t.created_at >= ? AND t.created_at < ?",
+        order: "t.id DESC",
+        params: [r.startMs, r.endMs],
+      },
+      join([
+        filter.product ? { sql: "t.product_id = ?", params: [filter.product] } : null,
+        (filter.status && BET_STATUS[filter.status]) || null,
+        // A pasted transaction id is matched whole.
+        searchWhere(filter.q, MEMBER_SEARCH, ["t.txn_id"]),
+      ]),
+    ),
     limit,
     { sums: ["bet", "payout", "net"], distinct: ["uid"] },
     { optional: (e) => (e as { errno?: number }).errno === 1146 },
@@ -200,12 +218,14 @@ async function bets(r: DateRange, viewer: Employee, R: ReportsDict, limit: numbe
   const KIND: Record<string, string> = R.bets.kinds;
   const s = tally.sums;
   return {
-    // The headline is the website's: the members' result turned round.
+    // The headline is the website's: the members' result turned round. Stakes that went back read as 0, so alone they show
+    // only how many; bets still waiting have no result yet (their stake would read as the website's win).
     figures: [
       figure("rows", R.sum.rows, tally.n, "int", { sub: people(R, tally.distinct.uid) }),
-      figure("bet", c.bet, s.bet, "baht"),
-      figure("payout", c.payout, s.payout, "baht"),
-      figure("web", R.providers.cols.houseWin, -s.net, "baht", { signed: true }),
+      ...(filter.status === "back" ? [] : [figure("bet", c.bet, s.bet, "baht")]),
+      ...(filter.status === "back" || filter.status === "open"
+        ? []
+        : [figure("payout", c.payout, s.payout, "baht"), figure("web", R.providers.cols.houseWin, -s.net, "baht", { signed: true })]),
     ],
     totals: { bet: s.bet, payout: s.payout, net: s.net },
     count: tally.n,
@@ -272,21 +292,64 @@ function registrations(r: DateRange, s: RangeStats, R: ReportsDict): ReportTable
   };
 }
 
-/** Deposits and withdrawals made in the period, as finance lists them (deposits never paid for left out), by kind and status. */
-async function financeTally(r: DateRange) {
-  const groups = await q<{ kind: "deposit" | "withdraw"; status: string; n: number; amount: number | null; bonus: number | null }>(
-    `(SELECT 'deposit' AS kind, d.status, COUNT(*) AS n, SUM(d.amount) AS amount, SUM(d.bonus) AS bonus
-      FROM deposits d JOIN users u ON u.id = d.user_id
-      WHERE d.created_at >= ? AND d.created_at < ? AND d.status IN ('pending','approved','rejected') GROUP BY d.status)
-     UNION ALL
-     (SELECT 'withdraw' AS kind, w.status, COUNT(*) AS n, SUM(w.amount) AS amount, 0 AS bonus
-      FROM withdrawals w JOIN users u ON u.id = w.user_id
-      WHERE w.created_at >= ? AND w.created_at < ? GROUP BY w.status)`,
-    r.startMs,
-    r.endMs,
-    r.startMs,
-    r.endMs,
-  );
+/** What a finance search looks at, as the deposits and withdrawals lists look (money-lists.ts; their bank notices aside). */
+const DEPOSIT_SEARCH = {
+  id: "d.id",
+  refs: ["d.ref", "d.gateway_ref", "d.gateway_txn_id"],
+  amount: ["d.amount"],
+  text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref"],
+};
+const WITHDRAWAL_SEARCH = {
+  id: "w.id",
+  refs: ["w.ref", "w.payout_ref", "w.payout_txn_id"],
+  amount: ["w.amount"],
+  text: ["u.name", "u.phone", "w.ref", "w.bank_account", "w.bank_name", "w.transfer_ref", "w.payout_txn_id", "w.payout_ref"],
+};
+
+/**
+ * The period's deposits (`d`, never-paid ones left out) and withdrawals (`w`) as the filter keeps them: by kind (a part
+ * left out is null), by status, and by the search (a DP or WD number, a request's number, an amount, or text).
+ */
+function financeWhere(r: DateRange, f: ReportFilter): { deposit: Where | null; withdraw: Where | null } {
+  const searched = (prefix: "DP" | "WD", cols: Parameters<typeof anyOf>[1]): Where | null => {
+    const s = f.q ? parseMoneySearch(f.q, prefix) : null;
+    // A search always narrows: one with nothing to look at here finds nothing.
+    return s ? (anyOf(s, cols) ?? { sql: "FALSE", params: [] }) : null;
+  };
+  const status = (col: string): Where | null => (f.status ? { sql: `${col} = ?`, params: [f.status] } : null);
+  return {
+    deposit: f.kind === "withdraw" ? null : join([inRange("d.created_at", r), "d.status IN ('pending','approved','rejected')", status("d.status"), searched("DP", DEPOSIT_SEARCH)]),
+    withdraw: f.kind === "deposit" ? null : join([inRange("w.created_at", r), status("w.status"), searched("WD", WITHDRAWAL_SEARCH)]),
+  };
+}
+
+/** The parts kept as one query, their parameters in order: one alone, two in brackets joined by UNION ALL. */
+function united(parts: [Where | null, (where: string) => string][]): { sql: string; params: unknown[] } {
+  const kept = parts.filter((p): p is [Where, (where: string) => string] => p[0] !== null);
+  const each = kept.map(([w, sql]) => sql(w.sql));
+  return { sql: each.length === 1 ? each[0] : each.map((x) => `(${x})`).join(" UNION ALL "), params: kept.flatMap(([w]) => w.params) };
+}
+
+const DEPOSIT_ROWS = (where: string) =>
+  `SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, d.note
+   FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN employees s ON s.id = d.reviewed_by WHERE ${where}`;
+const WITHDRAWAL_ROWS = (where: string) =>
+  `SELECT 'withdraw' AS kind, w.id, w.ref, w.created_at, w.reviewed_at, w.status, w.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, w.note
+   FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN employees s ON s.id = w.reviewed_by WHERE ${where}`;
+const DEPOSIT_TALLY = (where: string) =>
+  `SELECT 'deposit' AS kind, d.status, COUNT(*) AS n, SUM(d.amount) AS amount, SUM(d.bonus) AS bonus
+   FROM deposits d JOIN users u ON u.id = d.user_id WHERE ${where} GROUP BY d.status`;
+const WITHDRAWAL_TALLY = (where: string) =>
+  `SELECT 'withdraw' AS kind, w.status, COUNT(*) AS n, SUM(w.amount) AS amount, 0 AS bonus
+   FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE ${where} GROUP BY w.status`;
+
+/** The requests the filter keeps, counted and summed by kind and status over the whole period (the rows cut or not). */
+async function financeTally(parts: { deposit: Where | null; withdraw: Where | null }) {
+  const { sql, params } = united([
+    [parts.deposit, DEPOSIT_TALLY],
+    [parts.withdraw, WITHDRAWAL_TALLY],
+  ]);
+  const groups = await q<{ kind: "deposit" | "withdraw"; status: string; n: number; amount: number | null; bonus: number | null }>(sql, ...params);
   const of = (kind: "deposit" | "withdraw", status: string) => {
     const g = groups.find((x) => x.kind === kind && x.status === status);
     return { n: Number(g?.n ?? 0), amount: Number(g?.amount ?? 0), bonus: Number(g?.bonus ?? 0) };
@@ -298,24 +361,20 @@ async function financeTally(r: DateRange) {
   };
 }
 
-async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+/** Deposits and withdrawals made in the period, as finance lists them, by kind and status; the filter narrows rows, tiles and totals alike. */
+async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.finance.cols;
+  const parts = financeWhere(r, filter);
+  const list = united([
+    [parts.deposit, DEPOSIT_ROWS],
+    [parts.withdraw, WITHDRAWAL_ROWS],
+  ]);
   const [rows, tally] = await Promise.all([
     q<{ kind: string; id: number; ref: string | null; created_at: number; reviewed_at: number | null; status: string; amount: number; bonus: number; name: string; phone: string | null; reviewer: string | null; note: string | null }>(
-      `(SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, d.note
-        FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN employees s ON s.id = d.reviewed_by
-        WHERE d.created_at >= ? AND d.created_at < ? AND d.status IN ('pending','approved','rejected'))
-       UNION ALL
-       (SELECT 'withdraw' AS kind, w.id, w.ref, w.created_at, w.reviewed_at, w.status, w.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, w.note
-        FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN employees s ON s.id = w.reviewed_by
-        WHERE w.created_at >= ? AND w.created_at < ?)
-       ORDER BY created_at DESC LIMIT ${limit + 1}`,
-      r.startMs,
-      r.endMs,
-      r.startMs,
-      r.endMs,
+      `${list.sql} ORDER BY created_at DESC LIMIT ${limit + 1}`,
+      ...list.params,
     ),
-    financeTally(r),
+    financeTally(parts),
   ]);
   const STATUS: Record<string, string> = R.finance.status;
   const full = can(viewer, "members.contact");
@@ -324,16 +383,23 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
   const waiting = [tally.of("deposit", "pending").n, tally.of("withdraw", "pending").n];
   const refused = [tally.of("deposit", "rejected").n, tally.of("withdraw", "rejected").n];
   const split = ([d, w]: number[]) => fmt(R.sum.split, { d: formatNumber(d), w: formatNumber(w) });
+  const { kind, status } = filter;
+  // A tile the filter leaves at zero by construction (another kind's, another status's) is left out.
+  const shows = (of: string | null, at: string | null) => (!of || !kind || kind === of) && (!at || !status || status === at);
+  // One kind: a count's line is its amount (the other kind's share would be 0).
+  const line = (at: string, both: number[]) => (kind ? money(tally.of(kind as "deposit" | "withdraw", at).amount) : split(both));
+  // One kind at one status: its amounts add up.
+  const summed = kind && status ? tally.of(kind as "deposit" | "withdraw", status).amount : null;
   return {
     figures: [
-      figure("deposits", R.sum.depositsDone, dep.amount, "baht", { sub: entries(R, dep.n) }),
-      figure("withdrawals", R.sum.withdrawalsDone, wd.amount, "baht", { sub: entries(R, wd.n) }),
-      figure("net", R.monthly.cols.cash, dep.amount - wd.amount, "baht", { signed: true }),
-      figure("pending", STATUS.pending, waiting[0] + waiting[1], "int", { sub: split(waiting) }),
-      figure("rejected", STATUS.rejected, refused[0] + refused[1], "int", { sub: split(refused) }),
-      figure("bonus", R.sum.bonusGiven, dep.bonus, "baht"),
-    ],
-    totals: { bonus: tally.bonus },
+      shows("deposit", "approved") ? figure("deposits", R.sum.depositsDone, dep.amount, "baht", { sub: entries(R, dep.n) }) : null,
+      shows("withdraw", "approved") ? figure("withdrawals", R.sum.withdrawalsDone, wd.amount, "baht", { sub: entries(R, wd.n) }) : null,
+      !kind && shows(null, "approved") ? figure("net", R.monthly.cols.cash, dep.amount - wd.amount, "baht", { signed: true }) : null,
+      shows(null, "pending") ? figure("pending", STATUS.pending, waiting[0] + waiting[1], "int", { sub: line("pending", waiting) }) : null,
+      shows(null, "rejected") ? figure("rejected", STATUS.rejected, refused[0] + refused[1], "int", { sub: line("rejected", refused) }) : null,
+      shows("deposit", "approved") ? figure("bonus", R.sum.bonusGiven, dep.bonus, "baht") : null,
+    ].filter((x): x is ReportFigure => x !== null),
+    totals: { bonus: tally.bonus, ...(summed === null ? {} : { amount: summed }) },
     count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
@@ -341,7 +407,7 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       { key: "ref", label: c.ref, kind: "text" },
       { key: "name", label: c.name, kind: "text" },
       { key: "phone", label: c.phone, kind: "text" },
-      { key: "amount", label: c.amount, kind: "baht" },
+      { key: "amount", label: c.amount, kind: "baht", ...(summed === null ? {} : { total: true }) },
       { key: "bonus", label: c.bonus, kind: "baht", total: true },
       { key: "status", label: c.status, kind: "text" },
       { key: "reviewer", label: c.reviewer, kind: "text" },
@@ -463,16 +529,19 @@ async function rewards(r: DateRange, s: RangeStats, R: ReportsDict): Promise<Rep
   };
 }
 
-async function weeklyCashback(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+async function weeklyCashback(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.weeklycashback.cols;
   const { rows, truncated, tally } = await recordList<{ created_at: number; week_key: string; net_loss: number; bp: number; amount: number; name: string | null; phone: string | null }>(
-    {
-      select: "w.created_at, w.week_key, w.net_loss, w.bp, w.amount, u.name, u.phone, w.user_id AS uid",
-      from: "cashback_weekly w JOIN users u ON u.id = w.user_id",
-      where: "w.created_at >= ? AND w.created_at < ?",
-      order: "w.week_key DESC, w.amount DESC, w.user_id",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: "w.created_at, w.week_key, w.net_loss, w.bp, w.amount, u.name, u.phone, w.user_id AS uid",
+        from: "cashback_weekly w JOIN users u ON u.id = w.user_id",
+        where: "w.created_at >= ? AND w.created_at < ?",
+        order: "w.week_key DESC, w.amount DESC, w.user_id",
+        params: [r.startMs, r.endMs],
+      },
+      searchWhere(filter.q, MEMBER_SEARCH),
+    ),
     limit,
     { sums: ["net_loss", "amount"], distinct: ["uid"] },
     { optional: missingOrDenied },
@@ -688,7 +757,7 @@ async function tournament(r: DateRange, viewer: Employee, R: ReportsDict): Promi
  * One report's table over `range`, for `viewer` (phones by their contact right), at most `limit` rows
  * (SCREEN_ROWS on the page, FILE_ROWS in a CSV). Needs no session: getReport checks it.
  */
-export async function buildReport(id: ReportId, range: DateRange, now: number, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function buildReport(id: ReportId, range: DateRange, now: number, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const stats = () => rangeStats(range, now);
   switch (id) {
     case "daily":
@@ -696,11 +765,11 @@ export async function buildReport(id: ReportId, range: DateRange, now: number, v
     case "players":
       return players(await stats(), viewer, R);
     case "bets":
-      return bets(range, viewer, R, limit);
+      return bets(range, viewer, R, limit, filter);
     case "registrations":
       return registrations(range, await stats(), R);
     case "finance":
-      return finance(range, viewer, R, limit);
+      return finance(range, viewer, R, limit, filter);
     case "promotions":
       return promotions(range, R);
     case "activities":
@@ -710,7 +779,7 @@ export async function buildReport(id: ReportId, range: DateRange, now: number, v
     case "rewards":
       return rewards(range, await stats(), R);
     case "weeklycashback":
-      return weeklyCashback(range, viewer, R, limit);
+      return weeklyCashback(range, viewer, R, limit, filter);
     case "staff":
       return staff(range, R);
     case "monthly":
@@ -724,44 +793,48 @@ export async function buildReport(id: ReportId, range: DateRange, now: number, v
     case "signupsources":
       return signupSources(range, R);
     case "referrers":
-      return referrers(range, viewer, R, limit);
+      return referrers(range, viewer, R, limit, filter);
     case "firstdeposits":
-      return firstDeposits(range, viewer, R, limit);
+      return firstDeposits(range, viewer, R, limit, filter);
     case "nodeposit":
-      return noDeposit(range, viewer, R, limit);
+      return noDeposit(range, viewer, R, limit, filter);
     case "turnover":
-      return turnover(viewer, R, limit);
+      return turnover(viewer, R, limit, filter);
     case "memberedits":
-      return memberEdits(range, viewer, R, limit);
+      return memberEdits(range, viewer, R, limit, filter);
     case "signins":
-      return signIns(range, viewer, R, limit);
+      return signIns(range, viewer, R, limit, filter);
     case "points":
-      return points(range, viewer, R, limit);
+      return points(range, viewer, R, limit, filter);
     case "providers":
       return providers(range, R);
     case "wheel":
-      return wheel(range, viewer, R, limit);
+      return wheel(range, viewer, R, limit, filter);
     case "checkins":
-      return checkins(range, viewer, R, limit);
+      return checkins(range, viewer, R, limit, filter);
     case "missions":
       // Named from the missions as set now (a record keeps only the mission's id).
-      return missions(range, viewer, R, (await getSettings()).activities.missions.missions, limit);
+      return missions(range, viewer, R, (await getSettings()).activities.missions.missions, limit, filter);
     case "redemptions":
-      return redemptions(range, viewer, R, limit);
+      return redemptions(range, viewer, R, limit, filter);
     case "levelups":
-      return levelUps(range, viewer, R, limit);
+      return levelUps(range, viewer, R, limit, filter);
     case "welcome":
-      return welcome(range, viewer, R, limit);
+      return welcome(range, viewer, R, limit, filter);
     case "promoclaims":
-      return promoClaims(range, viewer, R, limit);
+      return promoClaims(range, viewer, R, limit, filter);
     case "vouchers":
-      return vouchers(range, viewer, R, limit);
+      return vouchers(range, viewer, R, limit, filter);
     case "commissions":
-      return commissions(range, viewer, R, limit);
+      return commissions(range, viewer, R, limit, filter);
   }
 }
 
-export async function getReport(id: ReportId, input: { period?: string; from?: string; to?: string }, { forExport = false } = {}) {
+/** What the address holds: the period (period, or from and to) and the report's filters. */
+export type ReportInput = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export async function getReport(id: ReportId, input: ReportInput, { forExport = false } = {}) {
   const viewer = await requireEmployee(forExport ? "reports.export" : "reports.view");
   const extra = REPORT_EXTRA[id];
   if (extra) await requireEmployee(extra);
@@ -770,11 +843,14 @@ export async function getReport(id: ReportId, input: { period?: string; from?: s
   // A report opens on its own period when none is picked (the monthly summary on this year); a broken
   // custom range falls back to it too.
   const opening = OPENING_PERIOD[id];
-  const range = resolveRange(input, now, opening) ?? resolveRange({}, now, opening ?? "7d")!;
+  const range = resolveRange({ period: one(input.period), from: one(input.from), to: one(input.to) }, now, opening) ?? resolveRange({}, now, opening ?? "7d")!;
   const { lang, t } = await serverI18n();
   const R: ReportsDict = { ...t.admin.reports, lang, t };
   const meta = { id, ...t.admin.reports.list[id] };
-  const table = await buildReport(id, range, now, viewer, R, forExport ? FILE_ROWS : SCREEN_ROWS);
+  // The report's filters as checked: a provider, promotion or staff member only when the database has it.
+  const choices = await filterChoices(id, R);
+  const filter = withinChoices(parseReportFilter(id, input), choices);
+  const table = await buildReport(id, range, now, viewer, R, forExport ? FILE_ROWS : SCREEN_ROWS, filter);
   // Pussy888's and 918Kiss's play is kept per whole day: a range that starts or ends within a day leaves it out there.
   const note = !range.whole && PART_DAY_GAMES.includes(id) ? [table.note, t.admin.shell.period.partDayGames].filter(Boolean).join(" ") : table.note;
   return {
@@ -790,5 +866,7 @@ export async function getReport(id: ReportId, input: { period?: string; from?: s
     count: table.count ?? table.rows.length,
     canExport: can(viewer, "reports.export"),
     viewerId: viewer.id,
+    /** the filters applied, in words (the page and the CSV's summary), and each filter's choices for the page's filter row */
+    filters: { value: filter, text: filterText(filter, choices, R.filter.searched), choices },
   };
 }

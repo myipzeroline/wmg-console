@@ -38,6 +38,37 @@ export const reports = {
     shownTop: "ตารางแสดง {n} อันดับแรก",
     ofTop: "{n} อันดับแรก",
   },
+  /** The list reports' filter row (domain/report-filters.ts); a filtered CSV's summary names the filters in these words. */
+  filter: {
+    label: "ตัวกรอง",
+    none: "ไม่มีรายการที่ตรงกับตัวกรองในช่วงนี้",
+    all: "ทั้งหมด",
+    status: "สถานะ",
+    allStatuses: "ทุกสถานะ",
+    product: "ค่ายเกม",
+    allProducts: "ทุกค่ายเกม",
+    promo: "โปรโมชั่น",
+    allPromos: "ทุกโปรโมชั่น",
+    staff: "พนักงาน",
+    allStaff: "พนักงานทุกคน",
+    search: "ค้นหา",
+    clear: "ล้างตัวกรอง",
+    searched: "ค้นหา “{q}”",
+    pointKinds: {
+      earned: "ได้แต้ม",
+      spent: "ใช้แต้ม",
+      adjust: "ปรับโดยพนักงาน",
+    },
+    betsBack: "คืนเงินหรือยกเลิก",
+    placeholder: {
+      finance: "ค้นหา ชื่อหรือเบอร์สมาชิก, เลขรายการ, เลขอ้างอิง หรือยอดเงิน",
+      bets: "ค้นหา ชื่อหรือเบอร์สมาชิก หรือเลขธุรกรรม",
+      vouchers: "ค้นหา โค้ดคูปอง, ชื่อหรือเบอร์สมาชิก",
+      signins: "ค้นหา สิ่งที่กรอกตอนเข้าระบบ หรือ IP",
+      referrers: "ค้นหา ชื่อหรือเบอร์สมาชิก หรือรหัสแนะนำ",
+      member: "ค้นหา ชื่อหรือเบอร์สมาชิก",
+    },
+  },
   list: {
     daily: {
       title: "สรุปกำไรขาดทุนรายวัน",

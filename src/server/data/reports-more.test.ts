@@ -9,8 +9,11 @@ import th from "@/i18n/locales/th";
  * against MariaDB elsewhere (a read-only check against the live schema while they were written).
  */
 const rows = new Map<string, unknown[]>();
+/** Every query the builders sent, with its parameters, in order. */
+const asked: { sql: string; params: unknown[] }[] = [];
 vi.mock("@/server/db", () => ({
-  q: async (sql: string) => {
+  q: async (sql: string, ...params: unknown[]) => {
+    asked.push({ sql, params });
     for (const [table, list] of rows) if (sql.includes(`FROM ${table} `)) return list;
     return [];
   },
@@ -18,7 +21,7 @@ vi.mock("@/server/db", () => ({
   json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
 }));
 
-const { checkins, commissions, expenses, firstDeposits, memberEdits, missions, points, promoClaims, providers, vouchers, wheel } = await import("./reports-more");
+const { checkins, commissions, expenses, firstDeposits, memberEdits, missions, points, promoClaims, providers, referrers, signIns, vouchers, wheel } = await import("./reports-more");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
 // A staff member who may not contact members: phone numbers come out masked.
@@ -45,7 +48,10 @@ const period = {
 };
 const at = Date.UTC(2026, 11, 22, 5, 0);
 
-beforeEach(() => rows.clear());
+beforeEach(() => {
+  rows.clear();
+  asked.length = 0;
+});
 
 test("a spin shows the slot counted from one, and says when it won nothing", async () => {
   rows.set("wheel_spins", [
@@ -217,4 +223,59 @@ test("costs over a period without deposits: no share of deposits anywhere, not 0
   const t = await expenses(period, { days: [] } as never, R);
   expect(t.totals).toEqual({ items: 2, amount: 5_000 });
   expect(t.figures?.find((f) => f.key === "share")?.value).toBe(null);
+});
+
+test("points narrowed to what members earned, found by a search: read by both, and only the tiles that can be other than zero", async () => {
+  rows.set("point_moves", [{ created_at: at, kind: "deposit", amount: 50, balance_after: 50, note: null, ref: null, staff: null, name: "Dara", phone: null, uid: 1, gained: 50, spent: 0 }]);
+  const t = await points(period, viewer, R, SCREEN_ROWS, { kind: "earned", q: "Da_ra" });
+  expect(asked[0].sql).toContain("AND m.amount > 0 AND m.kind <> 'adjust' AND (u.name LIKE ? OR u.phone LIKE ?)");
+  expect(asked[0].params).toEqual([period.startMs, period.endMs, "%Da\\_ra%", "%Da\\_ra%"]);
+  expect(t.figures?.map((f) => f.key)).toEqual(["gained", "rows"]);
+  // Staff adjustments go both ways: every tile.
+  asked.length = 0;
+  const adjusted = await points(period, viewer, R, SCREEN_ROWS, { kind: "adjust" });
+  expect(asked[0].sql).toContain("AND m.kind = 'adjust'");
+  expect(adjusted.figures?.map((f) => f.key)).toEqual(["gained", "spent", "net", "rows"]);
+});
+
+test("a member list cut at its limit: the totals' query reads the same search with the same parameters", async () => {
+  const spin = { created_at: at, cost: 10, slot: 0, prize: 0, ref: "WH1", name: "Dara", phone: null };
+  rows.set("wheel_spins", [spin, { ...spin, ref: "WH2" }]);
+  await wheel(period, viewer, R, 1, { q: "50%" });
+  expect(asked).toHaveLength(2);
+  expect(asked[1].sql).toContain("COUNT(*) AS n");
+  for (const a of asked) {
+    expect(a.sql).toContain("AND (u.name LIKE ? OR u.phone LIKE ?)");
+    expect(a.params).toEqual([period.startMs, period.endMs, "%50\\%%", "%50\\%%"]);
+  }
+});
+
+test("member edits by one staff member, of one kind, of members found by a search: read by all three, and only that kind's tile", async () => {
+  const t = await memberEdits(period, viewer, R, SCREEN_ROWS, { kind: "password", staff: 3, q: "081" });
+  expect(asked[0].sql).toContain("AND a.action = 'member.password' AND a.actor_id = ? AND a.target IN (SELECT CONCAT('user:', u.id) FROM users u WHERE u.name LIKE ? OR u.phone LIKE ?)");
+  expect(asked[0].params.slice(3)).toEqual([3, "%081%", "%081%"]);
+  expect(t.figures?.map((f) => f.key)).toEqual(["rows", "password"]);
+});
+
+test("sign-ins of one event: read by it, and no tile for the other", async () => {
+  const t = await signIns(period, viewer, R, SCREEN_ROWS, { event: "login_locked", q: "10.0.0" });
+  expect(asked[0].sql).toContain("AND l.event = ? AND (l.identifier LIKE ? OR l.ip LIKE ?)");
+  expect(asked[0].params.slice(2)).toEqual(["login_locked", "%10.0.0%", "%10.0.0%"]);
+  expect(t.figures?.map((f) => f.key)).toEqual(["locked", "members", "ips"]);
+});
+
+test("promotions taken, of one promotion; coupons found by their code", async () => {
+  await promoClaims(period, viewer, R, SCREEN_ROWS, { promo: 12 });
+  expect(asked[0].sql).toContain("AND x.promotion_id = ?");
+  expect(asked[0].params).toEqual([period.startMs, period.endMs, 12]);
+  asked.length = 0;
+  await vouchers(period, viewer, R, SCREEN_ROWS, { q: "NEWYEAR" });
+  expect(asked[0].sql).toContain("AND (v.code LIKE ? OR u.name LIKE ? OR u.phone LIKE ?)");
+});
+
+test("referrers found by name, phone or referral code: the search's parameters come after the columns' own", async () => {
+  await referrers(period, viewer, R, SCREEN_ROWS, { q: "AB12" });
+  expect(asked[0].sql).toContain("AND (u.name LIKE ? OR u.phone LIKE ? OR u.ref_code LIKE ?)");
+  expect(asked[0].params).toHaveLength(13);
+  expect(asked[0].params.slice(-3)).toEqual(["%AB12%", "%AB12%", "%AB12%"]);
 });

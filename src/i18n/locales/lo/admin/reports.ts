@@ -38,6 +38,37 @@ export const reports: typeof th = {
     shownTop: "ຕາຕະລາງສະແດງ {n} ອັນດັບທຳອິດ",
     ofTop: "{n} ອັນດັບທຳອິດ",
   },
+  /** The list reports' filter row (domain/report-filters.ts); a filtered CSV's summary names the filters in these words. */
+  filter: {
+    label: "ຕົວກອງ",
+    none: "ບໍ່ມີລາຍການທີ່ກົງກັບຕົວກອງໃນຊ່ວງນີ້",
+    all: "ທັງໝົດ",
+    status: "ສະຖານະ",
+    allStatuses: "ທຸກສະຖານະ",
+    product: "ຄ່າຍເກມ",
+    allProducts: "ທຸກຄ່າຍເກມ",
+    promo: "ໂປຣໂມຊັນ",
+    allPromos: "ທຸກໂປຣໂມຊັນ",
+    staff: "ພະນັກງານ",
+    allStaff: "ພະນັກງານທຸກຄົນ",
+    search: "ຄົ້ນຫາ",
+    clear: "ລ້າງຕົວກອງ",
+    searched: "ຄົ້ນຫາ “{q}”",
+    pointKinds: {
+      earned: "ໄດ້ແຕ້ມ",
+      spent: "ໃຊ້ແຕ້ມ",
+      adjust: "ພະນັກງານປັບ",
+    },
+    betsBack: "ຄືນເງິນ ຫຼື ຍົກເລີກ",
+    placeholder: {
+      finance: "ຄົ້ນຫາ ຊື່ ຫຼື ເບີສະມາຊິກ, ເລກລາຍການ, ເລກອ້າງອີງ ຫຼື ຍອດເງິນ",
+      bets: "ຄົ້ນຫາ ຊື່ ຫຼື ເບີສະມາຊິກ ຫຼື ເລກທຸລະກຳ",
+      vouchers: "ຄົ້ນຫາ ໂຄດຄູປອງ, ຊື່ ຫຼື ເບີສະມາຊິກ",
+      signins: "ຄົ້ນຫາ ສິ່ງທີ່ປ້ອນຕອນເຂົ້າລະບົບ ຫຼື IP",
+      referrers: "ຄົ້ນຫາ ຊື່ ຫຼື ເບີສະມາຊິກ ຫຼື ລະຫັດແນະນຳ",
+      member: "ຄົ້ນຫາ ຊື່ ຫຼື ເບີສະມາຊິກ",
+    },
+  },
   list: {
     daily: {
       title: "ສະຫຼຸບກຳໄລຂາດທຶນລາຍວັນ",

@@ -111,10 +111,10 @@ export function parseMoneySearch(raw: string, prefix: "DP" | "WD"): MoneySearch 
 }
 
 /** `%` and `_` typed by staff are themselves. */
-const like = (v: string) => `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+export const like = (v: string) => `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** `(a = ? OR b LIKE ? …)` over the given columns, for the parts of the search that apply. */
-function anyOf(s: MoneySearch, cols: { id?: string; refs?: string[]; amount?: string[]; text?: string[] }): Where | null {
+export function anyOf(s: MoneySearch, cols: { id?: string; refs?: string[]; amount?: string[]; text?: string[] }): Where | null {
   const parts: string[] = [];
   const params: (string | number)[] = [];
   if (s.id !== null && cols.id) {

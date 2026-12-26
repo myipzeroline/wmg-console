@@ -290,6 +290,7 @@ export const manual: Manual = {
           steps: [
             "Open a report from the menu, then choose the period. The monthly summary opens on “This year”; the turnover still owed is as of now, with no period to choose.",
             "Above the table are the totals of the whole period chosen (every row counted, even when the table shows only the first 2,000): the site's profit, loss and net money in green when above zero, and whatever is a loss or below zero in red. Each table has a totals row at the bottom; a long one repeats it at the top.",
+            "The reports that list rows one by one filter further under the period: Deposits and withdrawals shows only “Deposit” or “Withdrawal” and a status, game bets a game provider and a status, points in and out what was earned, spent or adjusted by staff, and every list has a search (member name or phone; failed sign-ins search what was typed to sign in, or the IP). The totals at the top, the totals row, the row count and the CSV are the filtered list’s, and the file’s summary names the filters. Press “Clear filters” to see everything.",
             "Press “Download CSV” to open it in Excel: the file holds every row of the period (up to 50,000) and ends with the totals row and the same summary as the top of the page, to check against the screen (needs the permission to export reports).",
           ],
           careful: [

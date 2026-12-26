@@ -20,7 +20,9 @@ import type { DayStats } from "@/server/stats/types";
 import type { ReportTable } from "./reports";
 import type { FigureKind, ReportFigure } from "@/domain/report-figures";
 import { columnTotals } from "./report-sums";
-import { recordList } from "./report-lists";
+import { narrowed, recordList } from "./report-lists";
+import { join, like, type Where } from "@/domain/money-lists";
+import { MEMBER_SEARCH, searchWhere, type ReportFilter } from "@/domain/report-filters";
 
 /*
  * The reports the report menus added (domain/reports.ts): the monthly summary, what promotions and rewards
@@ -346,7 +348,7 @@ function sourceFigures(
 }
 
 /** Members whose first deposit fell in the period. */
-export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.firstdeposits.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{
@@ -358,14 +360,17 @@ export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDi
     campaign: string | null;
     referrer: string | null;
   }>(
-    {
-      select: `u.name, u.phone, u.created_at, u.first_deposit_at, c.name AS campaign, ref.name AS referrer,
-               (SELECT d.amount FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved' ORDER BY d.reviewed_at, d.id LIMIT 1) AS amount`,
-      from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
-      where: "u.role = 'member' AND u.is_simulated = 0 AND u.first_deposit_at >= ? AND u.first_deposit_at < ?",
-      order: "u.first_deposit_at DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `u.name, u.phone, u.created_at, u.first_deposit_at, c.name AS campaign, ref.name AS referrer,
+                 (SELECT d.amount FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved' ORDER BY d.reviewed_at, d.id LIMIT 1) AS amount`,
+        from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
+        where: "u.role = 'member' AND u.is_simulated = 0 AND u.first_deposit_at >= ? AND u.first_deposit_at < ?",
+        order: "u.first_deposit_at DESC",
+        params: [r.startMs, r.endMs],
+      },
+      searchWhere(filter.q, MEMBER_SEARCH),
+    ),
     limit,
     { sums: ["amount"] },
   );
@@ -402,7 +407,7 @@ export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDi
 }
 
 /** Members who signed up in the period and never had a deposit approved: a list to follow up. */
-export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.nodeposit.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{
@@ -415,16 +420,19 @@ export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict, 
     campaign: string | null;
     referrer: string | null;
   }>(
-    {
-      select: `u.name, u.phone, u.created_at, u.last_login_at, u.bank_code, u.bank_account, c.name AS campaign, ref.name AS referrer,
-               (COALESCE(u.bank_code, '') <> '' AND COALESCE(u.bank_account, '') <> '') AS banked`,
-      from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
-      where: `u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.first_deposit_at IS NULL
-              AND u.created_at >= ? AND u.created_at < ?
-              AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved')`,
-      order: "u.created_at DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `u.name, u.phone, u.created_at, u.last_login_at, u.bank_code, u.bank_account, c.name AS campaign, ref.name AS referrer,
+                 (COALESCE(u.bank_code, '') <> '' AND COALESCE(u.bank_account, '') <> '') AS banked`,
+        from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
+        where: `u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.first_deposit_at IS NULL
+                AND u.created_at >= ? AND u.created_at < ?
+                AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved')`,
+        order: "u.created_at DESC",
+        params: [r.startMs, r.endMs],
+      },
+      searchWhere(filter.q, MEMBER_SEARCH),
+    ),
     limit,
     { sums: ["banked"] },
   );
@@ -458,7 +466,7 @@ export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict, 
 }
 
 /** Members who still owe a promotion's turnover before they can withdraw, as of now (no period). */
-export async function turnover(viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function turnover(viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.turnover.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{
@@ -470,16 +478,19 @@ export async function turnover(viewer: Employee, R: ReportsDict, limit: number):
     promotion: string | null;
     claimed_at: number | null;
   }>(
-    {
-      select: `u.name, u.phone, u.turnover_required, u.balance,
-               (SELECT MAX(d.reviewed_at) FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved') AS last_deposit,
-               (SELECT p.title FROM promotion_claims pc JOIN promotions p ON p.id = pc.promotion_id WHERE pc.user_id = u.id ORDER BY pc.id DESC LIMIT 1) AS promotion,
-               (SELECT MAX(pc.created_at) FROM promotion_claims pc WHERE pc.user_id = u.id) AS claimed_at`,
-      from: "users u",
-      where: "u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.turnover_required > 0",
-      order: "u.turnover_required DESC, u.id",
-      params: [],
-    },
+    narrowed(
+      {
+        select: `u.name, u.phone, u.turnover_required, u.balance,
+                 (SELECT MAX(d.reviewed_at) FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved') AS last_deposit,
+                 (SELECT p.title FROM promotion_claims pc JOIN promotions p ON p.id = pc.promotion_id WHERE pc.user_id = u.id ORDER BY pc.id DESC LIMIT 1) AS promotion,
+                 (SELECT MAX(pc.created_at) FROM promotion_claims pc WHERE pc.user_id = u.id) AS claimed_at`,
+        from: "users u",
+        where: "u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.turnover_required > 0",
+        order: "u.turnover_required DESC, u.id",
+        params: [],
+      },
+      searchWhere(filter.q, MEMBER_SEARCH),
+    ),
     limit,
     { sums: ["turnover_required", "balance"] },
   );
@@ -515,25 +526,39 @@ export async function turnover(viewer: Employee, R: ReportsDict, limit: number):
   };
 }
 
+/** What the member edits report's kind filter keeps (closing and reopening are changes of status, as its tiles count them). */
+const EDIT_KIND: Record<string, string> = {
+  update: "a.action = 'member.update'",
+  status: "a.action IN ('member.status', 'member.close', 'member.reopen')",
+  password: "a.action = 'member.password'",
+};
+/** Audit lines about members (`a.target` "user:<id>") found by the member's name or phone. */
+const editedMember = (q: string | undefined): Where | null =>
+  q ? { sql: "a.target IN (SELECT CONCAT('user:', u.id) FROM users u WHERE u.name LIKE ? OR u.phone LIKE ?)", params: [like(q), like(q)] } : null;
+
 /** Every staff change to a member's details, status or password in the period, from what to what. */
-export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.memberedits.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{ action: string; detail: string | null; created_at: number; target: string; actor: string | null }>(
-    {
-      // Each edit's kind as a count of its own (a status change, closing and reopening are all changes of status).
-      select: `a.action, a.detail, a.created_at, a.target, COALESCE(e.username, e.name) AS actor, a.actor_id,
-               (a.action = 'member.update') AS k_update, (a.action IN ('member.status', 'member.close', 'member.reopen')) AS k_status,
-               (a.action = 'member.password') AS k_password`,
-      from: "audit_log a LEFT JOIN employees e ON e.id = a.actor_id",
-      where: "a.created_at >= ? AND a.created_at < ? AND a.action IN (?)",
-      order: "a.created_at DESC, a.id DESC",
-      params: [r.startMs, r.endMs, [...MEMBER_EDIT_ACTIONS]],
-    },
+    narrowed(
+      {
+        // Each edit's kind as a count of its own (a status change, closing and reopening are all changes of status).
+        select: `a.action, a.detail, a.created_at, a.target, COALESCE(e.username, e.name) AS actor, a.actor_id,
+                 (a.action = 'member.update') AS k_update, (a.action IN ('member.status', 'member.close', 'member.reopen')) AS k_status,
+                 (a.action = 'member.password') AS k_password`,
+        from: "audit_log a LEFT JOIN employees e ON e.id = a.actor_id",
+        where: "a.created_at >= ? AND a.created_at < ? AND a.action IN (?)",
+        order: "a.created_at DESC, a.id DESC",
+        params: [r.startMs, r.endMs, [...MEMBER_EDIT_ACTIONS]],
+      },
+      join([(filter.kind && EDIT_KIND[filter.kind]) || null, filter.staff ? { sql: "a.actor_id = ?", params: [filter.staff] } : null, editedMember(filter.q)]),
+    ),
     limit,
     { sums: ["k_update", "k_status", "k_password"], distinct: ["target", "actor_id"] },
   );
   const kinds = R.t.admin.people.member.editKinds;
+  // One kind of edit asked for: the other kinds' counts are 0, so their tiles are left out.
   const figures = [
     figure("rows", R.sum.rows, tally.n, "int", {
       sub: fmt(R.sum.peopleStaff, { n: formatNumber(tally.distinct.target), s: formatNumber(tally.distinct.actor_id) }),
@@ -541,7 +566,7 @@ export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict
     figure("update", kinds.update, tally.sums.k_update, "int"),
     figure("status", kinds.status, tally.sums.k_status, "int"),
     figure("password", kinds.password, tally.sums.k_password, "int"),
-  ];
+  ].filter((f) => f.key === "rows" || !filter.kind || f.key === filter.kind);
   const memberOf = (target: string) => Number(/^user:(\d+)$/.exec(target)?.[1] ?? 0);
   const ids = [...new Set(rows.map((x) => memberOf(x.target)).filter((id) => id > 0))];
   const people = ids.length ? await q<{ id: number; name: string; phone: string | null }>("SELECT id, name, phone FROM users WHERE id IN (?)", ids) : [];
@@ -591,17 +616,20 @@ export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict
 const noTable = (e: unknown) => (e as { errno?: number }).errno === 1146;
 
 /** Members' failed sign-ins and lockouts in the period (the member site writes them to auth_log). */
-export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.signins.cols;
   const { rows, truncated, tally } = await recordList<{ created_at: number; event: string; identifier: string | null; ip: string | null; user_agent: string | null; name: string | null }>(
-    {
-      select: `l.created_at, l.event, l.identifier, l.ip, l.user_agent, u.name, l.user_id AS uid,
-               (l.event = 'login_failed') AS failed, (l.event = 'login_locked') AS locked`,
-      from: "auth_log l LEFT JOIN users u ON u.id = l.user_id",
-      where: "l.created_at >= ? AND l.created_at < ? AND l.event IN ('login_failed', 'login_locked')",
-      order: "l.created_at DESC, l.id DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `l.created_at, l.event, l.identifier, l.ip, l.user_agent, u.name, l.user_id AS uid,
+                 (l.event = 'login_failed') AS failed, (l.event = 'login_locked') AS locked`,
+        from: "auth_log l LEFT JOIN users u ON u.id = l.user_id",
+        where: "l.created_at >= ? AND l.created_at < ? AND l.event IN ('login_failed', 'login_locked')",
+        order: "l.created_at DESC, l.id DESC",
+        params: [r.startMs, r.endMs],
+      },
+      join([filter.event ? { sql: "l.event = ?", params: [filter.event] } : null, searchWhere(filter.q, ["l.identifier", "l.ip"])]),
+    ),
     limit,
     { sums: ["failed", "locked"], distinct: ["uid", "ip"] },
     { optional: noTable },
@@ -610,8 +638,9 @@ export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict, li
   const events = R.signins.events as Record<string, string>;
   return {
     figures: [
-      figure("failed", R.signins.events.login_failed, tally.sums.failed, "int"),
-      figure("locked", R.signins.events.login_locked, tally.sums.locked, "int"),
+      // One event asked for: the other's count is 0.
+      ...(filter.event === "login_locked" ? [] : [figure("failed", R.signins.events.login_failed, tally.sums.failed, "int")]),
+      ...(filter.event === "login_failed" ? [] : [figure("locked", R.signins.events.login_locked, tally.sums.locked, "int")]),
       figure("members", R.adjust.tiles.members, tally.distinct.uid, "int"),
       figure("ips", R.sum.ips, tally.distinct.ip, "int"),
     ],
@@ -639,8 +668,11 @@ export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict, li
 
 /* ---------- promotions and activities ---------- */
 
+/** What the points report's kind filter keeps: earned and spent by members themselves, and staff adjustments either way. */
+const POINT_KIND: Record<string, string> = { earned: "m.amount > 0 AND m.kind <> 'adjust'", spent: "m.amount < 0 AND m.kind <> 'adjust'", adjust: "m.kind = 'adjust'" };
+
 /** Every point movement of the period: earned, spent, adjusted by staff. */
-export async function points(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function points(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.points.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{
@@ -654,14 +686,17 @@ export async function points(r: DateRange, viewer: Employee, R: ReportsDict, lim
     name: string;
     phone: string | null;
   }>(
-    {
-      select: `m.created_at, m.kind, m.amount, m.balance_after, m.note, m.ref, COALESCE(s.username, s.name) AS staff, u.name, u.phone,
-               m.user_id AS uid, GREATEST(m.amount, 0) AS gained, LEAST(m.amount, 0) AS spent`,
-      from: "point_moves m JOIN users u ON u.id = m.user_id LEFT JOIN employees s ON s.id = m.actor_id",
-      where: "m.created_at >= ? AND m.created_at < ? AND u.is_simulated = 0",
-      order: "m.id DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `m.created_at, m.kind, m.amount, m.balance_after, m.note, m.ref, COALESCE(s.username, s.name) AS staff, u.name, u.phone,
+                 m.user_id AS uid, GREATEST(m.amount, 0) AS gained, LEAST(m.amount, 0) AS spent`,
+        from: "point_moves m JOIN users u ON u.id = m.user_id LEFT JOIN employees s ON s.id = m.actor_id",
+        where: "m.created_at >= ? AND m.created_at < ? AND u.is_simulated = 0",
+        order: "m.id DESC",
+        params: [r.startMs, r.endMs],
+      },
+      join([(filter.kind && POINT_KIND[filter.kind]) || null, searchWhere(filter.q, MEMBER_SEARCH)]),
+    ),
     limit,
     { sums: ["amount", "gained", "spent"], distinct: ["uid"] },
     { optional: noTable },
@@ -670,9 +705,10 @@ export async function points(r: DateRange, viewer: Employee, R: ReportsDict, lim
   const s = tally.sums;
   return {
     figures: [
-      figure("gained", R.sum.gained, s.gained, "int"),
-      figure("spent", R.sum.spent, s.spent, "int"),
-      figure("net", R.adjust.tiles.net, s.amount, "int"),
+      // Earned or spent alone: the other is 0 and the net is the same figure; staff adjustments go both ways.
+      ...(filter.kind === "spent" ? [] : [figure("gained", R.sum.gained, s.gained, "int")]),
+      ...(filter.kind === "earned" ? [] : [figure("spent", R.sum.spent, s.spent, "int")]),
+      ...(filter.kind === "earned" || filter.kind === "spent" ? [] : [figure("net", R.adjust.tiles.net, s.amount, "int")]),
       figure("rows", R.sum.rows, tally.n, "int", { sub: people(R, tally.distinct.uid) }),
     ],
     totals: { points: s.amount },
@@ -810,11 +846,20 @@ const PERSON = [
 
 /**
  * A member's activity records of the period from one table (`x`, its members `u`), newest first, simulated
- * members left out, with what they add up to and how many members they are (`uid`).
+ * members left out, with what they add up to and how many members they are (`uid`); `extra` narrows them (a report's filters).
  */
-function activity<T>(r: DateRange, limit: number, list: { select: string; from: string; order: string }, sums: string[], { distinct = [], column = "created_at" }: { distinct?: string[]; column?: string } = {}) {
+function activity<T>(
+  r: DateRange,
+  limit: number,
+  list: { select: string; from: string; order: string },
+  sums: string[],
+  { distinct = [], column = "created_at", extra = null }: { distinct?: string[]; column?: string; extra?: Where | null } = {},
+) {
   return recordList<T & Who>(
-    { select: `${list.select}, u.name, u.phone, x.user_id AS uid`, from: list.from, where: `x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`, order: list.order, params: [r.startMs, r.endMs] },
+    narrowed(
+      { select: `${list.select}, u.name, u.phone, x.user_id AS uid`, from: list.from, where: `x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`, order: list.order, params: [r.startMs, r.endMs] },
+      extra,
+    ),
     limit,
     { sums, distinct: ["uid", ...distinct] },
     { optional: noTable },
@@ -830,7 +875,7 @@ function columnsOf(c: Record<string, string>, own: ReportTable["columns"]): Repo
 const rowsFigure = (R: ReportsDict, t: { n: number; distinct: Record<string, number> }) => figure("rows", R.sum.rows, t.n, "int", { sub: people(R, t.distinct.uid) });
 
 /** Every spin of the wheel: the points spent, the slot it stopped on, the credit won. */
-export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.wheel.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; cost: number; slot: number; prize: number; ref: string | null }>(
@@ -838,6 +883,7 @@ export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict, limi
     limit,
     { select: "x.created_at, x.cost, x.slot, x.prize, x.ref, (x.prize > 0) AS won", from: "wheel_spins x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
     ["cost", "prize", "won"],
+    { extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   const s = tally.sums;
   const rate = share(s.won, tally.n);
@@ -874,7 +920,7 @@ export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict, limi
 }
 
 /** Every daily check-in: which day of the streak, the points given. */
-export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.checkins.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; streak_day: number; points: number }>(
@@ -882,6 +928,7 @@ export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict, l
     limit,
     { select: "x.created_at, x.streak_day, x.points", from: "member_checkins x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
     ["points"],
+    { extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   return {
     figures: [rowsFigure(R, tally), figure("points", c.points, tally.sums.points, "int")],
@@ -906,7 +953,7 @@ export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict, l
 export type MissionLabel = { id: string; kind: string; target: number };
 
 /** Every daily mission a member claimed: which one, the points given. */
-export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, set: readonly MissionLabel[], limit: number): Promise<ReportTable> {
+export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, set: readonly MissionLabel[], limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.missions.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; mission_id: string; points: number }>(
@@ -914,6 +961,7 @@ export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, s
     limit,
     { select: "x.created_at, x.mission_id, x.points", from: "member_missions x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
     ["points"],
+    { extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   const kinds = R.t.admin.content.activities.missionKinds as Record<string, string>;
   const byId = new Map(set.map((m) => [m.id, m]));
@@ -947,7 +995,7 @@ export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, s
 }
 
 /** Every trade of points for credit in the point shop. */
-export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.redemptions.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; points: number; credit: number; ref: string | null }>(
@@ -955,6 +1003,7 @@ export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict
     limit,
     { select: "x.created_at, x.points, x.credit, x.ref", from: "member_redemptions x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
     ["points", "credit"],
+    { extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   const s = tally.sums;
   return {
@@ -972,7 +1021,7 @@ export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict
 }
 
 /** Every VIP level-up: the level reached, the turnover then, the bonus paid. */
-export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.levelups.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; level_name: string | null; level: number; bets: number; bonus: number }>(
@@ -980,6 +1029,7 @@ export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict, l
     limit,
     { select: "x.created_at, x.level, x.name AS level_name, x.bets, x.bonus", from: "member_levels x JOIN users u ON u.id = x.user_id", order: "x.created_at DESC" },
     ["bonus"],
+    { extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   return {
     figures: [rowsFigure(R, tally), figure("bonus", c.bonus, tally.sums.bonus, "baht")],
@@ -1003,7 +1053,7 @@ export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict, l
 }
 
 /** New members who finished the welcome missions and claimed the reward. */
-export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.welcome.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ claimed_at: number; reward: number; created_at: number }>(
@@ -1011,7 +1061,7 @@ export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict, li
     limit,
     { select: "x.claimed_at, x.reward, u.created_at", from: "member_welcome x JOIN users u ON u.id = x.user_id", order: "x.claimed_at DESC" },
     ["reward"],
-    { column: "claimed_at" },
+    { column: "claimed_at", extra: searchWhere(filter.q, MEMBER_SEARCH) },
   );
   return {
     figures: [figure("members", R.adjust.tiles.members, tally.n, "int"), figure("reward", c.reward, tally.sums.reward, "baht")],
@@ -1033,7 +1083,7 @@ export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict, li
 }
 
 /** Every promotion bonus taken with a deposit: which promotion, the deposit, the bonus, the turnover owed. */
-export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.promoclaims.cols;
   const view = contactView(viewer);
   // The turnover owed is (deposit + bonus) × the promotion's multiple as set now; the query works it out, so its total sums the same value.
@@ -1047,6 +1097,7 @@ export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict
       order: "x.id DESC",
     },
     ["deposit", "bonus", "turnover"],
+    { extra: join([filter.promo ? { sql: "x.promotion_id = ?", params: [filter.promo] } : null, searchWhere(filter.q, MEMBER_SEARCH)]) },
   );
   const s = tally.sums;
   return {
@@ -1074,7 +1125,7 @@ export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict
 }
 
 /** Every coupon used: its code, its value. */
-export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.vouchers.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await activity<{ created_at: number; code: string | null; value: number | null; note: string | null }>(
@@ -1086,7 +1137,7 @@ export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict, l
       order: "x.created_at DESC",
     },
     ["value"],
-    { distinct: ["voucher_id"] },
+    { distinct: ["voucher_id"], extra: searchWhere(filter.q, ["v.code", ...MEMBER_SEARCH]) },
   );
   return {
     figures: [rowsFigure(R, tally), figure("value", c.value, tally.sums.value, "baht"), figure("codes", R.sum.codes, tally.distinct.voucher_id, "int")],
@@ -1110,18 +1161,21 @@ export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict, l
 }
 
 /** Referral commission paid, one line per referrer per day of play (game-stats.ts writes it as AFF<day>). */
-export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.commissions.cols;
   const view = contactView(viewer);
   const { rows, truncated, tally } = await recordList<{ created_at: number; amount: number; ref: string | null; name: string; phone: string | null; friends: number }>(
-    {
-      select: `t.created_at, t.amount, t.ref, u.name, u.phone, t.user_id AS uid,
-               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends`,
-      from: "transactions t JOIN users u ON u.id = t.user_id",
-      where: "t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ? AND u.is_simulated = 0",
-      order: "t.id DESC",
-      params: [r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `t.created_at, t.amount, t.ref, u.name, u.phone, t.user_id AS uid,
+                 (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends`,
+        from: "transactions t JOIN users u ON u.id = t.user_id",
+        where: "t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ? AND u.is_simulated = 0",
+        order: "t.id DESC",
+        params: [r.startMs, r.endMs],
+      },
+      searchWhere(filter.q, MEMBER_SEARCH),
+    ),
     limit,
     { sums: ["amount"], distinct: ["uid"] },
   );
@@ -1232,7 +1286,7 @@ export async function signupSources(r: DateRange, R: ReportsDict): Promise<Repor
  * signed up, who first deposited, how much they deposited and played; and the referral commission paid to the
  * referrer in the period. The member list filtered by a referrer (members?ref=<id>) lists the friends.
  */
-export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
+export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.referrers.cols;
   const view = contactView(viewer);
   const days = { from: dayKey(r.startMs), to: dayKey(r.endMs - 1) };
@@ -1248,21 +1302,24 @@ export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict, 
     friend_bets: number | null;
     commission: number | null;
   }>(
-    {
-      select: `u.id, u.name, u.phone, u.ref_code,
-               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends,
-               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.created_at >= ? AND f.created_at < ?) AS new_friends,
-               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.first_deposit_at >= ? AND f.first_deposit_at < ?) AS first_deposits,
-               (SELECT SUM(d.amount) FROM deposits d JOIN users f ON f.id = d.user_id
-                 WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ?) AS friend_deposits,
-               (SELECT SUM(s.bets) FROM game_daily_stats s JOIN users f ON f.id = s.user_id
-                 WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND s.day_key >= ? AND s.day_key <= ?) AS friend_bets,
-               (SELECT SUM(t.amount) FROM transactions t WHERE t.user_id = u.id AND t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ?) AS commission`,
-      from: "users u",
-      where: "u.role = 'member' AND u.is_simulated = 0 AND EXISTS (SELECT 1 FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0)",
-      order: "commission DESC, new_friends DESC, friends DESC, u.id DESC",
-      params: [r.startMs, r.endMs, r.startMs, r.endMs, r.startMs, r.endMs, days.from, days.to, r.startMs, r.endMs],
-    },
+    narrowed(
+      {
+        select: `u.id, u.name, u.phone, u.ref_code,
+                 (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends,
+                 (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.created_at >= ? AND f.created_at < ?) AS new_friends,
+                 (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.first_deposit_at >= ? AND f.first_deposit_at < ?) AS first_deposits,
+                 (SELECT SUM(d.amount) FROM deposits d JOIN users f ON f.id = d.user_id
+                   WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ?) AS friend_deposits,
+                 (SELECT SUM(s.bets) FROM game_daily_stats s JOIN users f ON f.id = s.user_id
+                   WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND s.day_key >= ? AND s.day_key <= ?) AS friend_bets,
+                 (SELECT SUM(t.amount) FROM transactions t WHERE t.user_id = u.id AND t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ?) AS commission`,
+        from: "users u",
+        where: "u.role = 'member' AND u.is_simulated = 0 AND EXISTS (SELECT 1 FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0)",
+        order: "commission DESC, new_friends DESC, friends DESC, u.id DESC",
+        params: [r.startMs, r.endMs, r.startMs, r.endMs, r.startMs, r.endMs, days.from, days.to, r.startMs, r.endMs],
+      },
+      searchWhere(filter.q, [...MEMBER_SEARCH, "u.ref_code"]),
+    ),
     limit,
     { sums: ["friends", "new_friends", "first_deposits", "friend_deposits", "friend_bets", "commission"] },
   );

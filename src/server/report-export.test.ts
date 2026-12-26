@@ -36,8 +36,10 @@ let report = {
   count: 9,
   canExport: true,
   viewerId: 5,
+  filters: { value: {} as Record<string, string>, text: "", choices: {} },
 };
-vi.mock("@/server/data/reports", () => ({ getReport: async () => report }));
+const asked: unknown[][] = [];
+vi.mock("@/server/data/reports", () => ({ getReport: async (...args: unknown[]) => (asked.push(args), report) }));
 
 const { GET } = await import("@/app/[lang]/(panel)/reports/[report]/export/route");
 const get = () => GET(new Request("http://console.test/reports/bets/export?period=today"), { params: Promise.resolve({ lang: "th", report: "bets" }) } as never);
@@ -82,4 +84,12 @@ test("a count read apart from the rows never calls a whole file cut", async () =
 test("a file with every row of the period has no cut line", async () => {
   report = { ...report, count: 1, table: { ...report.table, truncated: false } };
   expect((await lines(await get())).at(-1)).toBe("ได้เสีย (เว็บ) (USD),20.00,");
+});
+
+test("a filtered report: the filters asked for reach it, the summary names them, and the audit records them", async () => {
+  report = { ...report, meta: { ...report.meta, id: "finance", title: "รายการฝากและถอน" }, filters: { value: { kind: "withdraw", q: "Dara" }, text: "ถอน · ค้นหา “Dara”", choices: {} } };
+  const res = await GET(new Request("http://console.test/reports/finance/export?period=today&kind=withdraw&q=Dara"), { params: Promise.resolve({ lang: "th", report: "finance" }) } as never);
+  expect(asked.at(-1)?.[1]).toMatchObject({ period: "today", kind: "withdraw", q: "Dara" });
+  expect(await lines(res)).toContain("สรุป,รายการฝากและถอน · ถอน · ค้นหา “Dara”,วันนี้ · 26 ธันวาคม 2569");
+  expect(audit).toHaveBeenCalledWith(5, "report.export", "finance", { from: "2026-12-26", to: "2026-12-26", rows: 1, filter: { kind: "withdraw", q: "Dara" } });
 });

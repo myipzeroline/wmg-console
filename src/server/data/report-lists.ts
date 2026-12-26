@@ -1,4 +1,5 @@
 import "server-only";
+import type { Where } from "@/domain/money-lists";
 import { q } from "@/server/db";
 
 /**
@@ -26,6 +27,11 @@ export interface Tally {
   n: number;
   sums: Record<string, number>;
   distinct: Record<string, number>;
+}
+
+/** The query narrowed by a report's filters: they join its WHERE, their parameters after its own (the WHERE comes last). */
+export function narrowed(query: ListQuery, extra: Where | null): ListQuery {
+  return extra?.sql ? { ...query, where: `(${query.where}) AND ${extra.sql}`, params: [...query.params, ...extra.params] } : query;
 }
 
 const NAME = /^\w+$/;

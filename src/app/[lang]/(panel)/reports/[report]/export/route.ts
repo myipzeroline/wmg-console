@@ -3,6 +3,7 @@ import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
 import { serverI18n } from "@/i18n/server";
 import { toCsv } from "@/server/csv";
 import { rangeEnds, rangeFileName } from "@/domain/periods";
+import { filterParams } from "@/domain/report-filters";
 import { isReportId, REPORT_EXTRA } from "@/domain/reports";
 import { getReport } from "@/server/data/reports";
 import { audit } from "@/server/services/audit";
@@ -23,14 +24,11 @@ export async function GET(request: Request, { params }: RouteContext<"/[lang]/re
   // What a report needs besides exporting (the audit log for who did what, the members' pages for what they changed).
   const extra = REPORT_EXTRA[report];
   if (extra && !can(viewer, extra)) return new Response("Forbidden", { status: 403 });
-  const url = new URL(request.url);
-  const input = {
-    period: url.searchParams.get("period") ?? undefined,
-    from: url.searchParams.get("from") ?? undefined,
-    to: url.searchParams.get("to") ?? undefined,
-  };
-  const { meta, range, now, table, totals, figures, count } = await getReport(report, input, { forExport: true });
-  await audit(viewer.id, "report.export", report, { ...rangeEnds(range), rows: table.rows.length });
+  // The period and the report's filters, as the page's link carries them (getReport checks them).
+  const input = Object.fromEntries(new URL(request.url).searchParams);
+  const { meta, range, now, table, totals, figures, count, filters } = await getReport(report, input, { forExport: true });
+  const filter = filterParams(filters.value);
+  await audit(viewer.id, "report.export", report, { ...rangeEnds(range), rows: table.rows.length, ...(Object.keys(filter).length ? { filter } : {}) });
   const { lang, t } = await serverI18n();
   const rp = t.admin.reports;
   // The file ends as the screen reads: the whole period's totals and headline figures, and a word when the period had more rows than a file holds.
@@ -39,7 +37,8 @@ export async function GET(request: Request, { params }: RouteContext<"/[lang]/re
     totalLabel: rp.total,
     summary: {
       word: rp.summary,
-      title: meta.title,
+      // A filtered file says what it holds: the report, then its filters in words.
+      title: filters.text ? `${meta.title} · ${filters.text}` : meta.title,
       period: now ? rp.turnover.now : formatPeriod(range, lang, t.admin.shell.period),
       figures,
       // Cut when the builder found more rows than the file holds (a count read a moment apart may already be higher).
