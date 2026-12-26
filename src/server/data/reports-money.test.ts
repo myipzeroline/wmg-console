@@ -1,0 +1,219 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { dayStartMs } from "@/core/rules/time";
+import { bucketsOf } from "@/domain/periods";
+import th from "@/i18n/locales/th";
+
+/*
+ * The headline figures of the reports built in reports.ts (money, members, promotions, games, staff). The database answers by what a query reads (a test hands
+ * the rows over), the day summaries come from a stub: what is checked is what the builders make of them.
+ * Stored units are hundredths of a credit, ten credits to the dollar: $1 = 1,000 units.
+ */
+let answer: (sql: string) => unknown[] = () => [];
+vi.mock("@/server/db", () => ({
+  q: async (sql: string) => answer(sql),
+  tolerateMissingTable: async <T,>(read: () => Promise<T>) => read(),
+  json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
+}));
+vi.mock("next/cache", () => ({ io: async () => undefined }));
+let statDays: unknown[] = [];
+vi.mock("@/server/stats/store", () => ({
+  rangeStats: async () => ({ days: statDays, users: async () => [], players: async () => 0, playersPerDay: async () => new Map() }),
+}));
+
+const { activityFigures, buildReport, dailyFigures } = await import("./reports");
+
+const R = { ...th.admin.reports, lang: "th" as const, t: th };
+const viewer = { id: 1, username: "s", name: "s", roleId: null, roleName: null, permissions: ["reports.view"], isOwner: false, totpEnabled: false, mustChangePassword: false };
+const period = { from: "2026-12-26", to: "2026-12-26", startMs: dayStartMs("2026-12-26"), endMs: dayStartMs("2026-12-27"), days: 1, bucket: "day" as const, period: "today" as const, whole: true };
+const now = dayStartMs("2026-12-26") + 3_600_000;
+
+beforeEach(() => {
+  answer = () => [];
+  statDays = [];
+});
+
+test("deposits and withdrawals: what was approved, their difference, what waits and what was refused, over the whole period", async () => {
+  answer = (sql) =>
+    sql.includes("GROUP BY")
+      ? [
+          { kind: "deposit", status: "approved", n: 58, amount: "125000", bonus: "5000" },
+          { kind: "deposit", status: "pending", n: 2, amount: "3000", bonus: 0 },
+          { kind: "deposit", status: "rejected", n: 1, amount: "1000", bonus: "100" },
+          { kind: "withdraw", status: "approved", n: 12, amount: "48000", bonus: 0 },
+          { kind: "withdraw", status: "pending", n: 1, amount: "500", bonus: 0 },
+        ]
+      : [];
+  const t = await buildReport("finance", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "deposits", label: "ฝากสำเร็จ", value: 125_000, kind: "baht", sub: "58 รายการ" },
+    { key: "withdrawals", label: "ถอนสำเร็จ", value: 48_000, kind: "baht", sub: "12 รายการ" },
+    { key: "net", label: "ฝากลบถอน", value: 77_000, kind: "baht", signed: true },
+    { key: "pending", label: "รอตรวจ", value: 3, kind: "int", sub: "ฝาก 2 · ถอน 1" },
+    { key: "rejected", label: "ปฏิเสธ", value: 1, kind: "int", sub: "ฝาก 1 · ถอน 0" },
+    { key: "bonus", label: "โบนัสที่ให้ (ฝากสำเร็จ)", value: 5_000, kind: "baht" },
+  ]);
+  // The bonus column's total is every row's, as listed; the count is every request of the period.
+  expect(t.totals).toEqual({ bonus: 5_100 });
+  expect(t.count).toBe(74);
+});
+
+test("the daily and monthly figures: money in and out and its difference, play, and the website's results signed", () => {
+  const c = R.daily.cols;
+  expect(dailyFigures({ deposits: 900_000, withdrawals: 1_000_000, turnover: 5_000_000, ggr: 120_000, ngr: -30_000 }, R)).toEqual([
+    { key: "deposits", label: c.deposits, value: 900_000, kind: "baht" },
+    { key: "withdrawals", label: c.withdrawals, value: 1_000_000, kind: "baht" },
+    { key: "cash", label: "ฝากลบถอน", value: -100_000, kind: "baht", signed: true },
+    { key: "turnover", label: c.turnover, value: 5_000_000, kind: "baht" },
+    { key: "ggr", label: c.ggr, value: 120_000, kind: "baht", signed: true },
+    { key: "ngr", label: c.ngr, value: -30_000, kind: "baht", signed: true },
+  ]);
+});
+
+test("an empty period reads zeros, and no rate where nothing could be divided", async () => {
+  const t = await buildReport("registrations", period, now, viewer, R, 2_000);
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([
+    ["joined", 0, undefined],
+    ["referred", 0, undefined],
+    ["ftd", 0, undefined],
+    ["ftdAmount", 0, undefined],
+  ]);
+});
+
+const at = dayStartMs("2026-12-26") + 1_800_000;
+
+test("bets: the rows and their totals as the query reads them (refunded and voided stakes as 0), members counted, and the website's result is the members' turned round", async () => {
+  const row = { created_at: at, txn_id: "T1", product_id: "PG", game_code: "g1", kind: "bet", name: "Dara", phone: null, product: "PG Soft", game: "Mahjong" };
+  answer = (sql) =>
+    sql.includes("FROM game_txns")
+      ? [
+          { ...row, uid: 1, status: "SETTLED", bet: 10_000, payout: 2_000, net: -8_000 },
+          { ...row, uid: 2, txn_id: "T2", status: "REFUND", bet: 0, payout: 0, net: 0 },
+        ]
+      : [];
+  const t = await buildReport("bets", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "rows", label: "จำนวนรายการ", value: 2, kind: "int", sub: "2 คน" },
+    { key: "bet", label: "แทง", value: 10_000, kind: "baht" },
+    { key: "payout", label: "จ่าย", value: 2_000, kind: "baht" },
+    { key: "web", label: "ได้เสีย (เว็บ)", value: 8_000, kind: "baht", signed: true },
+  ]);
+  expect(t.totals).toEqual({ bet: 10_000, payout: 2_000, net: -8_000 });
+  expect(t.rows.map((x) => [x.txnId, x.status, x.bet, x.payout, x.net])).toEqual([
+    ["T1", "ได้ผลแล้ว", 10_000, 2_000, -8_000],
+    ["T2", "คืนเงิน", 0, 0, 0],
+  ]);
+});
+
+test("staff: how many, their sign-ins and failed ones, everything they did, and their credit adjustments", async () => {
+  answer = (sql) =>
+    sql.includes("FROM employee_auth_log")
+      ? [
+          { user_id: 7, event: "login", n: 4, last: at },
+          { user_id: 8, event: "login_failed", n: 2, last: at },
+        ]
+      : sql.includes("FROM audit_log")
+        ? [
+            { actor_id: 7, name: "admin1", action: "member.adjust", n: 2 },
+            { actor_id: 7, name: "admin1", action: "deposit.approve", n: 3 },
+            { actor_id: 8, name: "admin2", action: "settings.update", n: 1 },
+          ]
+        : sql.includes("FROM employees")
+          ? [
+              { id: 7, name: "admin1" },
+              { id: 8, name: "admin2" },
+            ]
+          : [];
+  const t = await buildReport("staff", period, now, viewer, R, 2_000);
+  expect(t.figures?.map((f) => [f.label, f.value])).toEqual([
+    ["พนักงาน", 2],
+    ["เข้าระบบ", 4],
+    ["เข้าระบบไม่สำเร็จ", 2],
+    ["รวมรายการ", 6],
+    ["ปรับยอด", 2],
+  ]);
+});
+
+test("the tournament: places, the prizes, what was paid, and what is still to pay (skipped places owe nothing)", async () => {
+  const result = { week_key: "2026-12-21", user_id: 3, bets: 100_000, note: null, decided_at: at, name: "ก", phone: null, staff: null };
+  answer = (sql) =>
+    sql.includes("FROM tournament_results")
+      ? [
+          { ...result, id: 1, place: 1, prize: 50_000, status: "paid" },
+          { ...result, id: 2, place: 2, prize: 20_000, status: "pending" },
+          { ...result, id: 3, place: 3, prize: 10_000, status: "skipped" },
+        ]
+      : [];
+  const t = await buildReport("tournament", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "rows", label: "จำนวนรายการ", value: 3, kind: "int" },
+    { key: "prize", label: "รางวัล", value: 80_000, kind: "baht" },
+    { key: "paid", label: "จ่ายแล้ว", value: 50_000, kind: "baht" },
+    { key: "pending", label: "รอจ่าย", value: 20_000, kind: "baht" },
+  ]);
+});
+
+test("promotions and coupons: the deposit bonuses and the coupons apart, each with how often, and both together", async () => {
+  answer = (sql) =>
+    sql.includes("FROM promotions p")
+      ? [{ title: "ฝากแรก", active: 1, claims: 3, members: 2, bonus: "15000" }]
+      : sql.includes("FROM vouchers v")
+        ? [{ code: "NEW50", active: 1, value: 5_000, used: 4, max_uses: 10, uses: 2 }]
+        : [];
+  const t = await buildReport("promotions", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "bonus", label: "โบนัสเงินฝาก", value: 15_000, kind: "baht", sub: "3 ครั้ง" },
+    { key: "voucher", label: "คูปอง", value: 10_000, kind: "baht", sub: "2 ครั้ง" },
+    { key: "amount", label: "มูลค่าที่จ่าย", value: 25_000, kind: "baht" },
+  ]);
+});
+
+test("weekly cashback: what was paid back, the net losses it came from, and how many members", async () => {
+  const row = { created_at: at, week_key: "2026-12-14", bp: 500, name: "ก", phone: null };
+  answer = (sql) =>
+    sql.includes("FROM cashback_weekly")
+      ? [
+          { ...row, uid: 1, net_loss: 100_000, amount: 5_000 },
+          { ...row, uid: 2, net_loss: 40_000, amount: 2_000 },
+        ]
+      : [];
+  const t = await buildReport("weeklycashback", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "amount", label: "ยอดคืน", value: 7_000, kind: "baht", sub: "2 รายการ" },
+    { key: "netLoss", label: "ยอดเสียสุทธิ", value: 140_000, kind: "baht" },
+    { key: "members", label: "สมาชิก", value: 2, kind: "int" },
+  ]);
+});
+
+test("weekly cashback with its table or its grant missing reads as an empty report", async () => {
+  answer = (sql) => {
+    if (sql.includes("FROM cashback_weekly")) throw Object.assign(new Error("denied"), { errno: 1142 });
+    return [];
+  };
+  const t = await buildReport("weeklycashback", period, now, viewer, R, 2_000);
+  expect(t.rows).toEqual([]);
+  expect(t.figures?.map((f) => f.value)).toEqual([0, 0, 0]);
+});
+
+test("the activities' figures: each activity with what it gave, and all the credit paid", () => {
+  const c = R.activities.cols;
+  expect(activityFigures({ spins: 5, wheelPaid: 3_000, checkins: 4, checkinPoints: 40, missions: 2, missionPoints: 20, trades: 1, shopPaid: 1_000, levelUps: 1, levelPaid: 5_000 }, R)).toEqual([
+    { key: "spins", label: c.spins, value: 5, kind: "int", sub: "รางวัลวงล้อ $3.00" },
+    { key: "checkins", label: c.checkins, value: 4, kind: "int", sub: "แต้มเช็คอิน 40" },
+    { key: "missions", label: c.missions, value: 2, kind: "int", sub: "แต้มภารกิจ 20" },
+    { key: "trades", label: c.trades, value: 1, kind: "int", sub: "เครดิตที่แลก $1.00" },
+    { key: "levelUps", label: c.levelUps, value: 1, kind: "int", sub: "โบนัสเลื่อนระดับ $5.00" },
+    { key: "paid", label: "เครดิตที่จ่ายรวม", value: 9_000, kind: "baht" },
+  ]);
+});
+
+test("first deposits are not called a rate of the period's sign-ups: they come from members who signed up earlier too", async () => {
+  const [day] = bucketsOf({ ...period, bucket: "day" });
+  statDays = [{ _id: day.key, members: 2, referred: 1, ftd: { n: 5, sum: 100_000 } }];
+  const t = await buildReport("registrations", period, now, viewer, R, 2_000);
+  expect(t.figures).toEqual([
+    { key: "joined", label: "สมัครใหม่", value: 2, kind: "int" },
+    { key: "referred", label: "มาจากการแนะนำ", value: 1, kind: "int" },
+    { key: "ftd", label: "ฝากครั้งแรก", value: 5, kind: "int" },
+    { key: "ftdAmount", label: "ยอดฝากครั้งแรก", value: 100_000, kind: "baht" },
+  ]);
+});

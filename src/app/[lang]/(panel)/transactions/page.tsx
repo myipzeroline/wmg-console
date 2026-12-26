@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { CopyRef } from "@/components/admin/copy-ref";
 import { NoCell } from "@/components/admin/money-cells";
 import { RangeFields } from "@/components/admin/range-fields";
+import { ReportFigures } from "@/components/admin/report-figures";
 import { Pager } from "@/components/admin/pager";
 import { Table, Td, Th } from "@/components/admin/ui";
 import { Money, PageHeader, Skeleton } from "@/components/ui/primitives";
@@ -14,25 +16,37 @@ import { getLedger } from "@/server/data/ledger";
 
 export const generateMetadata = () => titled((t) => t.admin.ops.ledger.title);
 
-export default async function LedgerPage({ searchParams }: PageProps<"/[lang]/transactions">) {
-  const l = (await getI18n()).t.admin.ops.ledger;
+export default function LedgerPage({ searchParams }: PageProps<"/[lang]/transactions">) {
   return (
-    <>
-      <PageHeader title={l.title} description={l.description} />
-      <Suspense fallback={<Skeleton className="h-[520px] rounded-card" />}>
-        <LedgerBody searchParams={searchParams} />
-      </Suspense>
-    </>
+    <Suspense fallback={<Skeleton className="h-[600px] rounded-card" />}>
+      <LedgerBody searchParams={searchParams} />
+    </Suspense>
   );
 }
 
 const field = "h-10 rounded-control border border-line-strong bg-surface px-3";
 
 async function LedgerBody({ searchParams }: Pick<PageProps<"/[lang]/transactions">, "searchParams">) {
-  const [{ filter, rows, older, members }, { t }] = await Promise.all([getLedger(await searchParams), getI18n()]);
+  const [{ filter, rows, older, members, canExport, figures }, { t }] = await Promise.all([getLedger(await searchParams), getI18n()]);
   const l = t.admin.ops.ledger;
   return (
     <>
+      <PageHeader
+        title={l.title}
+        description={l.description}
+        actions={
+          canExport ? (
+            <a
+              href={`/transactions/export${ledgerQuery({ ...filter, page: 1 })}`}
+              className="inline-flex h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-panel"
+              download
+            >
+              <Download className="size-4" aria-hidden="true" />
+              {t.admin.reports.download}
+            </a>
+          ) : null
+        }
+      />
       {/* The key resets the fields when a link changes the filter. A new search starts at page 1. */}
       <form key={ledgerQuery(filter)} method="get" className="mb-5 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4">
         <RangeFields variant="stacked" from={filter.from} to={filter.to} labels={{ from: l.from, toLabel: l.to }} className={`${field} tnum`} />
@@ -70,6 +84,8 @@ async function LedgerBody({ searchParams }: Pick<PageProps<"/[lang]/transactions
         </Link>
       </form>
 
+      {/* What the whole filter adds up to, before its rows. */}
+      <ReportFigures figures={figures} className="mb-5" />
       <Table minWidth={900}>
         <thead>
           <tr>

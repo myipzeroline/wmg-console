@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { moveLabel } from "@/components/admin/moves-table";
 import { rangeEnds, rangeFileName } from "@/domain/periods";
+import { FILE_ROWS } from "@/domain/reports";
+import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
 import { serverI18n } from "@/i18n/server";
 import { toCsv } from "@/server/csv";
 import { getAllMoves } from "@/server/data/money";
@@ -8,8 +10,6 @@ import type { ReportColumn } from "@/server/data/reports";
 import { audit } from "@/server/services/audit";
 import { employeeFor, getEmployee } from "@/server/session";
 
-/** The most rows one CSV holds (newest first); a longer period is exported in parts. */
-const EXPORT_ROWS = 20_000;
 
 /**
  * CSV download of every money movement in a period (the all-transactions report, as filtered on screen).
@@ -21,8 +21,8 @@ export async function GET(request: Request) {
   const viewer = await employeeFor("reports.export");
   if (!viewer) return new Response("Forbidden", { status: 403 });
   const params = Object.fromEntries(new URL(request.url).searchParams);
-  const d = await getAllMoves(params, EXPORT_ROWS);
-  const { t } = await serverI18n();
+  const d = await getAllMoves(params, FILE_ROWS);
+  const { lang, t } = await serverI18n();
   const al = t.admin.ops.money.all;
   const columns: ReportColumn[] = [
     { key: "at", label: al.cols.time, kind: "datetime" },
@@ -59,7 +59,18 @@ export async function GET(request: Request) {
   });
   const f = d.filter;
   await audit(viewer.id, "report.export", "all", { ...rangeEnds(f.range), kind: f.view, q: f.search || undefined, rows: rows.length });
-  return new Response(toCsv(columns, rows, t.admin.reports.bahtUnit), {
+  const rp = t.admin.reports;
+  // The parts never add together (money and points, members' wallets and the website's accounts): no totals line, each part's own in the summary.
+  const csv = toCsv(columns, rows, rp.bahtUnit, {
+    summary: {
+      word: rp.summary,
+      title: al.title,
+      period: formatPeriod(f.range, lang, t.admin.shell.period),
+      figures: d.figures,
+      cut: d.older ? fmt(rp.cut, { shown: formatNumber(rows.length), n: formatNumber(Math.max(d.count, rows.length + 1)) }) : null,
+    },
+  });
+  return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="transactions-${f.view}-${rangeFileName(f.range)}.csv"`,

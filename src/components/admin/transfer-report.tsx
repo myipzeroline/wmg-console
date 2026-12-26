@@ -1,5 +1,7 @@
 import { Download } from "lucide-react";
 import { KpiStrip, type Kpi } from "@/components/admin/kpi-strip";
+import { KPI_TONE } from "@/components/admin/report-figures";
+import { toneOf } from "@/domain/report-figures";
 import { MoneyToolbar } from "@/components/admin/money-toolbar";
 import { Pager } from "@/components/admin/pager";
 import { TransferLogo, TransferMovesTable } from "@/components/admin/transfer-games";
@@ -17,7 +19,12 @@ import { TRANSFER_REPORT_VIEWS, type getTransferGameReport } from "@/server/data
 export type TransferGameReportData = Awaited<ReturnType<typeof getTransferGameReport>>;
 
 const baht = (satang: number) => `$${formatBaht(satang, { decimals: "auto" })}`;
-const signed = (satang: number) => `${satang < 0 ? "-" : ""}${baht(Math.abs(satang))}`;
+const signed = (satang: number) => `${satang < 0 ? "-" : satang > 0 ? "+" : ""}${baht(Math.abs(satang))}`;
+/** A tile of the website's own result, coloured and washed by the shared rule (domain/report-figures.ts). */
+const result = (v: number): Pick<Kpi, "tone" | "tint"> => {
+  const tone = toneOf(v, true);
+  return tone ? { tone: KPI_TONE[tone], tint: true } : {};
+};
 
 /**
  * One game's report (Reports › Pussy888, Reports › 918Kiss), never the two together: the period's totals,
@@ -34,12 +41,13 @@ export async function TransferGameReport({ d }: { d: TransferGameReportData }) {
   const kpis: Kpi[] = [
     { key: "in", label: r.kpi.in, value: baht(d.totals.into), sub: fmt(r.kpi.members, { n: formatNumber(d.totals.members) }) },
     { key: "out", label: r.kpi.out, value: baht(d.totals.out) },
-    { key: "net", label: r.kpi.net, value: signed(d.totals.net), sub: r.kpi.netHint },
+    // What stayed in the game and the website's profit are its own results: green above zero, red below.
+    { key: "net", label: r.kpi.net, value: signed(d.totals.net), sub: r.kpi.netHint, ...result(d.totals.net) },
     { key: "moves", label: r.kpi.moves, value: formatNumber(d.totals.moves) },
     ...(d.reports
       ? [
           { key: "bets", label: r.kpi.bets, value: baht(d.play.bets) },
-          { key: "house", label: r.kpi.houseWin, value: signed(d.play.houseWin), tone: d.play.houseWin < 0 ? ("danger" as const) : undefined },
+          { key: "house", label: r.kpi.houseWin, value: signed(d.play.houseWin), ...result(d.play.houseWin) },
         ]
       : []),
   ];
@@ -124,7 +132,7 @@ export async function TransferGameReport({ d }: { d: TransferGameReportData }) {
                       <Td align="right" className="tnum">
                         <Money satang={d.play.bets} decimals="auto" />
                       </Td>
-                      <Td align="right" className={cn("tnum", d.play.houseWin < 0 && "text-danger")}>
+                      <Td align="right" className={cn("tnum", d.play.houseWin < 0 ? "text-danger" : d.play.houseWin > 0 && "text-success")}>
                         <Money satang={d.play.houseWin} decimals="auto" sign />
                       </Td>
                     </tr>

@@ -42,6 +42,10 @@ export const REPORTS = [
 ] as const;
 
 export type ReportId = (typeof REPORTS)[number];
+
+/** The rows a report's table shows, and the rows its CSV holds (every report's download, newest or first first). */
+export const SCREEN_ROWS = 2_000;
+export const FILE_ROWS = 50_000;
 export const isReportId = (v: unknown): v is ReportId => (REPORTS as readonly string[]).includes(v as string);
 
 /**

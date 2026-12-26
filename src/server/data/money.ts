@@ -15,6 +15,8 @@ import {
   type Where,
 } from "@/domain/money-lists";
 import { requestRef } from "@/domain/reference";
+import { moveFigures, type MoveTally } from "@/domain/move-figures";
+import { serverI18n } from "@/i18n/server";
 import { canPayByHand, canRefund, leftToPay, payoutInFlight } from "@/domain/withdrawals";
 import { q, tolerateMissingTable } from "@/server/db";
 import { activeGateways } from "@/server/payments/gateways";
@@ -396,9 +398,13 @@ type MoveRow = {
   account_no: string | null;
 };
 
-const MOVE_PARTS: Record<Exclude<MoveKind, "all">, { keys: string; rows: string }> = {
+/** One part of the money: its table with what a filter reads (`from`), its signed amount, its page keys, its rows by id. */
+type MovePart = { from: string; amount: string; keys: string; rows: string };
+const movePart = (alias: string, from: string): Omit<MovePart, "rows"> => ({ from, amount: `${alias}.amount`, keys: `${alias}.id AS id, ${alias}.created_at AS at FROM ${from}` });
+
+const MOVE_PARTS: Record<Exclude<MoveKind, "all">, MovePart> = {
   wallet: {
-    keys: "t.id AS id, t.created_at AS at FROM transactions t JOIN users u ON u.id = t.user_id",
+    ...movePart("t", "transactions t JOIN users u ON u.id = t.user_id"),
     rows: `SELECT t.id, t.created_at AS at, t.user_id, u.name, u.phone, t.type AS kind, t.wallet, t.amount, t.balance_after AS after, t.ref, t.note, NULL AS status,
              COALESCE(s.username, s.name) AS staff, NULL AS bank_code, NULL AS account_no
            FROM transactions t JOIN users u ON u.id = t.user_id LEFT JOIN employees s ON s.id = t.actor_id WHERE t.id IN (?)`,
@@ -406,20 +412,20 @@ const MOVE_PARTS: Record<Exclude<MoveKind, "all">, { keys: string; rows: string 
   // What AMB's game callbacks did to members' main balances (bet, settle, refund ...): `note` carries the
   // product, `status` the part a rollback or void could not take back (satang, as text), if any.
   game: {
-    keys: "g.id AS id, g.created_at AS at FROM game_moves g JOIN users u ON u.id = g.user_id",
+    ...movePart("g", "game_moves g JOIN users u ON u.id = g.user_id"),
     rows: `SELECT g.id, g.created_at AS at, g.user_id, u.name, u.phone, g.action AS kind, NULL AS wallet, g.amount, g.balance_after AS after,
              g.txn_id AS ref, g.product_id AS note, CASE WHEN g.shortfall > 0 THEN CAST(g.shortfall AS CHAR) ELSE NULL END AS status,
              NULL AS staff, NULL AS bank_code, NULL AS account_no
            FROM game_moves g JOIN users u ON u.id = g.user_id WHERE g.id IN (?)`,
   },
   bank: {
-    keys: "m.id AS id, m.created_at AS at FROM bank_account_moves m JOIN bank_accounts a ON a.id = m.account_id",
+    ...movePart("m", "bank_account_moves m JOIN bank_accounts a ON a.id = m.account_id"),
     rows: `SELECT m.id, m.created_at AS at, NULL AS user_id, a.account_name AS name, NULL AS phone, m.kind, NULL AS wallet, m.amount, m.balance_after AS after,
              m.ref, m.note, NULL AS status, COALESCE(s.username, s.name) AS staff, a.bank_code, a.account_no
            FROM bank_account_moves m JOIN bank_accounts a ON a.id = m.account_id LEFT JOIN employees s ON s.id = m.actor_id WHERE m.id IN (?)`,
   },
   points: {
-    keys: "p.id AS id, p.created_at AS at FROM point_moves p JOIN users u ON u.id = p.user_id",
+    ...movePart("p", "point_moves p JOIN users u ON u.id = p.user_id"),
     rows: `SELECT p.id, p.created_at AS at, p.user_id, u.name, u.phone, p.kind, NULL AS wallet, p.amount, p.balance_after AS after, p.ref, p.note, NULL AS status,
              COALESCE(s.username, s.name) AS staff, NULL AS bank_code, NULL AS account_no
            FROM point_moves p JOIN users u ON u.id = p.user_id LEFT JOIN employees s ON s.id = p.actor_id WHERE p.id IN (?)`,
@@ -455,7 +461,22 @@ export async function getAllMoves(params: Params, limit?: number) {
   );
   const parts = PART_KEYS.flatMap((k, i) => (w[k] && present[i] ? [{ k, sql: MOVE_PARTS[k].keys, where: w[k] }] : []));
   const per = limit ?? filter.per;
-  const keys = await pageOf(parts, per, limit ? 1 : filter.page);
+  // What each part in view adds up to over the whole filter, beside the page of rows.
+  const [keys, tallied, { t }] = await Promise.all([
+    pageOf(parts, per, limit ? 1 : filter.page),
+    Promise.all(
+      parts.map(async (p) => {
+        const m = MOVE_PARTS[p.k];
+        const [x] = await q<{ n: number; inflow: number | null; outflow: number | null }>(
+          `SELECT COUNT(*) AS n, SUM(GREATEST(${m.amount}, 0)) AS inflow, SUM(LEAST(${m.amount}, 0)) AS outflow FROM ${m.from} WHERE ${p.where.sql}`,
+          ...p.where.params,
+        );
+        return [p.k, { n: Number(x?.n ?? 0), inflow: Number(x?.inflow ?? 0), outflow: Number(x?.outflow ?? 0) }] as const;
+      }),
+    ),
+    serverI18n(),
+  ]);
+  const tallies = Object.fromEntries(tallied) as Partial<Record<Exclude<MoveKind, "all">, MoveTally>>;
   const shown = keys.slice(0, per);
   const fetched = await Promise.all(PART_KEYS.map((k) => (ids(shown, k).length ? q<MoveRow>(MOVE_PARTS[k].rows, ids(shown, k)) : Promise.resolve([]))));
   const byKey = new Map(PART_KEYS.flatMap((k, i) => fetched[i].map((r) => [`${k}:${Number(r.id)}`, r] as const)));
@@ -466,6 +487,9 @@ export async function getAllMoves(params: Params, limit?: number) {
     older: keys.length > per,
     members: can(viewer, "members.view"),
     canExport: can(viewer, "reports.export"),
+    figures: moveFigures(tallies, filter.view, t),
+    /** every move of the filter: more than the rows when a file was cut */
+    count: tallied.reduce((s, [, x]) => s + x.n, 0),
     rows: shown.flatMap((k) => {
       const r = byKey.get(`${k.k}:${Number(k.id)}`);
       if (!r) return [];

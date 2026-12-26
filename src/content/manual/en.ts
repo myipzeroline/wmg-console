@@ -270,7 +270,7 @@ export const manual: Manual = {
           title: "All transactions",
           what: "Every money movement in the system in one place: members' wallets, game transactions (bets, payouts, refunds), the site's bank accounts, and points, newest first, with the balance after each, its reference and the staff member who did it. Use it to check what happened.",
           steps: [
-            "Choose the period, then a tab for the kind (All, Member wallets, Game credit, Site bank accounts, Points).",
+            "Choose the period, then a tab for the kind (All, Member wallets, Game credit, Site bank accounts, Points). Above the list are what came in, what went out and the net of each kind, apart, since the kinds of money don't add together.",
             "Search by member name or phone, reference, note or amount (an amount is found coming in or going out).",
             "Press a reference to see that entry in full, and press “Download CSV” to open it in Excel (needs the permission to export reports).",
           ],
@@ -280,7 +280,7 @@ export const manual: Manual = {
           id: "transactions",
           href: "/transactions",
           title: "Member wallet movements",
-          what: "Money in and out of every member's wallets, newest first. Filter by date, kind of entry or wallet, or search by entry number, phone or name. Press a reference to see that entry in full.",
+          what: "Money in and out of every member's wallets, newest first. Filter by date, kind of entry or wallet, or search by entry number, phone or name. Press a reference to see that entry in full. Above the list are the money in, money out, net and members of everything filtered; press “Download CSV” to open it in Excel (needs the permission to export reports).",
         },
         {
           id: "reports-all",
@@ -289,8 +289,8 @@ export const manual: Manual = {
           what: "The reports sit in five menus: Finance reports (All transactions, Member wallet movements, Daily profit and loss, Monthly summary, Promo & reward costs, Deposits and withdrawals, Top 100 depositors), Member reports (Credit adjustments and Points adjustments: every member's on one page, searchable by member, staff, reason, reference or credits (put $ in front to search dollars), added or deducted alone; then New members and first deposits, Sign-up sources, First-deposit members, Members who never deposited, Turnover still owed, Top players, Member edit history, Failed member sign-ins), Promotion reports (Promotions and vouchers, Promotions claimed, Coupons used, Cashback and referrals, Referral commission paid, Weekly cashback), Activity reports (the Daily activity summary, then each activity's own records to check: Wheel spins, Daily check-ins, Missions done, Point shop trades, VIP level-ups, Welcome rewards, Point movements, Weekly tournament) and Game reports (Game bets, By game provider, the Pussy888 and 918Kiss reports). Staff activity is under the Staff menu.",
           steps: [
             "Open a report from the menu, then choose the period. The monthly summary opens on “This year”; the turnover still owed is as of now, with no period to choose.",
-            "Each table has a totals row at the bottom.",
-            "Press “Download CSV” to open it in Excel (needs the permission to export reports).",
+            "Above the table are the totals of the whole period chosen (every row counted, even when the table shows only the first 2,000): the site's profit, loss and net money in green when above zero, and whatever is a loss or below zero in red. Each table has a totals row at the bottom; a long one repeats it at the top.",
+            "Press “Download CSV” to open it in Excel: the file holds every row of the period (up to 50,000) and ends with the totals row and the same summary as the top of the page, to check against the screen (needs the permission to export reports).",
           ],
           careful: [
             "The Staff activity report also needs the permission to view the Activity log; the member edit history and failed sign-ins need the permission to view members.",

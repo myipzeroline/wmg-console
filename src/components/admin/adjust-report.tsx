@@ -78,7 +78,8 @@ export function AdjustReport({ d, t }: { d: Adjustments; t: Dict }) {
         <Figure label={ad.tiles.deducted} tone={s.deducted < 0 ? "bad" : undefined} hint={entries(s.deducted, s.deducts)}>
           {tile(s.deducted)}
         </Figure>
-        <Figure label={ad.tiles.net} hint={kind === "credit" ? money(s.net) : undefined}>
+        {/* Not the website's profit or loss: red only below zero (more taken than given). */}
+        <Figure label={ad.tiles.net} tone={s.net < 0 ? "bad" : undefined} hint={kind === "credit" ? money(s.net) : undefined}>
           {tile(s.net)}
         </Figure>
         <Figure label={ad.tiles.members} hint={fmt(ad.tiles.entries, { n: formatNumber(s.n) })}>

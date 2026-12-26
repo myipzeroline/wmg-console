@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
 import { serverI18n } from "@/i18n/server";
 import { toCsv } from "@/server/csv";
 import { rangeEnds, rangeFileName } from "@/domain/periods";
@@ -28,10 +29,24 @@ export async function GET(request: Request, { params }: RouteContext<"/[lang]/re
     from: url.searchParams.get("from") ?? undefined,
     to: url.searchParams.get("to") ?? undefined,
   };
-  const { range, table } = await getReport(report, input, { forExport: true });
+  const { meta, range, now, table, totals, figures, count } = await getReport(report, input, { forExport: true });
   await audit(viewer.id, "report.export", report, { ...rangeEnds(range), rows: table.rows.length });
-  const { t } = await serverI18n();
-  return new Response(toCsv(table.columns, table.rows, t.admin.reports.bahtUnit), {
+  const { lang, t } = await serverI18n();
+  const rp = t.admin.reports;
+  // The file ends as the screen reads: the whole period's totals and headline figures, and a word when the period had more rows than a file holds.
+  const csv = toCsv(table.columns, table.rows, rp.bahtUnit, {
+    totals,
+    totalLabel: rp.total,
+    summary: {
+      word: rp.summary,
+      title: meta.title,
+      period: now ? rp.turnover.now : formatPeriod(range, lang, t.admin.shell.period),
+      figures,
+      // Cut when the builder found more rows than the file holds (a count read a moment apart may already be higher).
+      cut: table.truncated ? fmt(rp.cut, { shown: formatNumber(table.rows.length), n: formatNumber(Math.max(count, table.rows.length + 1)) }) : null,
+    },
+  });
+  return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="report-${report}-${rangeFileName(range)}.csv"`,

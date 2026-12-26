@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { dayStartMs } from "@/core/rules/time";
+import { SCREEN_ROWS } from "@/domain/reports";
 import th from "@/i18n/locales/th";
 
 /*
@@ -17,7 +18,7 @@ vi.mock("@/server/db", () => ({
   json: { parse: (v: unknown, fallback: unknown) => (typeof v === "string" ? JSON.parse(v) : fallback) },
 }));
 
-const { checkins, commissions, missions, promoClaims, wheel } = await import("./reports-more");
+const { checkins, commissions, firstDeposits, memberEdits, missions, points, promoClaims, providers, vouchers, wheel } = await import("./reports-more");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
 // A staff member who may not contact members: phone numbers come out masked.
@@ -51,7 +52,7 @@ test("a spin shows the slot counted from one, and says when it won nothing", asy
     { created_at: at, cost: 10, slot: 0, prize: 50_00, ref: "WH1", name: "สมชาย", phone: "0812345678" },
     { created_at: at - 1, cost: 10, slot: 2, prize: 0, ref: "WH2", name: "สมชาย", phone: "0812345678" },
   ]);
-  const t = await wheel(period, viewer, R);
+  const t = await wheel(period, viewer, R, SCREEN_ROWS);
   expect(t.rows).toEqual([
     { at, name: "สมชาย", phone: "081-xxx-5678", cost: 10, slot: "ช่องที่ 1", prize: 50_00, ref: "WH1" },
     { at: at - 1, name: "สมชาย", phone: "081-xxx-5678", cost: 10, slot: "ช่องที่ 3 · ลองใหม่", prize: 0, ref: "WH2" },
@@ -60,7 +61,7 @@ test("a spin shows the slot counted from one, and says when it won nothing", asy
 
 test("a check-in shows the day of its streak", async () => {
   rows.set("member_checkins", [{ created_at: at, streak_day: 3, points: 5, name: "วิภา", phone: null }]);
-  expect((await checkins(period, viewer, R)).rows).toEqual([{ at, name: "วิภา", phone: null, day: "วันที่ 3 จาก 7", points: 5 }]);
+  expect((await checkins(period, viewer, R, SCREEN_ROWS)).rows).toEqual([{ at, name: "วิภา", phone: null, day: "วันที่ 3 จาก 7", points: 5 }]);
 });
 
 test("a mission is named by its kind and target as set now; one deleted since says so with its id", async () => {
@@ -73,15 +74,15 @@ test("a mission is named by its kind and target as set now; one deleted since sa
     { id: "dep1", kind: "deposit", target: 500_00 },
     { id: "spin3", kind: "spin", target: 3 },
   ];
-  expect((await missions(period, viewer, R, set)).rows.map((x) => x.mission)).toEqual(["ฝากเงินครบ $50", "หมุนวงล้อครบ 3", "ภารกิจที่ลบไปแล้ว (gone)"]);
+  expect((await missions(period, viewer, R, set, SCREEN_ROWS)).rows.map((x) => x.mission)).toEqual(["ฝากเงินครบ $50", "หมุนวงล้อครบ 3", "ภารกิจที่ลบไปแล้ว (gone)"]);
 });
 
-test("a promotion taken: the turnover owed is the deposit and the bonus times the promotion's multiple", async () => {
+test("a promotion taken: the turnover owed as the query works it out ((deposit + bonus) × the promotion's multiple), none without a deposit", async () => {
   rows.set("promotion_claims", [
-    { created_at: at, bonus: 50_00, title: "ฝากแรก 50%", turnover_x: 5, deposit: 100_00, name: "ข", phone: null },
-    { created_at: at, bonus: 20_00, title: null, turnover_x: null, deposit: null, name: "ข", phone: null },
+    { created_at: at, bonus: 50_00, title: "ฝากแรก 50%", deposit: 100_00, turnover: 750_00, name: "ข", phone: null, uid: 4 },
+    { created_at: at, bonus: 20_00, title: null, deposit: null, turnover: null, name: "ข", phone: null, uid: 4 },
   ]);
-  const t = await promoClaims(period, viewer, R);
+  const t = await promoClaims(period, viewer, R, SCREEN_ROWS);
   expect(t.rows.map((x) => [x.promotion, x.deposit, x.bonus, x.turnover])).toEqual([
     ["ฝากแรก 50%", 100_00, 50_00, 750_00],
     [null, null, 20_00, null],
@@ -93,9 +94,120 @@ test("referral commission: the day of play it was paid for, read from its refere
     { created_at: at, amount: 12_34, ref: "AFF2026-12-21", name: "ค", phone: null, friends: 4 },
     { created_at: at, amount: 1_00, ref: "something else", name: "ค", phone: null, friends: 4 },
   ]);
-  const t = await commissions(period, viewer, R);
+  const t = await commissions(period, viewer, R, SCREEN_ROWS);
   expect(t.rows.map((x) => [x.day, x.friends, x.amount])).toEqual([
     [dayStartMs("2026-12-21"), 4, 12_34],
     [null, 4, 1_00],
+  ]);
+});
+
+test("first deposits over an empty period: no members, nothing deposited, and no average to show", async () => {
+  const t = await firstDeposits(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures).toEqual([
+    { key: "members", label: "สมาชิก", value: 0, kind: "int" },
+    { key: "amount", label: "ยอดฝากแรก", value: 0, kind: "baht" },
+    { key: "average", label: "เฉลี่ยต่อคน", value: null, kind: "baht" },
+  ]);
+});
+
+test("first deposits: how many members, what they first deposited, and the average per member", async () => {
+  rows.set("users", [
+    { name: "ก", phone: null, created_at: at - 7_200_000, first_deposit_at: at, amount: 30_000, campaign: null, referrer: null },
+    { name: "ข", phone: null, created_at: at - 3_600_000, first_deposit_at: at, amount: 10_000, campaign: null, referrer: null },
+  ]);
+  const t = await firstDeposits(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures?.map((f) => [f.key, f.value])).toEqual([
+    ["members", 2],
+    ["amount", 40_000],
+    ["average", 20_000],
+  ]);
+  expect(t.totals).toEqual({ amount: 40_000 });
+  expect(t.count).toBe(2);
+});
+
+test("member edits: how many, of how many members and by how many staff, and how many of each kind", async () => {
+  const row = (action: string, target: string, actor_id: number) => ({
+    action,
+    detail: null,
+    created_at: at,
+    target,
+    actor: `staff${actor_id}`,
+    actor_id,
+    k_update: action === "member.update" ? 1 : 0,
+    k_status: ["member.status", "member.close", "member.reopen"].includes(action) ? 1 : 0,
+    k_password: action === "member.password" ? 1 : 0,
+  });
+  rows.set("audit_log", [row("member.update", "user:1", 7), row("member.status", "user:2", 7), row("member.close", "user:2", 7)]);
+  const t = await memberEdits(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures).toEqual([
+    { key: "rows", label: "จำนวนรายการ", value: 3, kind: "int", sub: "2 คน · พนักงาน 1 คน" },
+    { key: "update", label: "แก้ข้อมูล", value: 1, kind: "int" },
+    { key: "status", label: "เปลี่ยนสถานะ", value: 2, kind: "int" },
+    { key: "password", label: th.admin.people.member.editKinds.password, value: 0, kind: "int" },
+  ]);
+});
+
+test("the wheel: spins and members, points spent, credit won, and how many won with their share of spins", async () => {
+  rows.set("wheel_spins", [
+    { created_at: at, cost: 10, slot: 0, prize: 50_00, ref: "WH1", name: "สมชาย", phone: null, uid: 1, won: 1 },
+    { created_at: at - 1, cost: 10, slot: 2, prize: 0, ref: "WH2", name: "สมชาย", phone: null, uid: 1, won: 0 },
+    { created_at: at - 2, cost: 20, slot: 1, prize: 10_00, ref: "WH3", name: "วิภา", phone: null, uid: 2, won: 1 },
+    { created_at: at - 3, cost: 20, slot: 3, prize: 0, ref: "WH4", name: "วิภา", phone: null, uid: 2, won: 0 },
+  ]);
+  const t = await wheel(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures).toEqual([
+    { key: "rows", label: "จำนวนรายการ", value: 4, kind: "int", sub: "2 คน" },
+    { key: "cost", label: "แต้มที่ใช้", value: 60, kind: "int" },
+    { key: "prize", label: "เครดิตรางวัล", value: 60_00, kind: "baht" },
+    { key: "wins", label: "ได้รางวัล", value: 2, kind: "int", sub: "50.0% ของครั้งที่หมุน" },
+  ]);
+  expect(t.totals).toEqual({ cost: 60, prize: 60_00 });
+  expect(t.count).toBe(4);
+});
+
+test("a period with no spins: zeros, and no share of spins to show", async () => {
+  const t = await wheel(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures?.at(-1)).toEqual({ key: "wins", label: "ได้รางวัล", value: 0, kind: "int" });
+});
+
+test("play per provider: bets and rounds, what was paid, and the website's result and margin, signed", async () => {
+  rows.set("game_txns", [{ product_id: "PG", product: "PG Soft", players: 3, rounds: 10, bets: "100000", taken: "100000", paid: "80000" }]);
+  rows.set("transfer_game_days", [{ product: "pussy888", players: 1, bets: "50000", house: "-10000" }]);
+  const t = await providers(period, R);
+  expect(t.figures).toEqual([
+    { key: "bets", label: "ยอดเล่น", value: 150_000, kind: "baht", sub: "10 ตา" },
+    { key: "payout", label: "จ่ายให้สมาชิก", value: 140_000, kind: "baht" },
+    { key: "houseWin", label: "ได้เสีย (เว็บ)", value: 10_000, kind: "baht", signed: true },
+    { key: "margin", label: "อัตรากำไร", value: 1 / 15, kind: "pct", signed: true },
+  ]);
+  expect(t.columns.filter((c) => c.signed).map((c) => c.key)).toEqual(["houseWin", "margin"]);
+});
+
+test("points: what members earned, what they spent or had taken, the net, and how many moves by how many members", async () => {
+  rows.set("point_moves", [
+    { created_at: at, kind: "deposit", amount: 30, balance_after: 30, note: null, ref: null, staff: null, name: "ก", phone: null, uid: 1, gained: 30, spent: 0 },
+    { created_at: at, kind: "redeem", amount: -20, balance_after: 10, note: null, ref: null, staff: null, name: "ก", phone: null, uid: 1, gained: 0, spent: -20 },
+  ]);
+  const t = await points(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures).toEqual([
+    { key: "gained", label: "แต้มที่ได้", value: 30, kind: "int" },
+    { key: "spent", label: "แต้มที่ใช้หรือถูกหัก", value: -20, kind: "int" },
+    { key: "net", label: "สุทธิ", value: 10, kind: "int" },
+    { key: "rows", label: "จำนวนรายการ", value: 2, kind: "int", sub: "1 คน" },
+  ]);
+  expect(t.totals).toEqual({ points: 10 });
+});
+
+test("coupons used: how many uses by how many members, their value, and how many coupons", async () => {
+  rows.set("voucher_redemptions", [
+    { created_at: at, code: "NEW50", value: 50_00, note: null, name: "ก", phone: null, uid: 1, voucher_id: 9 },
+    { created_at: at, code: "NEW50", value: 50_00, note: null, name: "ข", phone: null, uid: 2, voucher_id: 9 },
+    { created_at: at, code: "VIP", value: 100_00, note: null, name: "ข", phone: null, uid: 2, voucher_id: 3 },
+  ]);
+  const t = await vouchers(period, viewer, R, SCREEN_ROWS);
+  expect(t.figures).toEqual([
+    { key: "rows", label: "จำนวนรายการ", value: 3, kind: "int", sub: "2 คน" },
+    { key: "value", label: "มูลค่า", value: 200_00, kind: "baht" },
+    { key: "codes", label: "คูปองที่ใช้", value: 2, kind: "int" },
   ]);
 });

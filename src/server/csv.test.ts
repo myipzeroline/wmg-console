@@ -1,0 +1,83 @@
+import { expect, test } from "vitest";
+import type { ReportColumn } from "@/server/data/reports";
+import { toCsv } from "./csv";
+
+/*
+ * The CSV every report downloads: the rows, then (when asked) a "รวม" line under the totalled columns and a
+ * "สรุป" block with the screen's headline figures, so a file can be checked against the screen.
+ * Stored units are hundredths of a credit, ten credits to the dollar: $1 = 1,000 units.
+ */
+const columns: ReportColumn[] = [
+  { key: "at", label: "เวลา", kind: "datetime" },
+  { key: "name", label: "สมาชิก", kind: "text" },
+  { key: "amount", label: "จำนวน", kind: "baht", total: true },
+];
+const at = Date.UTC(2026, 11, 26, 3, 0); // 10:00 Bangkok
+const rows = [
+  { at, name: "Dara", amount: 150_000 },
+  { at, name: "Sok", amount: 100_000 },
+];
+const lines = (csv: string) => {
+  expect(csv.startsWith("﻿")).toBe(true);
+  expect(csv.endsWith("\r\n")).toBe(true);
+  return csv.slice(1, -2).split("\r\n");
+};
+
+test("without an ending, the file is the header and the rows, as before", () => {
+  expect(lines(toCsv(columns, rows, "USD"))).toEqual(["เวลา,สมาชิก,จำนวน (USD)", "2026-12-26 10:00:00,Dara,150.00", "2026-12-26 10:00:00,Sok,100.00"]);
+});
+
+test("after the rows: a blank line, the totals under their columns, a blank line, then the summary with the period, each figure and why the file was cut", () => {
+  const csv = toCsv(columns, rows, "USD", {
+    totals: { amount: 250_000 },
+    totalLabel: "รวม",
+    summary: {
+      word: "สรุป",
+      title: "รายการฝากและถอน",
+      period: "วันนี้",
+      figures: [
+        { key: "deposits", label: "ฝากสำเร็จ", value: 125_000, kind: "baht", sub: "58 รายการ" },
+        { key: "margin", label: "อัตรากำไร", value: 0.125, kind: "pct", signed: true },
+        { key: "pending", label: "รอตรวจ", value: 3, kind: "int", sub: "ฝาก 2 · ถอน 1" },
+        { key: "average", label: "เฉลี่ยต่อคน", value: null, kind: "baht" },
+      ],
+      cut: "ไฟล์นี้มี 2 แถวแรกจากทั้งหมด 9 แถว",
+    },
+  });
+  expect(lines(csv).slice(3)).toEqual([
+    "",
+    "รวม,,250.00",
+    "",
+    "สรุป,รายการฝากและถอน,วันนี้",
+    "ฝากสำเร็จ (USD),125.00,58 รายการ",
+    "อัตรากำไร (%),12.50,",
+    "รอตรวจ,3,ฝาก 2 · ถอน 1",
+    "เฉลี่ยต่อคน (USD),,",
+    "ไฟล์นี้มี 2 แถวแรกจากทั้งหมด 9 แถว",
+  ]);
+});
+
+test("the totals' word goes in the first column without a total", () => {
+  const cols: ReportColumn[] = [
+    { key: "n", label: "ครั้ง", kind: "int", total: true },
+    { key: "who", label: "สมาชิก", kind: "text" },
+  ];
+  const csv = toCsv(cols, [{ n: 2, who: "Dara" }], "USD", { totals: { n: 2 }, totalLabel: "รวม" });
+  expect(lines(csv)).toEqual(["ครั้ง,สมาชิก", "2,Dara", "", "2,รวม"]);
+});
+
+test("no rows: no totals line; the summary stays", () => {
+  const csv = toCsv(columns, [], "USD", {
+    totals: { amount: 0 },
+    totalLabel: "รวม",
+    summary: { word: "สรุป", title: "รายการฝากและถอน", period: "วันนี้", figures: [{ key: "n", label: "จำนวนรายการ", value: 0, kind: "int" }] },
+  });
+  expect(lines(csv)).toEqual(["เวลา,สมาชิก,จำนวน (USD)", "", "สรุป,รายการฝากและถอน,วันนี้", "จำนวนรายการ,0,"]);
+});
+
+test("labels, periods and sub-lines that start like a formula never run in a spreadsheet", () => {
+  const csv = toCsv(columns, [], "USD", {
+    summary: { word: "สรุป", title: "=HYPERLINK(1)", period: "+1", figures: [{ key: "x", label: "@x", value: 1, kind: "int", sub: "-2" }], cut: "=cmd" },
+  });
+  expect(lines(csv).slice(1)).toEqual(["", "สรุป,'=HYPERLINK(1),'+1", "'@x,1,'-2", "'=cmd"]);
+});

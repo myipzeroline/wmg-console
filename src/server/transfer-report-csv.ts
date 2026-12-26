@@ -7,11 +7,12 @@ import type { ReportColumn } from "@/server/data/reports";
 import { audit } from "@/server/services/audit";
 import { employeeFor, getEmployee } from "@/server/session";
 import { rangeEnds, rangeFileName } from "@/domain/periods";
+import type { ReportFigure } from "@/domain/report-figures";
+import { FILE_ROWS } from "@/domain/reports";
+import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
 import { TRANSFER_REPORT_SLUG } from "@/domain/transfer-games";
 import type { TransferProduct } from "@/server/transfer-api";
 
-/** The most rows one CSV holds (newest first); a longer period is exported in parts. */
-const EXPORT_ROWS = 20_000;
 
 /**
  * CSV of one game's money moves, as filtered on its report. Needs an employee session with reports.export;
@@ -22,8 +23,8 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
   if (!(await getEmployee())) return new Response("Not found", { status: 404 });
   const viewer = await employeeFor("reports.export");
   if (!viewer) return new Response("Forbidden", { status: 403 });
-  const d = await getTransferGameReport(product, Object.fromEntries(new URL(request.url).searchParams), EXPORT_ROWS);
-  const { t } = await serverI18n();
+  const d = await getTransferGameReport(product, Object.fromEntries(new URL(request.url).searchParams), FILE_ROWS);
+  const { lang, t } = await serverI18n();
   const tg = t.admin.content.transferGames;
   const c = tg.col;
   const columns: ReportColumn[] = [
@@ -53,7 +54,27 @@ export async function transferReportCsv(product: TransferProduct, request: Reque
   const f = d.filter;
   const slug = TRANSFER_REPORT_SLUG[product];
   await audit(viewer.id, "report.export", slug, { ...rangeEnds(f.range), view: f.view, q: f.search || undefined, rows: rows.length });
-  return new Response(toCsv(columns, rows, t.admin.reports.bahtUnit), {
+  // The file ends as the report's strip reads, over the whole filter: money moved in and out, what stayed in the game, how many moves.
+  // (The play per day is its own table on the page, from the game's reports, and is not part of this file.)
+  const rp = t.admin.reports;
+  const k = tg.report.kpi;
+  const s = d.totals;
+  const figures: ReportFigure[] = [
+    { key: "in", label: k.in, value: s.into, kind: "baht", sub: fmt(k.members, { n: formatNumber(s.members) }) },
+    { key: "out", label: k.out, value: s.out, kind: "baht" },
+    { key: "net", label: k.net, value: s.net, kind: "baht", signed: true },
+    { key: "moves", label: k.moves, value: s.moves, kind: "int" },
+  ];
+  const csv = toCsv(columns, rows, rp.bahtUnit, {
+    summary: {
+      word: rp.summary,
+      title: fmt(tg.report.title, { game: d.name }),
+      period: formatPeriod(f.range, lang, t.admin.shell.period),
+      figures,
+      cut: d.older ? fmt(rp.cut, { shown: formatNumber(rows.length), n: formatNumber(Math.max(s.moves, rows.length + 1)) }) : null,
+    },
+  });
+  return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${slug}-${f.view}-${rangeFileName(f.range)}.csv"`,

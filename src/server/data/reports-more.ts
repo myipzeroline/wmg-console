@@ -9,7 +9,7 @@ import { deviceOf, maskTyped } from "@/domain/report-text";
 import { isTransferGameId, TRANSFER_GAME_NAME } from "@/domain/transfer-games";
 import type { Locale } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries";
-import { fmt, formatMonth } from "@/i18n/format";
+import { fmt, formatMonth, formatNumber } from "@/i18n/format";
 import { bankName } from "@/i18n/labels";
 import { json, q, tolerateMissingTable } from "@/server/db";
 import { contactView } from "@/server/contact-view";
@@ -18,6 +18,9 @@ import { AFFILIATE_TYPES, CASHBACK_TYPES, dayStartOf, sumGame, sumTx } from "@/s
 import type { RangeStats } from "@/server/stats/store";
 import type { DayStats } from "@/server/stats/types";
 import type { ReportTable } from "./reports";
+import type { FigureKind, ReportFigure } from "@/domain/report-figures";
+import { columnTotals } from "./report-sums";
+import { recordList } from "./report-lists";
 
 /*
  * The reports the report menus added (domain/reports.ts): the monthly summary, what promotions and rewards
@@ -28,7 +31,6 @@ import type { ReportTable } from "./reports";
  */
 
 type ReportsDict = Dict["admin"]["reports"] & { lang: Locale; t: Dict };
-const MAX_ROWS = 2000;
 const DAY_MS = 86_400_000;
 
 const sum = <T>(rows: readonly T[], of: (x: T) => number) => rows.reduce((a, x) => a + of(x), 0);
@@ -36,6 +38,37 @@ const nextMonth = (key: string) => {
   const [y, m] = key.split("-").map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
+
+/* ---------- headline figures (domain/report-figures.ts) ---------- */
+
+/** One headline figure; `signed` for the website's own result, `sub` the line under it. */
+export function figure(key: string, label: string, value: number | null, kind: FigureKind, o: { signed?: boolean; sub?: string } = {}): ReportFigure {
+  return { key, label, value, kind, ...(o.signed ? { signed: true } : {}), ...(o.sub !== undefined ? { sub: o.sub } : {}) };
+}
+
+/** Sub-lines: "58 รายการ", "12 คน", "3 ครั้ง". */
+export const entries = (R: ReportsDict, n: number) => fmt(R.adjust.tiles.entries, { n: formatNumber(n) });
+export const people = (R: ReportsDict, n: number) => fmt(R.adjust.tiles.people, { n: formatNumber(n) });
+export const times = (R: ReportsDict, n: number) => fmt(R.sum.times, { n: formatNumber(n) });
+/** A share as a sub-line shows it ("12.5%"); nothing when there is nothing to divide by. */
+export const share = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : null);
+
+/**
+ * The daily and monthly reports' figures from their column totals: money in and out and the difference, play,
+ * and the website's results (signed).
+ */
+export function dailyFigures(t: Record<string, number>, R: ReportsDict): ReportFigure[] {
+  const c = R.daily.cols;
+  const v = (k: string) => t[k] ?? 0;
+  return [
+    figure("deposits", c.deposits, v("deposits"), "baht"),
+    figure("withdrawals", c.withdrawals, v("withdrawals"), "baht"),
+    figure("cash", R.monthly.cols.cash, v("deposits") - v("withdrawals"), "baht", { signed: true }),
+    figure("turnover", c.turnover, v("turnover"), "baht"),
+    figure("ggr", c.ggr, v("ggr"), "baht", { signed: true }),
+    figure("ngr", c.ngr, v("ngr"), "baht", { signed: true }),
+  ];
+}
 
 /* ---------- money ---------- */
 
@@ -66,25 +99,22 @@ export function monthly(r: DateRange, s: RangeStats, R: ReportsDict): ReportTabl
       ftd: sum(days, (d) => d.ftd.n),
     };
   });
-  return {
-    columns: [
-      { key: "month", label: c.month, kind: "text" },
-      { key: "turnover", label: c.turnover, kind: "baht", total: true },
-      { key: "ggr", label: c.ggr, kind: "baht", total: true },
-      { key: "bonus", label: c.bonus, kind: "baht", total: true },
-      { key: "prizes", label: c.prizes, kind: "baht", total: true },
-      { key: "cashback", label: c.cashback, kind: "baht", total: true },
-      { key: "affiliate", label: c.affiliate, kind: "baht", total: true },
-      { key: "ngr", label: c.ngr, kind: "baht", total: true },
-      { key: "deposits", label: c.deposits, kind: "baht", total: true },
-      { key: "withdrawals", label: c.withdrawals, kind: "baht", total: true },
-      { key: "cash", label: c.cash, kind: "baht", total: true },
-      { key: "members", label: c.members, kind: "int", total: true },
-      { key: "ftd", label: c.ftd, kind: "int", total: true },
-    ],
-    rows,
-    note: R.monthly.note,
-  };
+  const columns: ReportTable["columns"] = [
+    { key: "month", label: c.month, kind: "text" },
+    { key: "turnover", label: c.turnover, kind: "baht", total: true },
+    { key: "ggr", label: c.ggr, kind: "baht", total: true, signed: true },
+    { key: "bonus", label: c.bonus, kind: "baht", total: true },
+    { key: "prizes", label: c.prizes, kind: "baht", total: true },
+    { key: "cashback", label: c.cashback, kind: "baht", total: true },
+    { key: "affiliate", label: c.affiliate, kind: "baht", total: true },
+    { key: "ngr", label: c.ngr, kind: "baht", total: true, signed: true },
+    { key: "deposits", label: c.deposits, kind: "baht", total: true },
+    { key: "withdrawals", label: c.withdrawals, kind: "baht", total: true },
+    { key: "cash", label: c.cash, kind: "baht", total: true, signed: true },
+    { key: "members", label: c.members, kind: "int", total: true },
+    { key: "ftd", label: c.ftd, kind: "int", total: true },
+  ];
+  return { columns, rows, figures: dailyFigures(columnTotals(columns, rows), R), note: R.monthly.note };
 }
 
 /** What the website gives members besides game results, in the ledger's own types. */
@@ -106,6 +136,7 @@ export async function expenses(r: DateRange, s: RangeStats, R: ReportsDict): Pro
   const deposits = sum(s.days, (d) => d.deposits.sum);
   const by = new Map(rows.map((x) => [x.type, x]));
   const label = R.t.ledger.tx as Record<string, string>;
+  const total = sum(rows, (x) => Number(x.total ?? 0));
   return {
     columns: [
       { key: "type", label: c.type, kind: "text" },
@@ -114,6 +145,11 @@ export async function expenses(r: DateRange, s: RangeStats, R: ReportsDict): Pro
       { key: "amount", label: c.amount, kind: "baht", total: true },
       { key: "perMember", label: c.perMember, kind: "baht" },
       { key: "share", label: c.share, kind: "pct", total: true },
+    ],
+    figures: [
+      figure("expenses", R.sum.expenses, total, "baht", { sub: entries(R, sum(rows, (x) => Number(x.n ?? 0))) }),
+      figure("deposits", R.sum.depositsInPeriod, deposits, "baht"),
+      figure("share", c.share, deposits > 0 ? total / deposits : null, "pct"),
     ],
     rows: COST_TYPES.map((type) => {
       const x = by.get(type);
@@ -162,6 +198,8 @@ export async function topMoney(r: DateRange, viewer: Employee, R: ReportsDict): 
       )
     : [];
   const wd = new Map(out.map((x) => [Number(x.user_id), x]));
+  const deposited = sum(top, (x) => Number(x.total));
+  const withdrawn = sum(out, (x) => Number(x.total));
   return {
     columns: [
       { key: "rank", label: c.rank, kind: "int" },
@@ -171,8 +209,14 @@ export async function topMoney(r: DateRange, viewer: Employee, R: ReportsDict): 
       { key: "deposits", label: c.deposits, kind: "baht", total: true },
       { key: "withdrawalCount", label: c.withdrawalCount, kind: "int", total: true },
       { key: "withdrawals", label: c.withdrawals, kind: "baht", total: true },
-      { key: "net", label: c.net, kind: "baht", total: true },
+      { key: "net", label: c.net, kind: "baht", total: true, signed: true },
       { key: "lastDeposit", label: c.lastDeposit, kind: "datetime" },
+    ],
+    figures: [
+      figure("members", R.adjust.tiles.members, top.length, "int"),
+      figure("deposits", c.deposits, deposited, "baht", { sub: times(R, sum(top, (x) => Number(x.n))) }),
+      figure("withdrawals", c.withdrawals, withdrawn, "baht", { sub: times(R, sum(out, (x) => Number(x.n))) }),
+      figure("net", c.net, deposited - withdrawn, "baht", { signed: true }),
     ],
     rows: top.map((x, i) => {
       const w = wd.get(Number(x.user_id));
@@ -247,6 +291,7 @@ export async function sources(r: DateRange, R: ReportsDict): Promise<ReportTable
     const row = out.get(keyOf(x));
     if (row) row.depositSum += Number(x.total ?? 0);
   }
+  const all = [...out.values()];
   return {
     columns: [
       { key: "source", label: c.source, kind: "text" },
@@ -257,16 +302,35 @@ export async function sources(r: DateRange, R: ReportsDict): Promise<ReportTable
       { key: "rate", label: c.rate, kind: "pct" },
       { key: "depositSum", label: c.depositSum, kind: "baht", total: true },
     ],
-    rows: [...out.values()].sort((a, b) => b.signups - a.signups).map((x) => ({ ...x, rate: x.signups > 0 ? x.deposited / x.signups : null })),
+    figures: sourceFigures(c, sum(all, (x) => x.signups), sum(all, (x) => x.banked), sum(all, (x) => x.deposited), sum(all, (x) => x.depositSum)),
+    rows: all.sort((a, b) => b.signups - a.signups).map((x) => ({ ...x, rate: x.signups > 0 ? x.deposited / x.signups : null })),
     note: R.sources.note,
   };
 }
 
+/** Both source reports' figures: sign-ups (with a line under, if any), bank accounts, who deposited and at what rate, and how much. */
+function sourceFigures(
+  c: { signups: string; banked: string; deposited: string; rate: string; depositSum: string },
+  signups: number,
+  banked: number,
+  deposited: number,
+  depositSum: number,
+  signupsSub?: string,
+): ReportFigure[] {
+  const rate = share(deposited, signups);
+  return [
+    figure("signups", c.signups, signups, "int", { sub: signupsSub }),
+    figure("banked", c.banked, banked, "int"),
+    figure("deposited", c.deposited, deposited, "int", { sub: rate === null ? undefined : `${c.rate} ${rate}` }),
+    figure("depositSum", c.depositSum, depositSum, "baht"),
+  ];
+}
+
 /** Members whose first deposit fell in the period. */
-export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.firstdeposits.cols;
   const view = contactView(viewer);
-  const rows = await q<{
+  const { rows, truncated, tally } = await recordList<{
     name: string;
     phone: string | null;
     created_at: number;
@@ -275,15 +339,26 @@ export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDi
     campaign: string | null;
     referrer: string | null;
   }>(
-    `SELECT u.name, u.phone, u.created_at, u.first_deposit_at, c.name AS campaign, ref.name AS referrer,
-            (SELECT d.amount FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved' ORDER BY d.reviewed_at, d.id LIMIT 1) AS amount
-     FROM users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id
-     WHERE u.role = 'member' AND u.is_simulated = 0 AND u.first_deposit_at >= ? AND u.first_deposit_at < ?
-     ORDER BY u.first_deposit_at DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
+    {
+      select: `u.name, u.phone, u.created_at, u.first_deposit_at, c.name AS campaign, ref.name AS referrer,
+               (SELECT d.amount FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved' ORDER BY d.reviewed_at, d.id LIMIT 1) AS amount`,
+      from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
+      where: "u.role = 'member' AND u.is_simulated = 0 AND u.first_deposit_at >= ? AND u.first_deposit_at < ?",
+      order: "u.first_deposit_at DESC",
+      params: [r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["amount"] },
   );
+  const amount = tally.sums.amount;
   return {
+    figures: [
+      figure("members", R.adjust.tiles.members, tally.n, "int"),
+      figure("amount", c.amount, amount, "baht"),
+      figure("average", R.sum.average, tally.n > 0 ? Math.round(amount / tally.n) : null, "baht"),
+    ],
+    totals: { amount },
+    count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
       { key: "name", label: c.name, kind: "text" },
@@ -293,7 +368,7 @@ export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDi
       { key: "hours", label: c.hours, kind: "int" },
       { key: "source", label: c.source, kind: "text" },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.first_deposit_at),
       name: x.name,
       phone: view.phone(x.phone),
@@ -302,16 +377,16 @@ export async function firstDeposits(r: DateRange, viewer: Employee, R: ReportsDi
       hours: Math.max(0, Math.round((Number(x.first_deposit_at) - Number(x.created_at)) / 3_600_000)),
       source: sourceOf(x, R),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.firstdeposits.note,
   };
 }
 
 /** Members who signed up in the period and never had a deposit approved: a list to follow up. */
-export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.nodeposit.cols;
   const view = contactView(viewer);
-  const rows = await q<{
+  const { rows, truncated, tally } = await recordList<{
     name: string;
     phone: string | null;
     created_at: number;
@@ -321,17 +396,27 @@ export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict):
     campaign: string | null;
     referrer: string | null;
   }>(
-    `SELECT u.name, u.phone, u.created_at, u.last_login_at, u.bank_code, u.bank_account, c.name AS campaign, ref.name AS referrer
-     FROM users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id
-     WHERE u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.first_deposit_at IS NULL
-       AND u.created_at >= ? AND u.created_at < ?
-       AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved')
-     ORDER BY u.created_at DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
+    {
+      select: `u.name, u.phone, u.created_at, u.last_login_at, u.bank_code, u.bank_account, c.name AS campaign, ref.name AS referrer,
+               (COALESCE(u.bank_code, '') <> '' AND COALESCE(u.bank_account, '') <> '') AS banked`,
+      from: "users u LEFT JOIN campaigns c ON c.id = u.campaign_id LEFT JOIN users ref ON ref.id = u.upline1_id",
+      where: `u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.first_deposit_at IS NULL
+              AND u.created_at >= ? AND u.created_at < ?
+              AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved')`,
+      order: "u.created_at DESC",
+      params: [r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["banked"] },
   );
   const banks = R.t.ledger.banks;
   return {
+    figures: [
+      figure("members", R.adjust.tiles.members, tally.n, "int"),
+      figure("banked", R.sum.banked, tally.sums.banked, "int"),
+      figure("noBank", R.nodeposit.noBank, tally.n - tally.sums.banked, "int"),
+    ],
+    count: tally.n,
     columns: [
       { key: "joined", label: c.joined, kind: "datetime" },
       { key: "name", label: c.name, kind: "text" },
@@ -340,7 +425,7 @@ export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict):
       { key: "lastLogin", label: c.lastLogin, kind: "datetime" },
       { key: "source", label: c.source, kind: "text" },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       joined: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
@@ -348,16 +433,16 @@ export async function noDeposit(r: DateRange, viewer: Employee, R: ReportsDict):
       lastLogin: x.last_login_at === null ? null : Number(x.last_login_at),
       source: sourceOf(x, R),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.nodeposit.note,
   };
 }
 
 /** Members who still owe a promotion's turnover before they can withdraw, as of now (no period). */
-export async function turnover(viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function turnover(viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.turnover.cols;
   const view = contactView(viewer);
-  const rows = await q<{
+  const { rows, truncated, tally } = await recordList<{
     name: string;
     phone: string | null;
     turnover_required: number;
@@ -366,15 +451,28 @@ export async function turnover(viewer: Employee, R: ReportsDict): Promise<Report
     promotion: string | null;
     claimed_at: number | null;
   }>(
-    `SELECT u.name, u.phone, u.turnover_required, u.balance,
-            (SELECT MAX(d.reviewed_at) FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved') AS last_deposit,
-            (SELECT p.title FROM promotion_claims pc JOIN promotions p ON p.id = pc.promotion_id WHERE pc.user_id = u.id ORDER BY pc.id DESC LIMIT 1) AS promotion,
-            (SELECT MAX(pc.created_at) FROM promotion_claims pc WHERE pc.user_id = u.id) AS claimed_at
-     FROM users u
-     WHERE u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.turnover_required > 0
-     ORDER BY u.turnover_required DESC, u.id LIMIT ${MAX_ROWS + 1}`,
+    {
+      select: `u.name, u.phone, u.turnover_required, u.balance,
+               (SELECT MAX(d.reviewed_at) FROM deposits d WHERE d.user_id = u.id AND d.status = 'approved') AS last_deposit,
+               (SELECT p.title FROM promotion_claims pc JOIN promotions p ON p.id = pc.promotion_id WHERE pc.user_id = u.id ORDER BY pc.id DESC LIMIT 1) AS promotion,
+               (SELECT MAX(pc.created_at) FROM promotion_claims pc WHERE pc.user_id = u.id) AS claimed_at`,
+      from: "users u",
+      where: "u.role = 'member' AND u.is_simulated = 0 AND u.closed_at IS NULL AND u.turnover_required > 0",
+      order: "u.turnover_required DESC, u.id",
+      params: [],
+    },
+    limit,
+    { sums: ["turnover_required", "balance"] },
   );
+  const t = { remaining: tally.sums.turnover_required, balance: tally.sums.balance };
   return {
+    figures: [
+      figure("members", R.adjust.tiles.members, tally.n, "int"),
+      figure("remaining", c.remaining, t.remaining, "baht"),
+      figure("balance", c.balance, t.balance, "baht"),
+    ],
+    totals: t,
+    count: tally.n,
     columns: [
       { key: "name", label: c.name, kind: "text" },
       { key: "phone", label: c.phone, kind: "text" },
@@ -384,7 +482,7 @@ export async function turnover(viewer: Employee, R: ReportsDict): Promise<Report
       { key: "claimedAt", label: c.claimedAt, kind: "datetime" },
       { key: "lastDeposit", label: c.lastDeposit, kind: "datetime" },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.slice(0, limit).map((x) => ({
       name: x.name,
       phone: view.phone(x.phone),
       remaining: Number(x.turnover_required),
@@ -393,24 +491,38 @@ export async function turnover(viewer: Employee, R: ReportsDict): Promise<Report
       claimedAt: x.claimed_at === null ? null : Number(x.claimed_at),
       lastDeposit: x.last_deposit === null ? null : Number(x.last_deposit),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.turnover.note,
   };
 }
 
 /** Every staff change to a member's details, status or password in the period, from what to what. */
-export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.memberedits.cols;
   const view = contactView(viewer);
-  const rows = await q<{ action: string; detail: string | null; created_at: number; target: string; actor: string | null }>(
-    `SELECT a.action, a.detail, a.created_at, a.target, COALESCE(e.username, e.name) AS actor
-     FROM audit_log a LEFT JOIN employees e ON e.id = a.actor_id
-     WHERE a.created_at >= ? AND a.created_at < ? AND a.action IN (?)
-     ORDER BY a.created_at DESC, a.id DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
-    [...MEMBER_EDIT_ACTIONS],
+  const { rows, truncated, tally } = await recordList<{ action: string; detail: string | null; created_at: number; target: string; actor: string | null }>(
+    {
+      // Each edit's kind as a count of its own (a status change, closing and reopening are all changes of status).
+      select: `a.action, a.detail, a.created_at, a.target, COALESCE(e.username, e.name) AS actor, a.actor_id,
+               (a.action = 'member.update') AS k_update, (a.action IN ('member.status', 'member.close', 'member.reopen')) AS k_status,
+               (a.action = 'member.password') AS k_password`,
+      from: "audit_log a LEFT JOIN employees e ON e.id = a.actor_id",
+      where: "a.created_at >= ? AND a.created_at < ? AND a.action IN (?)",
+      order: "a.created_at DESC, a.id DESC",
+      params: [r.startMs, r.endMs, [...MEMBER_EDIT_ACTIONS]],
+    },
+    limit,
+    { sums: ["k_update", "k_status", "k_password"], distinct: ["target", "actor_id"] },
   );
+  const kinds = R.t.admin.people.member.editKinds;
+  const figures = [
+    figure("rows", R.sum.rows, tally.n, "int", {
+      sub: fmt(R.sum.peopleStaff, { n: formatNumber(tally.distinct.target), s: formatNumber(tally.distinct.actor_id) }),
+    }),
+    figure("update", kinds.update, tally.sums.k_update, "int"),
+    figure("status", kinds.status, tally.sums.k_status, "int"),
+    figure("password", kinds.password, tally.sums.k_password, "int"),
+  ];
   const memberOf = (target: string) => Number(/^user:(\d+)$/.exec(target)?.[1] ?? 0);
   const ids = [...new Set(rows.map((x) => memberOf(x.target)).filter((id) => id > 0))];
   const people = ids.length ? await q<{ id: number; name: string; phone: string | null }>("SELECT id, name, phone FROM users WHERE id IN (?)", ids) : [];
@@ -420,6 +532,8 @@ export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict
   const shown = (field: EditField, v: string | null) =>
     field === "phone" ? view.phone(v) : field === "bank_account" ? view.account(v) : field === "bank_code" ? (v ? bankName(v, R.t) : null) : v;
   return {
+    figures,
+    count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
       { key: "staff", label: c.staff, kind: "text" },
@@ -428,7 +542,7 @@ export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict
       { key: "what", label: c.what, kind: "text" },
       { key: "changes", label: c.changes, kind: "text" },
     ],
-    rows: rows.slice(0, MAX_ROWS).flatMap((x) => {
+    rows: rows.flatMap((x) => {
       const e = memberEditOf({ ...x, detail: json.parse<unknown>(x.detail, null) });
       if (!e) return [];
       const who = byId.get(memberOf(x.target));
@@ -449,29 +563,40 @@ export async function memberEdits(r: DateRange, viewer: Employee, R: ReportsDict
         },
       ];
     }),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.memberedits.note,
   };
 }
 
+/** A table a newer migration adds (or the old system never had) reads as an empty report. */
+const noTable = (e: unknown) => (e as { errno?: number }).errno === 1146;
+
 /** Members' failed sign-ins and lockouts in the period (the member site writes them to auth_log). */
-export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.signins.cols;
-  const rows = await tolerateMissingTable(
-    () =>
-      q<{ created_at: number; event: string; identifier: string | null; ip: string | null; user_agent: string | null; name: string | null }>(
-        `SELECT l.created_at, l.event, l.identifier, l.ip, l.user_agent, u.name
-         FROM auth_log l LEFT JOIN users u ON u.id = l.user_id
-         WHERE l.created_at >= ? AND l.created_at < ? AND l.event IN ('login_failed', 'login_locked')
-         ORDER BY l.created_at DESC, l.id DESC LIMIT ${MAX_ROWS + 1}`,
-        r.startMs,
-        r.endMs,
-      ),
-    [],
+  const { rows, truncated, tally } = await recordList<{ created_at: number; event: string; identifier: string | null; ip: string | null; user_agent: string | null; name: string | null }>(
+    {
+      select: `l.created_at, l.event, l.identifier, l.ip, l.user_agent, u.name, l.user_id AS uid,
+               (l.event = 'login_failed') AS failed, (l.event = 'login_locked') AS locked`,
+      from: "auth_log l LEFT JOIN users u ON u.id = l.user_id",
+      where: "l.created_at >= ? AND l.created_at < ? AND l.event IN ('login_failed', 'login_locked')",
+      order: "l.created_at DESC, l.id DESC",
+      params: [r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["failed", "locked"], distinct: ["uid", "ip"] },
+    { optional: noTable },
   );
   const full = can(viewer, "members.contact");
   const events = R.signins.events as Record<string, string>;
   return {
+    figures: [
+      figure("failed", R.signins.events.login_failed, tally.sums.failed, "int"),
+      figure("locked", R.signins.events.login_locked, tally.sums.locked, "int"),
+      figure("members", R.adjust.tiles.members, tally.distinct.uid, "int"),
+      figure("ips", R.sum.ips, tally.distinct.ip, "int"),
+    ],
+    count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
       { key: "event", label: c.event, kind: "text" },
@@ -480,7 +605,7 @@ export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict): P
       { key: "ip", label: c.ip, kind: "text" },
       { key: "device", label: c.device, kind: "text" },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       event: events[x.event] ?? x.event,
       typed: full ? (x.identifier ?? "-") : maskTyped(x.identifier),
@@ -488,7 +613,7 @@ export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict): P
       ip: x.ip,
       device: deviceOf(x.user_agent),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.signins.note,
   };
 }
@@ -496,33 +621,43 @@ export async function signIns(r: DateRange, viewer: Employee, R: ReportsDict): P
 /* ---------- promotions and activities ---------- */
 
 /** Every point movement of the period: earned, spent, adjusted by staff. */
-export async function points(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function points(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.points.cols;
   const view = contactView(viewer);
-  const rows = await tolerateMissingTable(
-    () =>
-      q<{
-        created_at: number;
-        kind: string;
-        amount: number;
-        balance_after: number;
-        note: string | null;
-        ref: string | null;
-        staff: string | null;
-        name: string;
-        phone: string | null;
-      }>(
-        `SELECT m.created_at, m.kind, m.amount, m.balance_after, m.note, m.ref, COALESCE(s.username, s.name) AS staff, u.name, u.phone
-         FROM point_moves m JOIN users u ON u.id = m.user_id LEFT JOIN employees s ON s.id = m.actor_id
-         WHERE m.created_at >= ? AND m.created_at < ? AND u.is_simulated = 0
-         ORDER BY m.id DESC LIMIT ${MAX_ROWS + 1}`,
-        r.startMs,
-        r.endMs,
-      ),
-    [],
+  const { rows, truncated, tally } = await recordList<{
+    created_at: number;
+    kind: string;
+    amount: number;
+    balance_after: number;
+    note: string | null;
+    ref: string | null;
+    staff: string | null;
+    name: string;
+    phone: string | null;
+  }>(
+    {
+      select: `m.created_at, m.kind, m.amount, m.balance_after, m.note, m.ref, COALESCE(s.username, s.name) AS staff, u.name, u.phone,
+               m.user_id AS uid, GREATEST(m.amount, 0) AS gained, LEAST(m.amount, 0) AS spent`,
+      from: "point_moves m JOIN users u ON u.id = m.user_id LEFT JOIN employees s ON s.id = m.actor_id",
+      where: "m.created_at >= ? AND m.created_at < ? AND u.is_simulated = 0",
+      order: "m.id DESC",
+      params: [r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["amount", "gained", "spent"], distinct: ["uid"] },
+    { optional: noTable },
   );
   const kinds = R.t.admin.people.member.pointKinds as Record<string, string>;
+  const s = tally.sums;
   return {
+    figures: [
+      figure("gained", R.sum.gained, s.gained, "int"),
+      figure("spent", R.sum.spent, s.spent, "int"),
+      figure("net", R.adjust.tiles.net, s.amount, "int"),
+      figure("rows", R.sum.rows, tally.n, "int", { sub: people(R, tally.distinct.uid) }),
+    ],
+    totals: { points: s.amount },
+    count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
       { key: "name", label: c.name, kind: "text" },
@@ -533,7 +668,7 @@ export async function points(r: DateRange, viewer: Employee, R: ReportsDict): Pr
       { key: "staff", label: c.staff, kind: "text" },
       { key: "note", label: c.note, kind: "text" },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
@@ -543,7 +678,7 @@ export async function points(r: DateRange, viewer: Employee, R: ReportsDict): Pr
       staff: x.staff,
       note: x.note ?? x.ref,
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.points.note,
   };
 }
@@ -623,6 +758,8 @@ export async function providers(r: DateRange, R: ReportsDict): Promise<ReportTab
   ]
     .sort((a, b) => b.bets - a.bets)
     .map((x) => ({ ...x, margin: x.bets > 0 ? x.houseWin / x.bets : null }));
+  const bets = sum(rows, (x) => x.bets);
+  const house = sum(rows, (x) => x.houseWin);
   return {
     columns: [
       { key: "provider", label: c.provider, kind: "text" },
@@ -630,8 +767,14 @@ export async function providers(r: DateRange, R: ReportsDict): Promise<ReportTab
       { key: "rounds", label: c.rounds, kind: "int", total: true },
       { key: "bets", label: c.bets, kind: "baht", total: true },
       { key: "payout", label: c.payout, kind: "baht", total: true },
-      { key: "houseWin", label: c.houseWin, kind: "baht", total: true },
-      { key: "margin", label: c.margin, kind: "pct" },
+      { key: "houseWin", label: c.houseWin, kind: "baht", total: true, signed: true },
+      { key: "margin", label: c.margin, kind: "pct", signed: true },
+    ],
+    figures: [
+      figure("bets", c.bets, bets, "baht", { sub: fmt(R.sum.rounds, { n: formatNumber(sum(rows, (x) => x.rounds ?? 0)) }) }),
+      figure("payout", c.payout, sum(rows, (x) => x.payout), "baht"),
+      figure("houseWin", c.houseWin, house, "baht", { signed: true }),
+      figure("margin", c.margin, bets > 0 ? house / bets : null, "pct", { signed: true }),
     ],
     rows,
     note: R.providers.note,
@@ -646,11 +789,16 @@ const PERSON = [
   { key: "phone", kind: "text" },
 ] as const;
 
-/** A member's activity records of the period from one table, newest first, simulated members left out. */
-async function records<T>(sql: (where: string) => string, r: DateRange, column = "created_at"): Promise<(T & Who)[]> {
-  return tolerateMissingTable(
-    () => q<T & Who>(sql(`x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`).replace("{limit}", String(MAX_ROWS + 1)), r.startMs, r.endMs),
-    [],
+/**
+ * A member's activity records of the period from one table (`x`, its members `u`), newest first, simulated
+ * members left out, with what they add up to and how many members they are (`uid`).
+ */
+function activity<T>(r: DateRange, limit: number, q: { select: string; from: string; order: string }, sums: string[], { distinct = [], column = "created_at" }: { distinct?: string[]; column?: string } = {}) {
+  return recordList<T & Who>(
+    { select: `${q.select}, u.name, u.phone, x.user_id AS uid`, from: q.from, where: `x.${column} >= ? AND x.${column} < ? AND u.is_simulated = 0`, order: q.order, params: [r.startMs, r.endMs] },
+    limit,
+    { sums, distinct: ["uid", ...distinct] },
+    { optional: noTable },
   );
 }
 
@@ -659,23 +807,37 @@ function columnsOf(c: Record<string, string>, own: ReportTable["columns"]): Repo
   return [{ key: "at", label: c.at, kind: "datetime" }, ...PERSON.map((p) => ({ ...p, label: c[p.key] })), ...own];
 }
 
+/** A record list's first figure: how many, by how many members. */
+const rowsFigure = (R: ReportsDict, t: { n: number; distinct: Record<string, number> }) => figure("rows", R.sum.rows, t.n, "int", { sub: people(R, t.distinct.uid) });
+
 /** Every spin of the wheel: the points spent, the slot it stopped on, the credit won. */
-export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.wheel.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; cost: number; slot: number; prize: number; ref: string | null }>(
-    (where) => `SELECT x.created_at, x.cost, x.slot, x.prize, x.ref, u.name, u.phone FROM wheel_spins x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.id DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; cost: number; slot: number; prize: number; ref: string | null }>(
     r,
+    limit,
+    { select: "x.created_at, x.cost, x.slot, x.prize, x.ref, (x.prize > 0) AS won", from: "wheel_spins x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
+    ["cost", "prize", "won"],
   );
+  const s = tally.sums;
+  const rate = share(s.won, tally.n);
   return {
+    figures: [
+      rowsFigure(R, tally),
+      figure("cost", c.cost, s.cost, "int"),
+      figure("prize", c.prize, s.prize, "baht"),
+      figure("wins", R.sum.wins, s.won, "int", { sub: rate === null ? undefined : fmt(R.sum.winRate, { pct: rate }) }),
+    ],
+    totals: { cost: s.cost, prize: s.prize },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "cost", label: c.cost, kind: "int", total: true },
       { key: "slot", label: c.slot, kind: "text" },
       { key: "prize", label: c.prize, kind: "baht", total: true },
       { key: "ref", label: c.ref, kind: "text" },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => {
+    rows: rows.map((x) => {
       const slot = fmt(R.wheel.slot, { n: Number(x.slot) + 1 });
       return {
         at: Number(x.created_at),
@@ -687,33 +849,37 @@ export async function wheel(r: DateRange, viewer: Employee, R: ReportsDict): Pro
         ref: x.ref,
       };
     }),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.wheel.note,
   };
 }
 
 /** Every daily check-in: which day of the streak, the points given. */
-export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.checkins.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; streak_day: number; points: number }>(
-    (where) => `SELECT x.created_at, x.streak_day, x.points, u.name, u.phone FROM member_checkins x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.id DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; streak_day: number; points: number }>(
     r,
+    limit,
+    { select: "x.created_at, x.streak_day, x.points", from: "member_checkins x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
+    ["points"],
   );
   return {
+    figures: [rowsFigure(R, tally), figure("points", c.points, tally.sums.points, "int")],
+    totals: { points: tally.sums.points },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "day", label: c.day, kind: "text" },
       { key: "points", label: c.points, kind: "int", total: true },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
       day: fmt(R.checkins.day, { n: Number(x.streak_day) }),
       points: Number(x.points),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
   };
 }
 
@@ -721,13 +887,14 @@ export async function checkins(r: DateRange, viewer: Employee, R: ReportsDict): 
 export type MissionLabel = { id: string; kind: string; target: number };
 
 /** Every daily mission a member claimed: which one, the points given. */
-export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, set: readonly MissionLabel[]): Promise<ReportTable> {
+export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, set: readonly MissionLabel[], limit: number): Promise<ReportTable> {
   const c = R.missions.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; mission_id: string; points: number }>(
-    (where) => `SELECT x.created_at, x.mission_id, x.points, u.name, u.phone FROM member_missions x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.id DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; mission_id: string; points: number }>(
     r,
+    limit,
+    { select: "x.created_at, x.mission_id, x.points", from: "member_missions x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
+    ["points"],
   );
   const kinds = R.t.admin.content.activities.missionKinds as Record<string, string>;
   const byId = new Map(set.map((m) => [m.id, m]));
@@ -742,59 +909,69 @@ export async function missions(r: DateRange, viewer: Employee, R: ReportsDict, s
         : kind;
   };
   return {
+    figures: [rowsFigure(R, tally), figure("points", c.points, tally.sums.points, "int")],
+    totals: { points: tally.sums.points },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "mission", label: c.mission, kind: "text" },
       { key: "points", label: c.points, kind: "int", total: true },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
       mission: label(x.mission_id),
       points: Number(x.points),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
   };
 }
 
 /** Every trade of points for credit in the point shop. */
-export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function redemptions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.redemptions.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; points: number; credit: number; ref: string | null }>(
-    (where) => `SELECT x.created_at, x.points, x.credit, x.ref, u.name, u.phone FROM member_redemptions x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.id DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; points: number; credit: number; ref: string | null }>(
     r,
+    limit,
+    { select: "x.created_at, x.points, x.credit, x.ref", from: "member_redemptions x JOIN users u ON u.id = x.user_id", order: "x.id DESC" },
+    ["points", "credit"],
   );
+  const s = tally.sums;
   return {
+    figures: [rowsFigure(R, tally), figure("points", c.points, s.points, "int"), figure("credit", c.credit, s.credit, "baht")],
+    totals: { points: s.points, credit: s.credit },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "points", label: c.points, kind: "int", total: true },
       { key: "credit", label: c.credit, kind: "baht", total: true },
       { key: "ref", label: c.ref, kind: "text" },
     ]),
-    rows: rows
-      .slice(0, MAX_ROWS)
-      .map((x) => ({ at: Number(x.created_at), name: x.name, phone: view.phone(x.phone), points: Number(x.points), credit: Number(x.credit), ref: x.ref })),
-    truncated: rows.length > MAX_ROWS,
+    rows: rows.map((x) => ({ at: Number(x.created_at), name: x.name, phone: view.phone(x.phone), points: Number(x.points), credit: Number(x.credit), ref: x.ref })),
+    truncated,
   };
 }
 
 /** Every VIP level-up: the level reached, the turnover then, the bonus paid. */
-export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.levelups.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; level_name: string | null; level: number; bets: number; bonus: number }>(
-    (where) => `SELECT x.created_at, x.level, x.name AS level_name, x.bets, x.bonus, u.name, u.phone FROM member_levels x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.created_at DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; level_name: string | null; level: number; bets: number; bonus: number }>(
     r,
+    limit,
+    { select: "x.created_at, x.level, x.name AS level_name, x.bets, x.bonus", from: "member_levels x JOIN users u ON u.id = x.user_id", order: "x.created_at DESC" },
+    ["bonus"],
   );
   return {
+    figures: [rowsFigure(R, tally), figure("bonus", c.bonus, tally.sums.bonus, "baht")],
+    totals: { bonus: tally.sums.bonus },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "level", label: c.level, kind: "text" },
       { key: "bets", label: c.bets, kind: "baht" },
       { key: "bonus", label: c.bonus, kind: "baht", total: true },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
@@ -802,88 +979,106 @@ export async function levelUps(r: DateRange, viewer: Employee, R: ReportsDict): 
       bets: Number(x.bets),
       bonus: Number(x.bonus),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
   };
 }
 
 /** New members who finished the welcome missions and claimed the reward. */
-export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function welcome(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.welcome.cols;
   const view = contactView(viewer);
-  const rows = await records<{ claimed_at: number; reward: number; created_at: number }>(
-    (where) => `SELECT x.claimed_at, x.reward, u.created_at, u.name, u.phone FROM member_welcome x JOIN users u ON u.id = x.user_id
-                WHERE ${where} ORDER BY x.claimed_at DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ claimed_at: number; reward: number; created_at: number }>(
     r,
-    "claimed_at",
+    limit,
+    { select: "x.claimed_at, x.reward, u.created_at", from: "member_welcome x JOIN users u ON u.id = x.user_id", order: "x.claimed_at DESC" },
+    ["reward"],
+    { column: "claimed_at" },
   );
   return {
+    figures: [figure("members", R.adjust.tiles.members, tally.n, "int"), figure("reward", c.reward, tally.sums.reward, "baht")],
+    totals: { reward: tally.sums.reward },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "joined", label: c.joined, kind: "datetime" },
       { key: "reward", label: c.reward, kind: "baht", total: true },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.claimed_at),
       name: x.name,
       phone: view.phone(x.phone),
       joined: Number(x.created_at),
       reward: Number(x.reward),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
   };
 }
 
 /** Every promotion bonus taken with a deposit: which promotion, the deposit, the bonus, the turnover owed. */
-export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function promoClaims(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.promoclaims.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; bonus: number; title: string | null; turnover_x: number | null; deposit: number | null }>(
-    (where) => `SELECT x.created_at, x.bonus, p.title, p.turnover_x, d.amount AS deposit, u.name, u.phone
-                FROM promotion_claims x JOIN users u ON u.id = x.user_id
-                LEFT JOIN promotions p ON p.id = x.promotion_id LEFT JOIN deposits d ON d.id = x.deposit_id
-                WHERE ${where} ORDER BY x.id DESC LIMIT {limit}`,
+  // The turnover owed is (deposit + bonus) × the promotion's multiple as set now; the query works it out, so its total sums the same value.
+  const { rows, truncated, tally } = await activity<{ created_at: number; bonus: number; title: string | null; deposit: number | null; turnover: number | null }>(
     r,
+    limit,
+    {
+      select: `x.created_at, x.bonus, p.title, d.amount AS deposit,
+               CASE WHEN d.amount IS NOT NULL AND p.turnover_x IS NOT NULL THEN (d.amount + x.bonus) * p.turnover_x END AS turnover`,
+      from: "promotion_claims x JOIN users u ON u.id = x.user_id LEFT JOIN promotions p ON p.id = x.promotion_id LEFT JOIN deposits d ON d.id = x.deposit_id",
+      order: "x.id DESC",
+    },
+    ["deposit", "bonus", "turnover"],
   );
+  const s = tally.sums;
   return {
+    figures: [rowsFigure(R, tally), figure("deposit", c.deposit, s.deposit, "baht"), figure("bonus", c.bonus, s.bonus, "baht"), figure("turnover", c.turnover, s.turnover, "baht")],
+    totals: { deposit: s.deposit, bonus: s.bonus, turnover: s.turnover },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "promotion", label: c.promotion, kind: "text" },
       { key: "deposit", label: c.deposit, kind: "baht", total: true },
       { key: "bonus", label: c.bonus, kind: "baht", total: true },
       { key: "turnover", label: c.turnover, kind: "baht", total: true },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => {
-      const deposit = x.deposit === null ? null : Number(x.deposit);
-      return {
-        at: Number(x.created_at),
-        name: x.name,
-        phone: view.phone(x.phone),
-        promotion: x.title,
-        deposit,
-        bonus: Number(x.bonus),
-        turnover: deposit !== null && x.turnover_x !== null ? (deposit + Number(x.bonus)) * Number(x.turnover_x) : null,
-      };
-    }),
-    truncated: rows.length > MAX_ROWS,
+    rows: rows.map((x) => ({
+      at: Number(x.created_at),
+      name: x.name,
+      phone: view.phone(x.phone),
+      promotion: x.title,
+      deposit: x.deposit === null ? null : Number(x.deposit),
+      bonus: Number(x.bonus),
+      turnover: x.turnover === null ? null : Number(x.turnover),
+    })),
+    truncated,
     note: R.promoclaims.note,
   };
 }
 
 /** Every coupon used: its code, its value. */
-export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.vouchers.cols;
   const view = contactView(viewer);
-  const rows = await records<{ created_at: number; code: string | null; value: number | null; note: string | null }>(
-    (where) => `SELECT x.created_at, v.code, v.value, v.note, u.name, u.phone FROM voucher_redemptions x JOIN users u ON u.id = x.user_id
-                LEFT JOIN vouchers v ON v.id = x.voucher_id
-                WHERE ${where} ORDER BY x.created_at DESC LIMIT {limit}`,
+  const { rows, truncated, tally } = await activity<{ created_at: number; code: string | null; value: number | null; note: string | null }>(
     r,
+    limit,
+    {
+      select: "x.created_at, v.code, v.value, v.note, x.voucher_id",
+      from: "voucher_redemptions x JOIN users u ON u.id = x.user_id LEFT JOIN vouchers v ON v.id = x.voucher_id",
+      order: "x.created_at DESC",
+    },
+    ["value"],
+    { distinct: ["voucher_id"] },
   );
   return {
+    figures: [rowsFigure(R, tally), figure("value", c.value, tally.sums.value, "baht"), figure("codes", R.sum.codes, tally.distinct.voucher_id, "int")],
+    totals: { value: tally.sums.value },
+    count: tally.n,
     columns: columnsOf(c, [
       { key: "code", label: c.code, kind: "text" },
       { key: "value", label: c.value, kind: "baht", total: true },
       { key: "note", label: c.note, kind: "text" },
     ]),
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       at: Number(x.created_at),
       name: x.name,
       phone: view.phone(x.phone),
@@ -891,24 +1086,30 @@ export async function vouchers(r: DateRange, viewer: Employee, R: ReportsDict): 
       value: x.value === null ? null : Number(x.value),
       note: x.note,
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
   };
 }
 
 /** Referral commission paid, one line per referrer per day of play (game-stats.ts writes it as AFF<day>). */
-export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.commissions.cols;
   const view = contactView(viewer);
-  const rows = await q<{ created_at: number; amount: number; ref: string | null; name: string; phone: string | null; friends: number }>(
-    `SELECT t.created_at, t.amount, t.ref, u.name, u.phone,
-            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends
-     FROM transactions t JOIN users u ON u.id = t.user_id
-     WHERE t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ? AND u.is_simulated = 0
-     ORDER BY t.id DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
+  const { rows, truncated, tally } = await recordList<{ created_at: number; amount: number; ref: string | null; name: string; phone: string | null; friends: number }>(
+    {
+      select: `t.created_at, t.amount, t.ref, u.name, u.phone, t.user_id AS uid,
+               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends`,
+      from: "transactions t JOIN users u ON u.id = t.user_id",
+      where: "t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ? AND u.is_simulated = 0",
+      order: "t.id DESC",
+      params: [r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["amount"], distinct: ["uid"] },
   );
   return {
+    figures: [figure("amount", c.amount, tally.sums.amount, "baht", { sub: entries(R, tally.n) }), figure("referrers", c.name, tally.distinct.uid, "int")],
+    totals: { amount: tally.sums.amount },
+    count: tally.n,
     columns: [
       { key: "at", label: c.at, kind: "datetime" },
       { key: "name", label: c.name, kind: "text" },
@@ -917,7 +1118,7 @@ export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict
       { key: "friends", label: c.friends, kind: "int" },
       { key: "amount", label: c.amount, kind: "baht", total: true },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => {
+    rows: rows.map((x) => {
       const day = /^AFF(\d{4}-\d{2}-\d{2})$/.exec(x.ref ?? "")?.[1];
       return {
         at: Number(x.created_at),
@@ -928,7 +1129,7 @@ export async function commissions(r: DateRange, viewer: Employee, R: ReportsDict
         amount: Number(x.amount),
       };
     }),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.commissions.note,
   };
 }
@@ -994,6 +1195,14 @@ export async function signupSources(r: DateRange, R: ReportsDict): Promise<Repor
       { key: "rate", label: c.rate, kind: "pct" },
       { key: "depositSum", label: c.depositSum, kind: "baht", total: true },
     ],
+    figures: sourceFigures(
+      c,
+      sum(rows, (x) => x.signups),
+      sum(rows, (x) => x.banked),
+      sum(rows, (x) => x.deposited),
+      sum(rows, (x) => x.depositSum),
+      `${c.byStaff} ${formatNumber(sum(rows, (x) => x.byStaff))}`,
+    ),
     rows: rows.sort((a, b) => b.signups - a.signups),
     note: R.signupsources.note,
   };
@@ -1004,11 +1213,11 @@ export async function signupSources(r: DateRange, R: ReportsDict): Promise<Repor
  * signed up, who first deposited, how much they deposited and played; and the referral commission paid to the
  * referrer in the period. The member list filtered by a referrer (members?ref=<id>) lists the friends.
  */
-export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict): Promise<ReportTable> {
+export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict, limit: number): Promise<ReportTable> {
   const c = R.referrers.cols;
   const view = contactView(viewer);
   const days = { from: dayKey(r.startMs), to: dayKey(r.endMs - 1) };
-  const rows = await q<{
+  const { rows, truncated, tally } = await recordList<{
     id: number;
     name: string;
     phone: string | null;
@@ -1020,30 +1229,43 @@ export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict):
     friend_bets: number | null;
     commission: number | null;
   }>(
-    `SELECT u.id, u.name, u.phone, u.ref_code,
-            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends,
-            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.created_at >= ? AND f.created_at < ?) AS new_friends,
-            (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.first_deposit_at >= ? AND f.first_deposit_at < ?) AS first_deposits,
-            (SELECT SUM(d.amount) FROM deposits d JOIN users f ON f.id = d.user_id
-              WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ?) AS friend_deposits,
-            (SELECT SUM(s.bets) FROM game_daily_stats s JOIN users f ON f.id = s.user_id
-              WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND s.day_key >= ? AND s.day_key <= ?) AS friend_bets,
-            (SELECT SUM(t.amount) FROM transactions t WHERE t.user_id = u.id AND t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ?) AS commission
-     FROM users u
-     WHERE u.role = 'member' AND u.is_simulated = 0 AND EXISTS (SELECT 1 FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0)
-     ORDER BY commission DESC, new_friends DESC, friends DESC, u.id DESC LIMIT ${MAX_ROWS + 1}`,
-    r.startMs,
-    r.endMs,
-    r.startMs,
-    r.endMs,
-    r.startMs,
-    r.endMs,
-    days.from,
-    days.to,
-    r.startMs,
-    r.endMs,
+    {
+      select: `u.id, u.name, u.phone, u.ref_code,
+               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0) AS friends,
+               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.created_at >= ? AND f.created_at < ?) AS new_friends,
+               (SELECT COUNT(*) FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND f.first_deposit_at >= ? AND f.first_deposit_at < ?) AS first_deposits,
+               (SELECT SUM(d.amount) FROM deposits d JOIN users f ON f.id = d.user_id
+                 WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND d.status = 'approved' AND d.reviewed_at >= ? AND d.reviewed_at < ?) AS friend_deposits,
+               (SELECT SUM(s.bets) FROM game_daily_stats s JOIN users f ON f.id = s.user_id
+                 WHERE f.upline1_id = u.id AND f.is_simulated = 0 AND s.day_key >= ? AND s.day_key <= ?) AS friend_bets,
+               (SELECT SUM(t.amount) FROM transactions t WHERE t.user_id = u.id AND t.type = 'aff_earn' AND t.created_at >= ? AND t.created_at < ?) AS commission`,
+      from: "users u",
+      where: "u.role = 'member' AND u.is_simulated = 0 AND EXISTS (SELECT 1 FROM users f WHERE f.upline1_id = u.id AND f.is_simulated = 0)",
+      order: "commission DESC, new_friends DESC, friends DESC, u.id DESC",
+      params: [r.startMs, r.endMs, r.startMs, r.endMs, r.startMs, r.endMs, days.from, days.to, r.startMs, r.endMs],
+    },
+    limit,
+    { sums: ["friends", "new_friends", "first_deposits", "friend_deposits", "friend_bets", "commission"] },
   );
+  const s = tally.sums;
   return {
+    figures: [
+      figure("referrers", c.name, tally.n, "int"),
+      figure("newFriends", c.newFriends, s.new_friends, "int"),
+      figure("firstDeposits", c.firstDeposits, s.first_deposits, "int"),
+      figure("deposits", c.deposits, s.friend_deposits, "baht"),
+      figure("bets", c.bets, s.friend_bets, "baht"),
+      figure("commission", c.commission, s.commission, "baht"),
+    ],
+    totals: {
+      friends: s.friends,
+      newFriends: s.new_friends,
+      firstDeposits: s.first_deposits,
+      deposits: s.friend_deposits,
+      bets: s.friend_bets,
+      commission: s.commission,
+    },
+    count: tally.n,
     columns: [
       { key: "name", label: c.name, kind: "text" },
       { key: "phone", label: c.phone, kind: "text" },
@@ -1055,7 +1277,7 @@ export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict):
       { key: "bets", label: c.bets, kind: "baht", total: true },
       { key: "commission", label: c.commission, kind: "baht", total: true },
     ],
-    rows: rows.slice(0, MAX_ROWS).map((x) => ({
+    rows: rows.map((x) => ({
       name: x.name || `#${x.id}`,
       phone: view.phone(x.phone),
       code: x.ref_code,
@@ -1066,7 +1288,7 @@ export async function referrers(r: DateRange, viewer: Employee, R: ReportsDict):
       bets: Number(x.friend_bets ?? 0),
       commission: Number(x.commission ?? 0),
     })),
-    truncated: rows.length > MAX_ROWS,
+    truncated,
     note: R.referrers.note,
   };
 }
