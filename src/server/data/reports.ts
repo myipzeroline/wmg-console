@@ -21,6 +21,7 @@ import { narrowed, recordList } from "./report-lists";
 import { anyOf, inRange, join, parseMoneySearch, type Where } from "@/domain/money-lists";
 import { filterChoices } from "./report-filters";
 import { cashSummary } from "./cash-summary";
+import { staffNotesReady } from "./staff-notes";
 import { filterText, MEMBER_SEARCH, parseReportFilter, searchWhere, withinChoices, type ReportFilter } from "@/domain/report-filters";
 import { dailyFigures, entries, figure, people, times, topFigures } from "./reports-more";
 
@@ -316,18 +317,22 @@ function registrations(r: DateRange, s: RangeStats, R: ReportsDict): ReportTable
   };
 }
 
-/** What a finance search looks at, as the deposits and withdrawals lists look (money-lists.ts; their bank notices aside). */
-const DEPOSIT_SEARCH = {
+/**
+ * What a finance search looks at, as the deposits and withdrawals lists look (money-lists.ts; their bank notices
+ * aside), and every note the list shows: a deposit's own and what staff typed with it (a database before migration 43
+ * has no staff note), a withdrawal's own and its transfer reference.
+ */
+const depositSearch = (staffNotes: boolean) => ({
   id: "d.id",
   refs: ["d.ref", "d.gateway_ref", "d.gateway_txn_id"],
   amount: ["d.amount"],
-  text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "d.staff_note"],
-};
+  text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "d.note", ...(staffNotes ? ["d.staff_note"] : [])],
+});
 const WITHDRAWAL_SEARCH = {
   id: "w.id",
   refs: ["w.ref", "w.payout_ref", "w.payout_txn_id"],
   amount: ["w.amount"],
-  text: ["u.name", "u.phone", "w.ref", "w.bank_account", "w.bank_name", "w.transfer_ref", "w.payout_txn_id", "w.payout_ref"],
+  text: ["u.name", "u.phone", "w.ref", "w.bank_account", "w.bank_name", "w.transfer_ref", "w.payout_txn_id", "w.payout_ref", "w.note"],
 };
 /** A staff adjustment: its reference, its amount added or deducted, the member, and the note staff typed (the transfer time). */
 const ADJUST_SEARCH = {
@@ -343,7 +348,7 @@ type FinanceParts = { deposit: Where | null; withdraw: Where | null; adjust: Whe
  * when made, so approved) as the filter keeps them: by kind (a part left out is null), by status, and by the search
  * (a DP or WD number, a request's number, an amount, or text).
  */
-function financeWhere(r: DateRange, f: ReportFilter): FinanceParts {
+function financeWhere(r: DateRange, f: ReportFilter, staffNotes: boolean): FinanceParts {
   const searched = (prefix: "DP" | "WD", cols: Parameters<typeof anyOf>[1]): Where | null => {
     const s = f.q ? parseMoneySearch(f.q, prefix) : null;
     // A search always narrows: one with nothing to look at here finds nothing.
@@ -352,9 +357,10 @@ function financeWhere(r: DateRange, f: ReportFilter): FinanceParts {
   const status = (col: string): Where | null => (f.status ? { sql: `${col} = ?`, params: [f.status] } : null);
   const kept = (kind: string) => !f.kind || f.kind === kind;
   return {
-    deposit: kept("deposit") ? join([inRange("d.created_at", r), "d.status IN ('pending','approved','rejected')", status("d.status"), searched("DP", DEPOSIT_SEARCH)]) : null,
+    deposit: kept("deposit") ? join([inRange("d.created_at", r), "d.status IN ('pending','approved','rejected')", status("d.status"), searched("DP", depositSearch(staffNotes))]) : null,
     withdraw: kept("withdraw") ? join([inRange("w.created_at", r), status("w.status"), searched("WD", WITHDRAWAL_SEARCH)]) : null,
-    adjust: kept("adjust") && (!f.status || f.status === "approved") ? join([inRange("t.created_at", r), "t.type = 'adjust'", searched("DP", ADJUST_SEARCH)]) : null,
+    // An adjustment of nothing is neither added nor deducted (the action refuses one): left out, as the cash summary leaves it.
+    adjust: kept("adjust") && (!f.status || f.status === "approved") ? join([inRange("t.created_at", r), "t.type = 'adjust' AND t.amount <> 0", searched("DP", ADJUST_SEARCH)]) : null,
   };
 }
 
@@ -369,9 +375,9 @@ function united(parts: [Where | null, (where: string) => string][]): { sql: stri
   return { sql: each.length === 1 ? each[0] : each.map((x) => `(${x})`).join(" UNION ALL "), params: kept.flatMap(([w]) => w.params) };
 }
 
-// The note column: what staff typed with a deposit they credited, and the transfer reference of a payout by hand, beside the note.
-const DEPOSIT_ROWS = (where: string) =>
-  `SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, CONCAT_WS(' · ', d.staff_note, d.note) AS note
+// The note column: what staff typed with a deposit they credited (none before migration 43), and the transfer reference of a payout by hand, beside the note.
+const depositRows = (staffNotes: boolean) => (where: string) =>
+  `SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, CONCAT_WS(' · ', ${staffNotes ? "d.staff_note" : "NULL"}, d.note) AS note
    FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN employees s ON s.id = d.reviewed_by WHERE ${where}`;
 const WITHDRAWAL_ROWS = (where: string) =>
   `SELECT 'withdraw' AS kind, w.id, w.ref, w.created_at, w.reviewed_at, w.status, w.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, CONCAT_WS(' · ', w.transfer_ref, w.note) AS note
@@ -419,9 +425,11 @@ async function financeTally(parts: FinanceParts) {
  */
 async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.finance.cols;
-  const parts = financeWhere(r, filter);
+  // Asked only when deposits are listed.
+  const staffNotes = !filter.kind || filter.kind === "deposit" ? await staffNotesReady() : false;
+  const parts = financeWhere(r, filter, staffNotes);
   const list = united([
-    [parts.deposit, DEPOSIT_ROWS],
+    [parts.deposit, depositRows(staffNotes)],
     [parts.withdraw, WITHDRAWAL_ROWS],
     [parts.adjust, ADJUST_ROWS],
   ]);

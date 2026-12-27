@@ -109,3 +109,16 @@ test("a report with a further table: the file holds it after the main table, cut
   expect(at).toBeLessThan(out.findIndex((l) => l.startsWith("สรุป,")));
   expect(out.slice(at, at + 4)).toEqual(["รายการทั้งหมด", "สมาชิก", "Dara", "ไฟล์นี้มี 1 แถวแรกจากทั้งหมด 5 แถว เลือกช่วงให้สั้นลงเพื่อดาวน์โหลดครบ"]);
 });
+
+test("the audit counts what the file holds: the main table's rows and each further table's", async () => {
+  report = {
+    ...report,
+    table: {
+      ...report.table,
+      truncated: false,
+      parts: [{ key: "items", title: "รายการทั้งหมด", columns: [{ key: "name", label: "สมาชิก", kind: "text" }], rows: [{ name: "Dara" }, { name: "Sok" }], truncated: false, count: 2 }],
+    },
+  } as typeof report;
+  await get();
+  expect(audit).toHaveBeenLastCalledWith(5, "report.export", "bets", { from: "2026-12-26", to: "2026-12-26", rows: 1, parts: { items: 2 }, filter: { kind: "withdraw", q: "Dara" } });
+});

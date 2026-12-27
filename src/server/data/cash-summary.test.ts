@@ -21,6 +21,10 @@ const depositsWaiting = vi.fn(async () => 4);
 const withdrawalsWaiting = vi.fn(async () => 3);
 vi.mock("@/server/services/finance", () => ({ depositsWaiting: () => depositsWaiting(), withdrawalsWaiting: () => withdrawalsWaiting() }));
 
+// Whether deposits have the staff note column (migration 43): a test can take it away.
+let staffNotes = true;
+vi.mock("@/server/data/staff-notes", () => ({ staffNotesReady: async () => staffNotes }));
+
 const { cashSummary } = await import("./cash-summary");
 
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
@@ -69,6 +73,7 @@ const groups = (sql: string): unknown[] => {
 beforeEach(() => {
   answer = groups;
   items = [];
+  staffNotes = true;
   asked.length = 0;
   depositsWaiting.mockClear();
   withdrawalsWaiting.mockClear();
@@ -190,4 +195,24 @@ test("phones masked unless the viewer may see members' contacts", async () => {
   items = [rawItems[0]];
   const t = await cashSummary(today, noon, { ...viewer, permissions: ["reports.view"] }, R, 2_000);
   expect(t.parts?.[0].rows[0].phone).toBe(maskPhone("0812345671"));
+});
+
+test("a database without the staff note column (before migration 43): the items still read, a deposit's note alone", async () => {
+  staffNotes = false;
+  await cashSummary(today, noon, viewer, R, 2_000);
+  const read = asked.find((a) => a.sql.includes("UNION ALL"));
+  expect(read?.sql).not.toContain("staff_note");
+  expect(read?.sql).toContain("d.note");
+});
+
+test("a payout by hand never names a gateway as its account, even one it was first sent to (its own account or nothing)", async () => {
+  await cashSummary(today, noon, viewer, R, 2_000);
+  const sql = asked.find((a) => a.sql.includes("UNION ALL"))?.sql ?? "";
+  expect(sql).toContain("IF(COALESCE(w.payout_method, 'manual') = 'manual', NULL, g.name)");
+});
+
+test("an adjustment of nothing is no item, as the figures count it neither added nor deducted", async () => {
+  await cashSummary(today, noon, viewer, R, 2_000);
+  const sql = asked.find((a) => a.sql.includes("UNION ALL"))?.sql ?? "";
+  expect(sql).toContain("t.type = 'adjust' AND t.created_at >= ? AND t.created_at < ? AND t.amount <> 0");
 });

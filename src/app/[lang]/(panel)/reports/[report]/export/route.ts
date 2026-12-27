@@ -28,7 +28,14 @@ export async function GET(request: Request, { params }: RouteContext<"/[lang]/re
   const input = Object.fromEntries(new URL(request.url).searchParams);
   const { meta, range, now, table, totals, figures, count, filters } = await getReport(report, input, { forExport: true });
   const filter = filterParams(filters.value);
-  await audit(viewer.id, "report.export", report, { ...rangeEnds(range), rows: table.rows.length, ...(Object.keys(filter).length ? { filter } : {}) });
+  // What the file holds: the main table's rows, and each further table's (the day's items carry members' names and phones).
+  const parts = Object.fromEntries((table.parts ?? []).map((p) => [p.key, p.rows.length]));
+  await audit(viewer.id, "report.export", report, {
+    ...rangeEnds(range),
+    rows: table.rows.length,
+    ...(Object.keys(parts).length ? { parts } : {}),
+    ...(Object.keys(filter).length ? { filter } : {}),
+  });
   const { lang, t } = await serverI18n();
   const rp = t.admin.reports;
   // Cut when the builder found more rows than the file holds (a count read a moment apart may already be higher).

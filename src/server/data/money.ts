@@ -1,4 +1,5 @@
 import "server-only";
+import { staffNotesReady } from "./staff-notes";
 import { jobsStalled } from "@/server/stats/summary";
 import { io } from "next/cache";
 import { maskAccount } from "@/domain/banks";
@@ -96,12 +97,6 @@ type DepositRow = {
  * payment), and money in from LINE no deposit took, newest first. It opens on what waits to be checked while
  * anything does. Staff check, credit, refuse and match from the list itself.
  */
-/** Whether deposits have the column of what staff typed with one they credited by hand (migration 43); once true, kept. */
-let staffNotesSeen = false;
-async function staffNotesReady(): Promise<boolean> {
-  if (!staffNotesSeen) staffNotesSeen = await tolerateMissingColumn(async () => (await q("SELECT staff_note FROM deposits LIMIT 0"), true), false);
-  return staffNotesSeen;
-}
 
 export async function getDepositsPage(params: Params) {
   const viewer = await requireEmployee("finance.view");

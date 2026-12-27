@@ -25,6 +25,10 @@ vi.mock("@/server/stats/store", () => ({
   rangeStats: async () => ({ days: statDays, users: async () => statUsers, players: async () => statPlayers, playersPerDay: async () => new Map() }),
 }));
 
+// Whether deposits have the staff note column (migration 43): a test can take it away.
+let staffNotes = true;
+vi.mock("@/server/data/staff-notes", () => ({ staffNotesReady: async () => staffNotes }));
+
 const { activityFigures, buildReport, dailyFigures } = await import("./reports");
 const { REPORT_FILTERS } = await import("@/domain/report-filters");
 
@@ -36,6 +40,7 @@ const now = dayStartMs("2026-12-26") + 3_600_000;
 beforeEach(() => {
   answer = () => [];
   asked.length = 0;
+  staffNotes = true;
   statDays = [];
   statUsers = [];
   statPlayers = 0;
@@ -337,7 +342,7 @@ test("no filter adds nothing: deposits, withdrawals and staff adjustments read b
   const [rows] = asked;
   expect(rows.sql).toContain("WHERE d.created_at >= ? AND d.created_at < ? AND d.status IN ('pending','approved','rejected'))");
   expect(rows.sql).toContain("WHERE w.created_at >= ? AND w.created_at < ?)");
-  expect(rows.sql).toContain("WHERE t.created_at >= ? AND t.created_at < ? AND t.type = 'adjust') ORDER BY created_at DESC");
+  expect(rows.sql).toContain("WHERE t.created_at >= ? AND t.created_at < ? AND t.type = 'adjust' AND t.amount <> 0) ORDER BY created_at DESC");
   expect(rows.params).toEqual([period.startMs, period.endMs, period.startMs, period.endMs, period.startMs, period.endMs]);
   asked.length = 0;
   await buildReport("bets", period, now, viewer, R, 2_000);
@@ -432,4 +437,17 @@ test("เติม/หักมือ with a status adjustments never have (wait
     expect(t.count).toBe(0);
     expect(t.figures).toEqual([]);
   }
+});
+
+test("a database without the staff note column (before migration 43): deposits still listed and searched, their note alone", async () => {
+  staffNotes = false;
+  await buildReport("finance", period, now, viewer, R, 2_000, { q: "Dara" });
+  for (const a of asked) expect(a.sql).not.toContain("staff_note");
+  expect(asked[0].sql).toContain("d.note");
+});
+
+test("the search reaches every note the list shows: a deposit's and a withdrawal's own beside what staff typed", async () => {
+  await buildReport("finance", period, now, viewer, R, 2_000, { q: "ไม่ได้โบนัส" });
+  const rows = asked.find((a) => a.sql.includes("ORDER BY created_at DESC"))?.sql ?? "";
+  for (const col of ["d.note", "d.staff_note", "w.note", "w.transfer_ref", "t.note"]) expect(rows).toContain(`${col} LIKE ?`);
 });

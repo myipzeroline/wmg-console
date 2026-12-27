@@ -3,16 +3,17 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { PeriodFilter } from "@/components/admin/period-filter";
+import { rowsLine } from "@/components/admin/report-cells";
 import { ReportFigures } from "@/components/admin/report-figures";
 import { ReportGrid } from "@/components/admin/report-grid";
 import { ReportFilters } from "@/components/admin/report-filters";
 import { PageHeader, Skeleton } from "@/components/ui/primitives";
 import { rangeParams } from "@/domain/periods";
 import { filterParams, REPORT_FILTERS } from "@/domain/report-filters";
-import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
+import { formatPeriod } from "@/i18n/format";
 import { getI18n } from "@/i18n/rsc";
 import { cn } from "@/lib/cn";
-import { FILE_ROWS, isReportId } from "@/domain/reports";
+import { isReportId } from "@/domain/reports";
 import { getReport } from "@/server/data/reports";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/reports/[report]">): Promise<Metadata> {
@@ -79,9 +80,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
       <p className={cn("mb-4 text-sm text-ink-2", !now && !REPORT_FILTERS[report] && "-mt-4")}>
         {now ? rp.turnover.now : formatPeriod(range, lang, per)}
         {filters.text && ` · ${filters.text}`}{" "}
-        · {cut ? fmt(rp.rowsOf, { shown: formatNumber(shown), n: formatNumber(all) }) : fmt(rp.rows, { n: formatNumber(shown) })}
-        {cut && rp.truncated}
-        {all > FILE_ROWS && fmt(rp.tooMany, { max: formatNumber(FILE_ROWS) })}
+        · {rowsLine(rp, shown, all, cut)}
       </p>
       {/* The period's headline figures, over every row of it, before the rows. */}
       <ReportFigures figures={figures} className="mb-5" />
@@ -102,10 +101,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
         return (
           <section key={p.key} className="mt-8">
             <h2 className="text-base font-semibold text-ink">{p.title}</h2>
-            <p className="mt-1 mb-3 text-sm text-ink-2">
-              {partCut ? fmt(rp.rowsOf, { shown: formatNumber(p.rows.length), n: formatNumber(partAll) }) : fmt(rp.rows, { n: formatNumber(p.rows.length) })}
-              {partCut && rp.truncated}
-            </p>
+            <p className="mt-1 mb-3 text-sm text-ink-2">{rowsLine(rp, p.rows.length, partAll, partCut)}</p>
             <ReportGrid columns={p.columns} rows={p.rows} rowTones={p.rowTones} totals={{}} cut={partCut} lang={lang} totalLabel={rp.total} emptyText={p.empty ?? rp.empty} />
             {p.note && <p className="mt-3 max-w-[80ch] text-sm text-ink-3">{p.note}</p>}
           </section>

@@ -1,7 +1,8 @@
 import { formatBaht } from "@/core/rules/money";
 import { toneOf, type Tone } from "@/domain/report-figures";
 import type { Locale } from "@/i18n/config";
-import { formatDate, formatNumber, formatStamp } from "@/i18n/format";
+import { fmt, formatDate, formatNumber, formatStamp } from "@/i18n/format";
+import { FILE_ROWS } from "@/domain/reports";
 import { formatCredits } from "@/lib/credits";
 import type { ColumnKind, ReportCell } from "@/server/data/reports";
 
@@ -41,3 +42,12 @@ export function cellTone(value: ReportCell, kind: ColumnKind, signed = false): T
 /** A table longer than this repeats its totals right under the header, so they are seen without scrolling. */
 const TOP_TOTALS_AFTER = 15;
 export const showsTopTotals = (rows: number) => rows > TOP_TOTALS_AFTER;
+
+/**
+ * A table's row line, the main one's and each further one's: how many rows, or how many are shown of all when the
+ * table was cut (with why), and a word when one file can't hold them all.
+ */
+export function rowsLine(w: { rows: string; rowsOf: string; truncated: string; tooMany: string }, shown: number, all: number, cut: boolean): string {
+  const count = cut ? fmt(w.rowsOf, { shown: formatNumber(shown), n: formatNumber(all) }) : fmt(w.rows, { n: formatNumber(shown) });
+  return `${count}${cut ? w.truncated : ""}${all > FILE_ROWS ? fmt(w.tooMany, { max: formatNumber(FILE_ROWS) }) : ""}`;
+}

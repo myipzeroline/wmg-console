@@ -6,6 +6,7 @@ import type { ReportFigure } from "@/domain/report-figures";
 import { q } from "@/server/db";
 import { can, type Employee } from "@/server/services/employee-auth";
 import { depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
+import { staffNotesReady } from "./staff-notes";
 import type { ReportCell, ReportColumn, ReportPart, ReportsDict, ReportTable } from "./reports";
 import { entries, figure, times } from "./reports-more";
 
@@ -53,22 +54,25 @@ type Item = {
 /**
  * Every item the figures count, newest first, one more than `limit` (to know it was cut): approved deposits when
  * approved, paid withdrawals when paid (a partial payout's gateway part apart), staff adjustments when made; money in
- * plus, money out minus; the website's account it moved through, or the gateway's name. Simulated members out.
+ * plus, money out minus; the website's account it moved through, or the gateway's name (never for a payout by
+ * hand: one first sent to a gateway names its own account or none). Simulated members out, and an adjustment of
+ * nothing (neither added nor deducted, as the figures count it; the action refuses one). Before migration 43 a
+ * deposit has no staff note.
  */
-const ITEMS = (limit: number) => {
+const ITEMS = (limit: number, staffNotes: boolean) => {
   const period = (col: string) => `${col} >= ? AND ${col} < ?`;
   const who = "u.name, u.phone, COALESCE(s.username, s.name) AS staff";
   const paid = `w.status = 'approved' AND ${period("w.reviewed_at")} AND u.is_simulated = 0`;
   const payout = `FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN employees s ON s.id = w.reviewed_by
        LEFT JOIN bank_accounts a ON a.id = w.paid_from_id LEFT JOIN payment_gateways g ON g.id = w.payout_gateway_id`;
   return `(SELECT IF(d.reviewed_by IS NULL, 'auto', 'staff') AS kind, d.id, d.ref, d.reviewed_at AS at, d.amount, ${who},
-       a.bank_code AS a_bank, a.account_no AS a_no, a.account_name AS a_name, g.name AS gw, CONCAT_WS(' · ', d.staff_note, d.note) AS note
+       a.bank_code AS a_bank, a.account_no AS a_no, a.account_name AS a_name, g.name AS gw, CONCAT_WS(' · ', ${staffNotes ? "d.staff_note" : "NULL"}, d.note) AS note
      FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN employees s ON s.id = d.reviewed_by
        LEFT JOIN bank_accounts a ON a.id = d.bank_account_id LEFT JOIN payment_gateways g ON g.id = d.gateway_id
      WHERE d.status = 'approved' AND ${period("d.reviewed_at")} AND u.is_simulated = 0)
    UNION ALL
    (SELECT IF(${HAND}, 'hand', 'gateway'), w.id, w.ref, w.reviewed_at, -(IF(${HAND}, ${BY_HAND}, w.amount)), ${who},
-       a.bank_code, a.account_no, a.account_name, g.name, CONCAT_WS(' · ', w.transfer_ref, w.note)
+       a.bank_code, a.account_no, a.account_name, IF(${HAND}, NULL, g.name), CONCAT_WS(' · ', w.transfer_ref, w.note)
      ${payout} WHERE ${paid})
    UNION ALL
    (SELECT 'gateway', w.id, w.ref, w.reviewed_at, -${GATEWAY_PART}, ${who}, NULL, NULL, NULL, g.name, w.note
@@ -76,7 +80,7 @@ const ITEMS = (limit: number) => {
    UNION ALL
    (SELECT IF(t.amount > 0, 'added', 'deducted'), t.id, t.ref, t.created_at, t.amount, ${who}, NULL, NULL, NULL, NULL, t.note
      FROM transactions t JOIN users u ON u.id = t.user_id LEFT JOIN employees s ON s.id = t.actor_id
-     WHERE t.type = 'adjust' AND ${period("t.created_at")} AND u.is_simulated = 0)
+     WHERE t.type = 'adjust' AND ${period("t.created_at")} AND t.amount <> 0 AND u.is_simulated = 0)
    ORDER BY at DESC, id DESC LIMIT ${limit + 1}`;
 };
 
@@ -95,6 +99,7 @@ export async function cashSummary(r: DateRange, now: number, viewer: Employee, R
   const period = [r.startMs, r.endMs];
   // What waits is about now: shown only when the period reaches it.
   const live = r.endMs > now;
+  const staffNotes = await staffNotesReady();
   const [deposits, withdrawals, adjusts, waiting, items] = await Promise.all([
     q<Staffed & { n: number; amount: number | null }>(
       `SELECT d.reviewed_by AS staff, COUNT(*) AS n, SUM(d.amount) AS amount
@@ -121,7 +126,7 @@ export async function cashSummary(r: DateRange, now: number, viewer: Employee, R
     ),
     // As the deposits and withdrawals lists count what waits (money in from LINE no deposit took included).
     live ? Promise.all([depositsWaiting(), withdrawalsWaiting()]) : null,
-    q<Item>(ITEMS(limit), ...period, ...period, ...period, ...period),
+    q<Item>(ITEMS(limit, staffNotes), ...period, ...period, ...period, ...period),
   ]);
 
   // Each staff member's part; what came in by itself or was confirmed with no one is in the figures only.

@@ -199,7 +199,7 @@ export const reports: typeof th = {
       reviewedAt: "Reviewed at",
       note: "Note",
     },
-    note: "Deposits that members created but never transferred (expired) are not included. Credit added or deducted by hand is what staff added or deducted on a member's page; the note is what they wrote, such as the transfer time. Deposits completed and deposits less withdrawals count deposits only. Withdrawals and deductions are shown in red.",
+    note: "Deposits that members created but never transferred (expired) are not included. Credit added or deducted by hand is what staff added or deducted on a member's page; the note is what they wrote, such as the transfer time. “Deposits approved” and “Deposits less withdrawals” leave out credit added or deducted by hand. Withdrawals and deductions are shown in red.",
     status: { pending: "To check", approved: "Approved", rejected: "Rejected" },
     deposit: "Deposit",
     withdraw: "Withdrawal",
