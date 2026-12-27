@@ -31,18 +31,20 @@ export async function GET(request: Request, { params }: RouteContext<"/[lang]/re
   await audit(viewer.id, "report.export", report, { ...rangeEnds(range), rows: table.rows.length, ...(Object.keys(filter).length ? { filter } : {}) });
   const { lang, t } = await serverI18n();
   const rp = t.admin.reports;
-  // The file ends as the screen reads: the whole period's totals and headline figures, and a word when the period had more rows than a file holds.
+  // Cut when the builder found more rows than the file holds (a count read a moment apart may already be higher).
+  const cutLine = (shown: number, n: number | undefined) => fmt(rp.cut, { shown: formatNumber(shown), n: formatNumber(Math.max(n ?? 0, shown + 1)) });
+  // The file ends as the screen reads: the whole period's totals, the further tables, the headline figures, and a word when the period had more rows than a file holds.
   const csv = toCsv(table.columns, table.rows, rp.bahtUnit, {
     totals,
     totalLabel: rp.total,
+    parts: (table.parts ?? []).map((p) => ({ title: p.title, columns: p.columns, rows: p.rows, cut: p.truncated ? cutLine(p.rows.length, p.count) : null })),
     summary: {
       word: rp.summary,
       // A filtered file says what it holds: the report, then its filters in words.
       title: filters.text ? `${meta.title} · ${filters.text}` : meta.title,
       period: now ? rp.turnover.now : formatPeriod(range, lang, t.admin.shell.period),
       figures,
-      // Cut when the builder found more rows than the file holds (a count read a moment apart may already be higher).
-      cut: table.truncated ? fmt(rp.cut, { shown: formatNumber(table.rows.length), n: formatNumber(Math.max(count, table.rows.length + 1)) }) : null,
+      cut: table.truncated ? cutLine(table.rows.length, count) : null,
     },
   });
   return new Response(csv, {

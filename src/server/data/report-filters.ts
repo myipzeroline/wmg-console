@@ -23,7 +23,7 @@ export async function filterChoices(id: ReportId, R: ReportsDict): Promise<Filte
   const spec = REPORT_FILTERS[id];
   if (!spec) return {};
   const kindWords: Partial<Record<ReportId, Record<string, string>>> = {
-    finance: { deposit: R.finance.deposit, withdraw: R.finance.withdraw },
+    finance: { deposit: R.finance.deposit, withdraw: R.finance.withdraw, adjust: R.finance.adjust },
     points: R.filter.pointKinds,
     memberedits: R.t.admin.people.member.editKinds,
   };

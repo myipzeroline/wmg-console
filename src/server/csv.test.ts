@@ -109,3 +109,34 @@ test("numbers carry commas between their thousands, as the screens show them (an
     'ฝาก (USD),"2,500.00",',
   ]);
 });
+
+test("a further table follows the main one and its totals, before the summary: its title, heading and rows, and a line when cut", () => {
+  const csv = toCsv(columns, rows, "USD", {
+    totals: { amount: 250_000 },
+    totalLabel: "รวม",
+    parts: [
+      {
+        title: "รายการทั้งหมด",
+        columns: [
+          { key: "name", label: "สมาชิก", kind: "text" },
+          { key: "amount", label: "ยอด", kind: "baht" },
+        ],
+        rows: [{ name: "Dara", amount: -25_000 }],
+        cut: "ไฟล์นี้มี 1 แถวแรกจากทั้งหมด 3 แถว",
+      },
+    ],
+    summary: { word: "สรุป", title: "สรุปยอดฝากถอน", period: "วันนี้", figures: [{ key: "n", label: "จำนวนรายการ", value: 3, kind: "int" }] },
+  });
+  expect(lines(csv).slice(3)).toEqual([
+    "",
+    "รวม,,250.00",
+    "",
+    "รายการทั้งหมด",
+    "สมาชิก,ยอด (USD)",
+    "Dara,-25.00",
+    "ไฟล์นี้มี 1 แถวแรกจากทั้งหมด 3 แถว",
+    "",
+    "สรุป,สรุปยอดฝากถอน,วันนี้",
+    "จำนวนรายการ,3,",
+  ]);
+});

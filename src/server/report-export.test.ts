@@ -93,3 +93,19 @@ test("a filtered report: the filters asked for reach it, the summary names them,
   expect(await lines(res)).toContain("สรุป,รายการฝากและถอน · ถอน · ค้นหา “Dara”,วันนี้ · 26 ธันวาคม 2569");
   expect(audit).toHaveBeenCalledWith(5, "report.export", "finance", { from: "2026-12-26", to: "2026-12-26", rows: 1, filter: { kind: "withdraw", q: "Dara" } });
 });
+
+test("a report with a further table: the file holds it after the main table, cut when its rows were", async () => {
+  report = {
+    ...report,
+    table: {
+      ...report.table,
+      truncated: false,
+      parts: [{ key: "items", title: "รายการทั้งหมด", columns: [{ key: "name", label: "สมาชิก", kind: "text" }], rows: [{ name: "Dara" }], truncated: true, count: 5 }],
+    },
+  } as typeof report;
+  const out = await lines(await get());
+  const at = out.indexOf("รายการทั้งหมด");
+  expect(at).toBeGreaterThan(out.indexOf("รวม,900.00"));
+  expect(at).toBeLessThan(out.findIndex((l) => l.startsWith("สรุป,")));
+  expect(out.slice(at, at + 4)).toEqual(["รายการทั้งหมด", "สมาชิก", "Dara", "ไฟล์นี้มี 1 แถวแรกจากทั้งหมด 5 แถว เลือกช่วงให้สั้นลงเพื่อดาวน์โหลดครบ"]);
+});

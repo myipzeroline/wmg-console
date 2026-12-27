@@ -4,6 +4,8 @@ import { filterParams, filterText, parseReportFilter, REPORT_FILTERS, searchWher
 test("a report reads only its own filters from the address, trimmed, and nothing it does not offer", () => {
   expect(parseReportFilter("finance", { kind: "withdraw", status: "rejected", q: "  Dara " })).toEqual({ kind: "withdraw", status: "rejected", q: "Dara" });
   expect(parseReportFilter("finance", { kind: "x", status: "paid" })).toEqual({});
+  // Staff credit adjustments are a kind of their own.
+  expect(parseReportFilter("finance", { kind: "adjust" })).toEqual({ kind: "adjust" });
   // Not its filter: the bets report has no kind, the sign-ins report has events.
   expect(parseReportFilter("bets", { kind: "deposit" })).toEqual({});
   expect(parseReportFilter("signins", { event: "login_locked", kind: "withdraw" })).toEqual({ event: "login_locked" });

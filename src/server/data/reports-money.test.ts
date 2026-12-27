@@ -50,20 +50,26 @@ test("deposits and withdrawals: what was approved, their difference, what waits 
           { kind: "deposit", status: "rejected", n: 1, amount: "1000", bonus: "100" },
           { kind: "withdraw", status: "approved", n: 12, amount: "48000", bonus: 0 },
           { kind: "withdraw", status: "pending", n: 1, amount: "500", bonus: 0 },
+          // Staff credit adjustments: added by hand and deducted (always done when made).
+          { kind: "add", status: "approved", n: 39, amount: "102579", bonus: 0 },
+          { kind: "deduct", status: "approved", n: 1, amount: "-1000", bonus: 0 },
         ]
       : [];
   const t = await buildReport("finance", period, now, viewer, R, 2_000);
   expect(t.figures).toEqual([
     { key: "deposits", label: "ฝากสำเร็จ", value: 125_000, kind: "baht", sub: "58 รายการ" },
     { key: "withdrawals", label: "ถอนสำเร็จ", value: 48_000, kind: "baht", sub: "12 รายการ" },
+    // Deposits less withdrawals, as every report counts them: the adjustments have figures of their own.
     { key: "net", label: "ฝากลบถอน", value: 77_000, kind: "baht", signed: true },
+    { key: "added", label: "เติมมือ", value: 102_579, kind: "baht", sub: "39 รายการ" },
+    { key: "deducted", label: "หักมือ", value: 1_000, kind: "baht", sub: "1 รายการ" },
     { key: "pending", label: "รอตรวจ", value: 3, kind: "int", sub: "ฝาก 2 · ถอน 1" },
     { key: "rejected", label: "ปฏิเสธ", value: 1, kind: "int", sub: "ฝาก 1 · ถอน 0" },
     { key: "bonus", label: "โบนัสที่ให้ (ฝากสำเร็จ)", value: 5_000, kind: "baht" },
   ]);
   // The bonus column's total is every row's, as listed; the count is every request of the period.
   expect(t.totals).toEqual({ bonus: 5_100 });
-  expect(t.count).toBe(74);
+  expect(t.count).toBe(114);
 });
 
 test("the daily and monthly figures: money in and out and its difference, play, and the website's results signed", () => {
@@ -326,12 +332,13 @@ test("every list report reads its search: the filter reaches each builder, its v
   }
 });
 
-test("no filter adds nothing: deposits and withdrawals read by the period alone, both parts", async () => {
+test("no filter adds nothing: deposits, withdrawals and staff adjustments read by the period alone, all three parts", async () => {
   await buildReport("finance", period, now, viewer, R, 2_000);
   const [rows] = asked;
   expect(rows.sql).toContain("WHERE d.created_at >= ? AND d.created_at < ? AND d.status IN ('pending','approved','rejected'))");
-  expect(rows.sql).toContain("WHERE w.created_at >= ? AND w.created_at < ?) ORDER BY created_at DESC");
-  expect(rows.params).toEqual([period.startMs, period.endMs, period.startMs, period.endMs]);
+  expect(rows.sql).toContain("WHERE w.created_at >= ? AND w.created_at < ?)");
+  expect(rows.sql).toContain("WHERE t.created_at >= ? AND t.created_at < ? AND t.type = 'adjust') ORDER BY created_at DESC");
+  expect(rows.params).toEqual([period.startMs, period.endMs, period.startMs, period.endMs, period.startMs, period.endMs]);
   asked.length = 0;
   await buildReport("bets", period, now, viewer, R, 2_000);
   expect(asked[0].sql).toContain("WHERE t.created_at >= ? AND t.created_at < ? ORDER BY t.id DESC");
@@ -359,4 +366,70 @@ test("deposits and withdrawals: each withdrawal's row is marked to show apart (i
   answer = (sql) => (sql.includes("GROUP BY") ? [] : [{ ...row, kind: "deposit" }, { ...row, id: 2, kind: "withdraw" }, { ...row, id: 3, kind: "deposit" }]);
   const t = await buildReport("finance", period, now, viewer, R, 2_000);
   expect(t.rowTones).toEqual([null, "out", null]);
+});
+
+test("staff credit adjustments are rows of the list: เติมมือ and หักมือ by who made them, the note they typed, deductions in red", async () => {
+  const base = { created_at: now, reviewed_at: now, status: "approved", bonus: 0, name: "Dara", phone: null };
+  answer = (sql) =>
+    sql.includes("GROUP BY")
+      ? []
+      : [
+          { ...base, kind: "add", id: 123, ref: "01900000-0000-7000-8000-00000000000f", amount: 1_000, reviewer: "Nok", note: "20.24" },
+          // An adjustment from before references has none (never a deposit's old name).
+          { ...base, kind: "deduct", id: 54, ref: null, amount: -1_000, reviewer: "lek", note: "KAT" },
+        ];
+  const t = await buildReport("finance", period, now, viewer, R, 2_000);
+  expect(t.rows).toEqual([
+    { at: now, kind: "เติมมือ", ref: "01900000-0000-7000-8000-00000000000f", name: "Dara", phone: "-", amount: 1_000, bonus: 0, status: "อนุมัติ", reviewer: "Nok", reviewedAt: now, note: "20.24" },
+    { at: now, kind: "หักมือ", ref: "", name: "Dara", phone: "-", amount: -1_000, bonus: 0, status: "อนุมัติ", reviewer: "lek", reviewedAt: now, note: "KAT" },
+  ]);
+  expect(t.rowTones).toEqual([null, "out"]);
+});
+
+test("เติม/หักมือ alone: only adjustments read, their figures alone (no หักมือ without deductions), their amounts added up", async () => {
+  answer = (sql) => (sql.includes("GROUP BY") ? [{ kind: "add", status: "approved", n: 3, amount: "5000", bonus: 0 }] : []);
+  const t = await buildReport("finance", period, now, viewer, R, 2_000, { kind: "adjust" });
+  expect(asked.some((a) => /FROM (deposits|withdrawals) /.test(a.sql))).toBe(false);
+  expect(asked.every((a) => a.sql.includes("t.type = 'adjust'"))).toBe(true);
+  expect(t.figures?.map((f) => [f.key, f.value, f.sub])).toEqual([["added", 5_000, "3 รายการ"]]);
+  expect(t.totals).toEqual({ bonus: 0, amount: 5_000 });
+  expect(t.columns.find((c) => c.key === "amount")?.total).toBe(true);
+  expect(t.count).toBe(3);
+});
+
+test("a status other than approved leaves adjustments out; approved keeps them", async () => {
+  await buildReport("finance", period, now, viewer, R, 2_000, { status: "pending" });
+  expect(asked.some((a) => a.sql.includes("FROM transactions"))).toBe(false);
+  asked.length = 0;
+  await buildReport("finance", period, now, viewer, R, 2_000, { status: "approved" });
+  expect(asked.some((a) => a.sql.includes("FROM transactions"))).toBe(true);
+});
+
+test("the transfer time typed as a note finds the top-up, and an amount finds it either way", async () => {
+  await buildReport("finance", period, now, viewer, R, 2_000, { kind: "adjust", q: "20.24" });
+  expect(asked).toHaveLength(2);
+  for (const a of asked) {
+    expect(a.sql).toContain("t.note LIKE ?");
+    expect(a.sql).toContain("-t.amount = ?");
+    expect(a.params).toContain("%20.24%");
+    expect(a.params).toContain(20_240);
+  }
+});
+
+test("the note column holds what staff typed: a staff deposit's reference and a payout's transfer reference beside the note", async () => {
+  await buildReport("finance", period, now, viewer, R, 2_000);
+  const [rows] = asked;
+  expect(rows.sql).toContain("CONCAT_WS(' · ', d.staff_note, d.note) AS note");
+  expect(rows.sql).toContain("CONCAT_WS(' · ', w.transfer_ref, w.note) AS note");
+});
+
+test("เติม/หักมือ with a status adjustments never have (waiting, refused): nothing read, nothing listed, no figures", async () => {
+  for (const status of ["pending", "rejected"]) {
+    asked.length = 0;
+    const t = await buildReport("finance", period, now, viewer, R, 2_000, { kind: "adjust", status });
+    expect(asked, status).toEqual([]);
+    expect(t.rows).toEqual([]);
+    expect(t.count).toBe(0);
+    expect(t.figures).toEqual([]);
+  }
 });

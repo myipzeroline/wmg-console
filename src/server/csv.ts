@@ -69,18 +69,35 @@ export interface CsvEnding {
   totals?: Record<string, number>;
   /** the word in the totals line ("รวม"), in the first column without a total */
   totalLabel?: string;
+  /** further tables, after the main one and its totals: each its title, heading and rows, and why it was cut */
+  parts?: CsvPart[];
   summary?: { word: string; title: string; period: string; figures: ReportFigure[]; cut?: string | null };
 }
 
+/** A further table of the file (a report's part): its title line, its own heading, its rows, and a line when it was cut. */
+export interface CsvPart {
+  title: string;
+  columns: ReportColumn[];
+  rows: Record<string, ReportCell>[];
+  cut?: string | null;
+}
+
+const heads = (columns: ReportColumn[], bahtUnit: string) => columns.map((c) => heading(c.label, c.kind, bahtUnit)).join(",");
+const lineOf = (columns: ReportColumn[], r: Record<string, ReportCell>) => columns.map((c) => cell(r[c.key] ?? null, c.kind)).join(",");
+
 /** UTF-8 with BOM so Excel opens every script (Thai, Lao, Burmese, Khmer) correctly. */
 export function toCsv(columns: ReportColumn[], rows: Record<string, ReportCell>[], bahtUnit: string, end: CsvEnding = {}): string {
-  const head = columns.map((c) => heading(c.label, c.kind, bahtUnit)).join(",");
-  const body = rows.map((r) => columns.map((c) => cell(r[c.key] ?? null, c.kind)).join(","));
+  const head = heads(columns, bahtUnit);
+  const body = rows.map((r) => lineOf(columns, r));
   const tail: string[] = [];
   const totals = end.totals ?? {};
   if (rows.length > 0 && columns.some((c) => c.key in totals)) {
     const labelAt = columns.findIndex((c) => !(c.key in totals));
     tail.push("", columns.map((c, i) => (c.key in totals ? cell(totals[c.key], c.kind) : i === labelAt ? cell(end.totalLabel ?? "", "text") : "")).join(","));
+  }
+  for (const p of end.parts ?? []) {
+    tail.push("", cell(p.title, "text"), heads(p.columns, bahtUnit), ...p.rows.map((r) => lineOf(p.columns, r)));
+    if (p.cut) tail.push(cell(p.cut, "text"));
   }
   const s = end.summary;
   if (s) {

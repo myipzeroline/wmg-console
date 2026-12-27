@@ -3,20 +3,17 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { PeriodFilter } from "@/components/admin/period-filter";
-import { cellText, cellTone, isNumeric, showsTopTotals } from "@/components/admin/report-cells";
 import { ReportFigures } from "@/components/admin/report-figures";
+import { ReportGrid } from "@/components/admin/report-grid";
 import { ReportFilters } from "@/components/admin/report-filters";
-import { Table, Td, Th } from "@/components/admin/ui";
 import { PageHeader, Skeleton } from "@/components/ui/primitives";
 import { rangeParams } from "@/domain/periods";
 import { filterParams, REPORT_FILTERS } from "@/domain/report-filters";
-import type { Tone } from "@/domain/report-figures";
-import type { Locale } from "@/i18n/config";
 import { fmt, formatNumber, formatPeriod } from "@/i18n/format";
 import { getI18n } from "@/i18n/rsc";
 import { cn } from "@/lib/cn";
 import { FILE_ROWS, isReportId } from "@/domain/reports";
-import { getReport, type ReportColumn } from "@/server/data/reports";
+import { getReport } from "@/server/data/reports";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/reports/[report]">): Promise<Metadata> {
   const [{ report }, { t }] = await Promise.all([params, getI18n()]);
@@ -32,26 +29,6 @@ export default function ReportPage({ params, searchParams }: PageProps<"/[lang]/
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const INK: Record<Exclude<Tone, null>, string> = { good: "text-success", bad: "text-danger" };
-
-/** A number cell's classes: right-aligned figures, coloured by the shared rule. */
-const numberCell = (c: ReportColumn, tone: Tone) =>
-  cn(isNumeric(c.kind) && "tnum whitespace-nowrap", (c.kind === "date" || c.kind === "datetime") && "whitespace-nowrap", tone && INK[tone]);
-
-/** The period's totals under their columns, the word "total" in the first column without one. */
-function TotalsRow({ columns, totals, label, lang, className }: { columns: ReportColumn[]; totals: Record<string, number>; label: string; lang: Locale; className: string }) {
-  const labelAt = columns.findIndex((c) => !(c.key in totals));
-  return (
-    <tr className={className}>
-      {columns.map((c, i) => (
-        <Td key={c.key} align={isNumeric(c.kind) ? "right" : "left"} className={numberCell(c, c.key in totals ? cellTone(totals[c.key], c.kind, c.signed) : null)}>
-          {c.key in totals ? cellText(totals[c.key], c.kind, lang, c.signed) : i === labelAt ? label : ""}
-        </Td>
-      ))}
-    </tr>
-  );
-}
-
 async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]/reports/[report]">["params"]; searchParams: PageProps<"/[lang]/reports/[report]">["searchParams"] }) {
   const { report } = await params;
   if (!isReportId(report)) notFound();
@@ -69,7 +46,6 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
   // Cut when the builder found more rows than it shows; the whole period's count is then the larger one.
   const cut = Boolean(table.truncated);
   const all = cut ? Math.max(count, shown + 1) : shown;
-  const hasTotals = Object.keys(totals).length > 0 && shown > 0;
   return (
     <>
       <PageHeader
@@ -109,45 +85,32 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
       </p>
       {/* The period's headline figures, over every row of it, before the rows. */}
       <ReportFigures figures={figures} className="mb-5" />
-      <Table minWidth={Math.max(640, table.columns.length * 110)}>
-        <thead>
-          <tr>
-            {table.columns.map((c) => (
-              <Th key={c.key} align={isNumeric(c.kind) ? "right" : "left"}>
-                {c.label}
-              </Th>
-            ))}
-          </tr>
-          {/* A long table repeats its totals here, so they are seen without scrolling to its end. */}
-          {hasTotals && showsTopTotals(shown) && (
-            <TotalsRow columns={table.columns} totals={totals} label={rp.total} lang={lang} className="border-b-2 border-line-strong bg-panel font-semibold" />
-          )}
-        </thead>
-        <tbody className="divide-y divide-line">
-          {shown === 0 && (
-            <tr>
-              <td colSpan={table.columns.length} className="px-3 py-8 text-center text-ink-3">
-                {filtered ? rp.filter.none : (table.empty ?? rp.empty)}
-              </td>
-            </tr>
-          )}
-          {table.rows.map((row, i) => (
-            <tr key={i} className={table.rowTones?.[i] === "out" ? "row-out" : undefined}>
-              {table.columns.map((c) => (
-                <Td key={c.key} align={isNumeric(c.kind) ? "right" : "left"} className={numberCell(c, cellTone(row[c.key], c.kind, c.signed))}>
-                  {cellText(row[c.key], c.kind, lang, c.signed)}
-                </Td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-        {hasTotals && (shown > 1 || cut) && (
-          <tfoot className="border-t-2 border-line-strong bg-panel font-semibold">
-            <TotalsRow columns={table.columns} totals={totals} label={rp.total} lang={lang} className="" />
-          </tfoot>
-        )}
-      </Table>
+      <ReportGrid
+        columns={table.columns}
+        rows={table.rows}
+        rowTones={table.rowTones}
+        totals={totals}
+        cut={cut}
+        lang={lang}
+        totalLabel={rp.total}
+        emptyText={filtered ? rp.filter.none : (table.empty ?? rp.empty)}
+      />
       {table.note && <p className="mt-3 max-w-[80ch] text-sm text-ink-3">{table.note}</p>}
+      {(table.parts ?? []).map((p) => {
+        const partCut = Boolean(p.truncated);
+        const partAll = partCut ? Math.max(p.count ?? 0, p.rows.length + 1) : p.rows.length;
+        return (
+          <section key={p.key} className="mt-8">
+            <h2 className="text-base font-semibold text-ink">{p.title}</h2>
+            <p className="mt-1 mb-3 text-sm text-ink-2">
+              {partCut ? fmt(rp.rowsOf, { shown: formatNumber(p.rows.length), n: formatNumber(partAll) }) : fmt(rp.rows, { n: formatNumber(p.rows.length) })}
+              {partCut && rp.truncated}
+            </p>
+            <ReportGrid columns={p.columns} rows={p.rows} rowTones={p.rowTones} totals={{}} cut={partCut} lang={lang} totalLabel={rp.total} emptyText={p.empty ?? rp.empty} />
+            {p.note && <p className="mt-3 max-w-[80ch] text-sm text-ink-3">{p.note}</p>}
+          </section>
+        );
+      })}
     </>
   );
 }

@@ -61,7 +61,7 @@ export const reports: typeof th = {
     },
     betsBack: "Refunded or voided",
     placeholder: {
-      finance: "Search member name or phone, number, reference or amount",
+      finance: "Search member name or phone, number, reference, amount or note",
       bets: "Search member name or phone, or transaction ID",
       vouchers: "Search coupon code, member name or phone",
       signins: "Search what was typed to sign in, or IP",
@@ -137,6 +137,15 @@ export const reports: typeof th = {
     pendingWithdrawals: "Withdrawals to pay now",
     noStaff: "No staff work in this period yet. Money that came in by itself is in the figures above.",
     note: "Deposits and withdrawals count when they were approved or paid; simulated members are left out. A withdrawal a gateway paid in part and staff finished by hand is split by who paid what (counted under by hand). Credit adjustments count when staff made them. The table shows each staff member's work.",
+    /** The items under the staff table: every deposit, withdrawal and staff credit adjustment the figures count. */
+    items: {
+      title: "Every item in these totals",
+      cols: { at: "Time", kind: "Type", ref: "Reference", name: "Member", phone: "Phone", amount: "Amount", staff: "Staff", account: "Account", note: "Note" },
+      kinds: { auto: "Automatic deposit", staff: "Deposit by staff", gateway: "Withdrawal via gateway", hand: "Withdrawal by hand", added: "Credit added by hand", deducted: "Credit deducted by hand" },
+      auto: "Automatic",
+      empty: "No money came in or went out in this period",
+      note: "Every item counted in the totals above, newest first: deposits when the money arrived, withdrawals when they were paid, and credit staff added or deducted on a member's page when they did it. Money in is positive, money out negative; the note is what staff wrote, such as the transfer time. Use it to tick off the bank statement line by line. A withdrawal a gateway paid in part and staff finished by hand shows as two items.",
+    },
   },
   daily: {
     cols: {
@@ -190,11 +199,15 @@ export const reports: typeof th = {
       reviewedAt: "Reviewed at",
       note: "Note",
     },
-    note: "Deposits that members created but never transferred (expired) are not included. Withdrawals are shown in red.",
+    note: "Deposits that members created but never transferred (expired) are not included. Credit added or deducted by hand is what staff added or deducted on a member's page; the note is what they wrote, such as the transfer time. Deposits completed and deposits less withdrawals count deposits only. Withdrawals and deductions are shown in red.",
     status: { pending: "To check", approved: "Approved", rejected: "Rejected" },
     deposit: "Deposit",
     withdraw: "Withdrawal",
     auto: "Automatic",
+    /** staff credit adjustments (the member page's add and deduct): the filter's word, and each row's */
+    adjust: "Added/deducted by hand",
+    added: "Credit added by hand",
+    deducted: "Credit deducted by hand",
   },
   promotions: {
     cols: {

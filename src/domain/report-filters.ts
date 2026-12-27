@@ -23,7 +23,8 @@ export type FilterSpec = {
 const SEARCH: FilterSpec = { search: true };
 
 export const REPORT_FILTERS: Partial<Record<ReportId, FilterSpec>> = {
-  finance: { kinds: ["deposit", "withdraw"], statuses: ["pending", "approved", "rejected"], search: true },
+  // Staff credit adjustments ("adjust": the member page's add and deduct) are always done, so "approved" only.
+  finance: { kinds: ["deposit", "withdraw", "adjust"], statuses: ["pending", "approved", "rejected"], search: true },
   // Settled, waiting for the result, gone back, and the tips and moves in and out of a game: every status, each once.
   bets: { product: true, statuses: ["settled", "open", "back", "moves"], search: true },
   points: { kinds: ["earned", "spent", "adjust"], search: true },

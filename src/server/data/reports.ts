@@ -65,6 +65,23 @@ export interface ReportTable {
   rowTones?: (RowTone | null)[];
   /** what the table says with no rows, when the report says it better than "no data" (figures above may hold money) */
   empty?: string;
+  /** further tables under this one, each with its title (the day's items under the staff table); the CSV holds them after it */
+  parts?: ReportPart[];
+}
+
+/** A further table of a report, under its main one: its own title, rows (at most the report's limit) and note. */
+export interface ReportPart {
+  key: string;
+  title: string;
+  columns: ReportColumn[];
+  rows: Record<string, ReportCell>[];
+  rowTones?: (RowTone | null)[];
+  /** more rows were found than it holds */
+  truncated?: boolean;
+  /** how many rows the whole period has, when they may be cut */
+  count?: number;
+  empty?: string;
+  note?: string;
 }
 
 /** Report words plus what the builders need to name days in the request's language. */
@@ -304,7 +321,7 @@ const DEPOSIT_SEARCH = {
   id: "d.id",
   refs: ["d.ref", "d.gateway_ref", "d.gateway_txn_id"],
   amount: ["d.amount"],
-  text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref"],
+  text: ["u.name", "u.phone", "d.ref", "d.gateway_txn_id", "d.gateway_ref", "d.staff_note"],
 };
 const WITHDRAWAL_SEARCH = {
   id: "w.id",
@@ -312,52 +329,79 @@ const WITHDRAWAL_SEARCH = {
   amount: ["w.amount"],
   text: ["u.name", "u.phone", "w.ref", "w.bank_account", "w.bank_name", "w.transfer_ref", "w.payout_txn_id", "w.payout_ref"],
 };
+/** A staff adjustment: its reference, its amount added or deducted, the member, and the note staff typed (the transfer time). */
+const ADJUST_SEARCH = {
+  refs: ["t.ref"],
+  amount: ["t.amount", "-t.amount"],
+  text: ["u.name", "u.phone", "t.ref", "t.note"],
+};
+
+type FinanceParts = { deposit: Where | null; withdraw: Where | null; adjust: Where | null };
 
 /**
- * The period's deposits (`d`, never-paid ones left out) and withdrawals (`w`) as the filter keeps them: by kind (a part
- * left out is null), by status, and by the search (a DP or WD number, a request's number, an amount, or text).
+ * The period's deposits (`d`, never-paid ones left out), withdrawals (`w`) and staff credit adjustments (`t`, done
+ * when made, so approved) as the filter keeps them: by kind (a part left out is null), by status, and by the search
+ * (a DP or WD number, a request's number, an amount, or text).
  */
-function financeWhere(r: DateRange, f: ReportFilter): { deposit: Where | null; withdraw: Where | null } {
+function financeWhere(r: DateRange, f: ReportFilter): FinanceParts {
   const searched = (prefix: "DP" | "WD", cols: Parameters<typeof anyOf>[1]): Where | null => {
     const s = f.q ? parseMoneySearch(f.q, prefix) : null;
     // A search always narrows: one with nothing to look at here finds nothing.
     return s ? (anyOf(s, cols) ?? { sql: "FALSE", params: [] }) : null;
   };
   const status = (col: string): Where | null => (f.status ? { sql: `${col} = ?`, params: [f.status] } : null);
+  const kept = (kind: string) => !f.kind || f.kind === kind;
   return {
-    deposit: f.kind === "withdraw" ? null : join([inRange("d.created_at", r), "d.status IN ('pending','approved','rejected')", status("d.status"), searched("DP", DEPOSIT_SEARCH)]),
-    withdraw: f.kind === "deposit" ? null : join([inRange("w.created_at", r), status("w.status"), searched("WD", WITHDRAWAL_SEARCH)]),
+    deposit: kept("deposit") ? join([inRange("d.created_at", r), "d.status IN ('pending','approved','rejected')", status("d.status"), searched("DP", DEPOSIT_SEARCH)]) : null,
+    withdraw: kept("withdraw") ? join([inRange("w.created_at", r), status("w.status"), searched("WD", WITHDRAWAL_SEARCH)]) : null,
+    adjust: kept("adjust") && (!f.status || f.status === "approved") ? join([inRange("t.created_at", r), "t.type = 'adjust'", searched("DP", ADJUST_SEARCH)]) : null,
   };
 }
 
-/** The parts kept as one query, their parameters in order: one alone, two in brackets joined by UNION ALL. */
-function united(parts: [Where | null, (where: string) => string][]): { sql: string; params: unknown[] } {
+/**
+ * The parts kept as one query, their parameters in order: one alone, more in brackets joined by UNION ALL; null when
+ * the filter keeps none (adjustments, never waiting or refused, asked for at either status): nothing to read.
+ */
+function united(parts: [Where | null, (where: string) => string][]): { sql: string; params: unknown[] } | null {
   const kept = parts.filter((p): p is [Where, (where: string) => string] => p[0] !== null);
+  if (kept.length === 0) return null;
   const each = kept.map(([w, sql]) => sql(w.sql));
   return { sql: each.length === 1 ? each[0] : each.map((x) => `(${x})`).join(" UNION ALL "), params: kept.flatMap(([w]) => w.params) };
 }
 
+// The note column: what staff typed with a deposit they credited, and the transfer reference of a payout by hand, beside the note.
 const DEPOSIT_ROWS = (where: string) =>
-  `SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, d.note
+  `SELECT 'deposit' AS kind, d.id, d.ref, d.created_at, d.reviewed_at, d.status, d.amount, d.bonus, u.name, u.phone, s.name AS reviewer, CONCAT_WS(' · ', d.staff_note, d.note) AS note
    FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN employees s ON s.id = d.reviewed_by WHERE ${where}`;
 const WITHDRAWAL_ROWS = (where: string) =>
-  `SELECT 'withdraw' AS kind, w.id, w.ref, w.created_at, w.reviewed_at, w.status, w.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, w.note
+  `SELECT 'withdraw' AS kind, w.id, w.ref, w.created_at, w.reviewed_at, w.status, w.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, CONCAT_WS(' · ', w.transfer_ref, w.note) AS note
    FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN employees s ON s.id = w.reviewed_by WHERE ${where}`;
+/** A staff adjustment as a row: added ("add") or deducted ("deduct", its amount below zero), by the staff member who made it, then. */
+const ADJUST_KIND = "IF(t.amount < 0, 'deduct', 'add')";
+const ADJUST_ROWS = (where: string) =>
+  `SELECT ${ADJUST_KIND} AS kind, t.id, t.ref, t.created_at, t.created_at AS reviewed_at, 'approved' AS status, t.amount, 0 AS bonus, u.name, u.phone, s.name AS reviewer, t.note
+   FROM transactions t JOIN users u ON u.id = t.user_id LEFT JOIN employees s ON s.id = t.actor_id WHERE ${where}`;
 const DEPOSIT_TALLY = (where: string) =>
   `SELECT 'deposit' AS kind, d.status, COUNT(*) AS n, SUM(d.amount) AS amount, SUM(d.bonus) AS bonus
    FROM deposits d JOIN users u ON u.id = d.user_id WHERE ${where} GROUP BY d.status`;
 const WITHDRAWAL_TALLY = (where: string) =>
   `SELECT 'withdraw' AS kind, w.status, COUNT(*) AS n, SUM(w.amount) AS amount, 0 AS bonus
    FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE ${where} GROUP BY w.status`;
+const ADJUST_TALLY = (where: string) =>
+  `SELECT ${ADJUST_KIND} AS kind, 'approved' AS status, COUNT(*) AS n, SUM(t.amount) AS amount, 0 AS bonus
+   FROM transactions t JOIN users u ON u.id = t.user_id WHERE ${where} GROUP BY ${ADJUST_KIND}`;
 
-/** The requests the filter keeps, counted and summed by kind and status over the whole period (the rows cut or not). */
-async function financeTally(parts: { deposit: Where | null; withdraw: Where | null }) {
-  const { sql, params } = united([
+type FinanceKind = "deposit" | "withdraw" | "add" | "deduct";
+
+/** The rows the filter keeps, counted and summed by kind and status over the whole period (the rows cut or not). */
+async function financeTally(parts: FinanceParts) {
+  const read = united([
     [parts.deposit, DEPOSIT_TALLY],
     [parts.withdraw, WITHDRAWAL_TALLY],
+    [parts.adjust, ADJUST_TALLY],
   ]);
-  const groups = await q<{ kind: "deposit" | "withdraw"; status: string; n: number; amount: number | null; bonus: number | null }>(sql, ...params);
-  const of = (kind: "deposit" | "withdraw", status: string) => {
+  const groups = read ? await q<{ kind: FinanceKind; status: string; n: number; amount: number | null; bonus: number | null }>(read.sql, ...read.params) : [];
+  const of = (kind: FinanceKind, status: string) => {
     const g = groups.find((x) => x.kind === kind && x.status === status);
     return { n: Number(g?.n ?? 0), amount: Number(g?.amount ?? 0), bonus: Number(g?.bonus ?? 0) };
   };
@@ -368,42 +412,54 @@ async function financeTally(parts: { deposit: Where | null; withdraw: Where | nu
   };
 }
 
-/** Deposits and withdrawals made in the period, as finance lists them, by kind and status; the filter narrows rows, tiles and totals alike. */
+/**
+ * Deposits, withdrawals and staff credit adjustments made in the period, as finance lists them, by kind and status;
+ * the filter narrows rows, tiles and totals alike. Deposits less withdrawals stays the deposits' own (as every report
+ * counts it): what staff added and deducted by hand has figures of its own.
+ */
 async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: number, filter: ReportFilter = {}): Promise<ReportTable> {
   const c = R.finance.cols;
   const parts = financeWhere(r, filter);
   const list = united([
     [parts.deposit, DEPOSIT_ROWS],
     [parts.withdraw, WITHDRAWAL_ROWS],
+    [parts.adjust, ADJUST_ROWS],
   ]);
+  type Row = { kind: FinanceKind; id: number; ref: string | null; created_at: number; reviewed_at: number | null; status: string; amount: number; bonus: number; name: string; phone: string | null; reviewer: string | null; note: string | null };
   const [rows, tally] = await Promise.all([
-    q<{ kind: string; id: number; ref: string | null; created_at: number; reviewed_at: number | null; status: string; amount: number; bonus: number; name: string; phone: string | null; reviewer: string | null; note: string | null }>(
-      `${list.sql} ORDER BY created_at DESC LIMIT ${limit + 1}`,
-      ...list.params,
-    ),
+    list ? q<Row>(`${list.sql} ORDER BY created_at DESC LIMIT ${limit + 1}`, ...list.params) : Promise.resolve<Row[]>([]),
     financeTally(parts),
   ]);
   const STATUS: Record<string, string> = R.finance.status;
   const full = can(viewer, "members.contact");
   const dep = tally.of("deposit", "approved");
   const wd = tally.of("withdraw", "approved");
+  const added = tally.of("add", "approved");
+  const deducted = tally.of("deduct", "approved");
   const waiting = [tally.of("deposit", "pending").n, tally.of("withdraw", "pending").n];
   const refused = [tally.of("deposit", "rejected").n, tally.of("withdraw", "rejected").n];
   const split = ([d, w]: number[]) => fmt(R.sum.split, { d: formatNumber(d), w: formatNumber(w) });
   const { kind, status } = filter;
   // A tile the filter leaves at zero by construction (another kind's, another status's) is left out.
   const shows = (of: string | null, at: string | null) => (!of || !kind || kind === of) && (!at || !status || status === at);
+  // What waits or was refused is a deposit's or a withdrawal's: adjustments alone have none.
+  const requests = kind !== "adjust";
   // One kind: a count's line is its amount (the other kind's share would be 0).
-  const line = (at: string, both: number[]) => (kind ? money(tally.of(kind as "deposit" | "withdraw", at).amount) : split(both));
-  // One kind at one status: its amounts add up.
-  const summed = kind && status ? tally.of(kind as "deposit" | "withdraw", status).amount : null;
+  const line = (at: string, both: number[]) => (kind ? money(tally.of(kind as FinanceKind, at).amount) : split(both));
+  // One kind at one status adds up; adjustments (approved only) add up to what was added less what was deducted.
+  const summed = kind === "adjust" ? added.amount + deducted.amount : kind && status ? tally.of(kind as FinanceKind, status).amount : null;
+  const ROW_KIND: Record<FinanceKind, string> = { deposit: R.finance.deposit, withdraw: R.finance.withdraw, add: R.finance.added, deduct: R.finance.deducted };
+  const shownRows = rows.slice(0, limit);
   return {
     figures: [
       shows("deposit", "approved") ? figure("deposits", R.sum.depositsDone, dep.amount, "baht", { sub: entries(R, dep.n) }) : null,
       shows("withdraw", "approved") ? figure("withdrawals", R.sum.withdrawalsDone, wd.amount, "baht", { sub: entries(R, wd.n) }) : null,
       !kind && shows(null, "approved") ? figure("net", R.monthly.cols.cash, dep.amount - wd.amount, "baht", { signed: true }) : null,
-      shows(null, "pending") ? figure("pending", STATUS.pending, waiting[0] + waiting[1], "int", { sub: line("pending", waiting) }) : null,
-      shows(null, "rejected") ? figure("rejected", STATUS.rejected, refused[0] + refused[1], "int", { sub: line("rejected", refused) }) : null,
+      shows("adjust", "approved") ? figure("added", R.finance.added, added.amount, "baht", { sub: entries(R, added.n) }) : null,
+      // Deductions are rare (a correction): their tile only when there were some.
+      shows("adjust", "approved") && deducted.n > 0 ? figure("deducted", R.finance.deducted, -deducted.amount, "baht", { sub: entries(R, deducted.n) }) : null,
+      requests && shows(null, "pending") ? figure("pending", STATUS.pending, waiting[0] + waiting[1], "int", { sub: line("pending", waiting) }) : null,
+      requests && shows(null, "rejected") ? figure("rejected", STATUS.rejected, refused[0] + refused[1], "int", { sub: line("rejected", refused) }) : null,
       shows("deposit", "approved") ? figure("bonus", R.sum.bonusGiven, dep.bonus, "baht") : null,
     ].filter((x): x is ReportFigure => x !== null),
     totals: { bonus: tally.bonus, ...(summed === null ? {} : { amount: summed }) },
@@ -421,10 +477,11 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       { key: "reviewedAt", label: c.reviewedAt, kind: "datetime" },
       { key: "note", label: c.note, kind: "text" },
     ],
-    rows: rows.slice(0, limit).map((x) => ({
+    rows: shownRows.map((x) => ({
       at: x.created_at,
-      kind: x.kind === "deposit" ? R.finance.deposit : R.finance.withdraw,
-      ref: requestRef(x.kind === "deposit" ? "DP" : "WD", Number(x.id), x.ref),
+      kind: ROW_KIND[x.kind] ?? x.kind,
+      // A request keeps its old name from before references; an adjustment from before them has none.
+      ref: x.kind === "deposit" || x.kind === "withdraw" ? requestRef(x.kind === "deposit" ? "DP" : "WD", Number(x.id), x.ref) : (x.ref ?? ""),
       name: x.name,
       phone: full ? x.phone : maskPhone(x.phone),
       amount: x.amount,
@@ -434,8 +491,8 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       reviewedAt: x.reviewed_at,
       note: x.note ?? "",
     })),
-    // Withdrawals stand apart from the deposits around them.
-    rowTones: rows.slice(0, limit).map((x) => (x.kind === "withdraw" ? "out" : null)),
+    // Withdrawals and deductions stand apart from the money in around them.
+    rowTones: shownRows.map((x) => (x.kind === "withdraw" || x.kind === "deduct" ? "out" : null)),
     truncated: rows.length > limit,
     note: R.finance.note,
   };
@@ -770,7 +827,7 @@ export async function buildReport(id: ReportId, range: DateRange, now: number, v
   const stats = () => rangeStats(range, now);
   switch (id) {
     case "cashsummary":
-      return cashSummary(range, now, R);
+      return cashSummary(range, now, viewer, R, limit);
     case "daily":
       return daily(range, await stats(), R);
     case "players":

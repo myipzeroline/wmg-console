@@ -13,6 +13,7 @@ import { cashSummary } from "./cash-summary";
 const R = { ...th.admin.reports, lang: "th" as const, t: th };
 const day = { from: "2026-12-26", to: "2026-12-26", startMs: dayStartMs("2026-12-26"), endMs: dayStartMs("2026-12-27"), days: 1, bucket: "day" as const, period: "today" as const, whole: true };
 const at = dayStartMs("2026-12-26") + 10 * 3_600_000;
+const viewer = { id: 1, username: "s", name: "s", roleId: null, roleName: null, permissions: ["reports.view", "members.contact"], isOwner: false, totpEnabled: false, mustChangePassword: false };
 
 const staff = (id: number, username: string) =>
   run("INSERT INTO employees (id, username, password_hash, name, employee_role_id, created_at) VALUES (?, ?, 'x', ?, 1, 1)", id, username, username);
@@ -69,7 +70,7 @@ describe.skipIf(!hasTestDb)("the day's money on MariaDB", () => {
     await adjust(a, 30_000, 7);
     await adjust(a, -5_000, 7);
 
-    const t = await cashSummary(day, at + 3_600_000, R);
+    const t = await cashSummary(day, at + 3_600_000, viewer, R, 2_000);
     expect(Object.fromEntries((t.figures ?? []).map((f) => [f.key, f.value]))).toEqual({
       deposits: 140_000,
       withdrawals: 170_000,
@@ -87,5 +88,13 @@ describe.skipIf(!hasTestDb)("the day's money on MariaDB", () => {
       { staff: "nok", deposits: 40_000, depositsN: 1, byHand: 60_000, byHandN: 2, gateway: 60_000, gatewayN: 0, added: 30_000, addedN: 1, deducted: 5_000, deductedN: 1 },
       { staff: "aom", deposits: 0, depositsN: 0, byHand: 0, byHandN: 0, gateway: 50_000, gatewayN: 1, added: 0, addedN: 0, deducted: 0, deductedN: 0 },
     ]);
+    // Every item one by one, each kind adding up to its figure (out as minus): the partial payout in two items, simulated members and what waits out.
+    const [items] = t.parts ?? [];
+    const K = R.cashsummary.items.kinds;
+    const of = (kind: string) => items.rows.filter((x) => x.kind === kind).reduce((n, x) => n + Number(x.amount), 0);
+    expect([of(K.auto), of(K.staff), of(K.gateway), of(K.hand), of(K.added), of(K.deducted)]).toEqual([100_000, 40_000, -110_000, -60_000, 30_000, -5_000]);
+    expect(items.rows).toHaveLength(8);
+    expect(items.count).toBe(8);
+    expect(items.truncated).toBe(false);
   });
 });
