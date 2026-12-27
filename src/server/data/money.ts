@@ -175,7 +175,7 @@ export async function getDepositsPage(params: Params) {
       // A deposit staff credited by hand from the member page (not a QR deposit of the member's) says so.
       channel: gateway ? ("qr" as const) : d.n_id !== null ? ("line" as const) : staffNotes.has(Number(d.id)) ? ("staff" as const) : ("bank" as const),
       amount: Number(d.amount),
-      /** what the member typed, when it differs from the deposit (never counted) */
+      /** what the member typed, when it differs from the deposit (credited: the deposit; a promotion: this, payments/rules askedAmount) */
       typed: d.requested_amount !== null && Number(d.requested_amount) !== Number(d.amount) ? Number(d.requested_amount) : null,
       /** what the QR asked them to pay (null: a bank transfer, or a gateway that asks the amount itself) */
       toPay: d.pay_amount === null ? null : Number(d.pay_amount),

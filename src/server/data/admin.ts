@@ -416,10 +416,12 @@ async function depositForm(userId: number) {
     ),
     // Any deposit credited: a first-deposit promotion isn't theirs any more.
     q1<{ x: number }>("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' LIMIT 1", userId),
-    // Credited lately without a bonus, nothing claimed on it nor withdrawn since: what "ให้โปรย้อนหลัง" may be given to.
+    // Credited lately without a bonus, in the balance (not still held credit), nothing claimed on it nor withdrawn
+    // since: what "ให้โปรย้อนหลัง" may be given to (services/finance lateBonus judges it again).
     q<{ id: number; amount: number; requested_amount: number | null; reviewed_at: number; promotion_id: number | null; note: string | null }>(
       `SELECT d.id, d.amount, d.requested_amount, d.reviewed_at, d.promotion_id, d.note FROM deposits d
        WHERE d.user_id = ? AND d.status = 'approved' AND d.bonus = 0 AND d.reviewed_at >= ?
+         AND NOT (d.held_at IS NOT NULL AND d.released_at IS NULL)
          AND NOT EXISTS (SELECT 1 FROM promotion_claims c WHERE c.deposit_id = d.id)
          AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.user_id = d.user_id AND w.created_at >= d.reviewed_at AND w.status <> 'rejected')
        ORDER BY d.id DESC LIMIT 10`,

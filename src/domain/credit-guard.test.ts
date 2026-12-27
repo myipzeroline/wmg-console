@@ -152,6 +152,11 @@ describe("when the games' credit is read", () => {
     expect(gamesWanted(on, { source: null, main: 5_000, turnover: 0 }, "promotion")).toBe(false);
     expect(gamesWanted({ ...on, sources: { ...on.sources, cashback: false } }, { source: null, main: 500, turnover: 0 }, "cashback")).toBe(false);
     expect(gamesWanted({ ...on, enabled: false }, { source: null, main: 0, turnover: 0 }, "promotion")).toBe(false);
+    // A bonus judged without a deposit already in the balance (a promotion given late): the games are read when the
+    // balance less that deposit is under the line, 918Kiss's credit counted.
+    expect(gamesWanted(on, { source: null, main: 2_100, turnover: 0 }, "promotion")).toBe(false);
+    expect(gamesWanted(on, { source: null, main: 2_100, turnover: 0 }, "promotion", 2_000)).toBe(true);
+    expect(gamesWanted(on, { source: null, main: 5_000, turnover: 0 }, "promotion", 2_000)).toBe(false);
   });
 
   test("without a bonus, only as the condition needs it", () => {

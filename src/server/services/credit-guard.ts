@@ -107,12 +107,13 @@ export type Guard = { bound: boolean; credit: number | null; row: GuardRow; sett
  * Run `work` in a transaction with the member's row locked and their condition settled. Called outside any
  * transaction; inside one (the caller's) the games' credit can't be read, and a member it would decide for stays
  * bound. `bonusFrom`: the work may give a bonus of this kind, so its credit is judged with the games' whenever the
- * main balance alone is under the line (domain/credit-guard bonusBlocked).
+ * main balance alone is under the line (domain/credit-guard bonusBlocked); `less`: a deposit already in that balance
+ * the bonus is judged without (gamesWanted).
  */
 export async function guarded<T>(
   userId: number,
   work: (guard: Guard) => Promise<T>,
-  o: { now?: number; settings?: GuardSettings; wait?: number; bonusFrom?: GuardSource } = {},
+  o: { now?: number; settings?: GuardSettings; wait?: number; bonusFrom?: GuardSource; less?: number } = {},
 ): Promise<T> {
   const settings = o.settings ?? (await guardSettings());
   const now = o.now ?? Date.now();
@@ -124,7 +125,7 @@ export async function guarded<T>(
       const { main, turnover, capped } = facts(row);
       let credit: number | null = main;
       let state = guardState(settings, { source: row.condition_source, credit, turnover, capped });
-      if (gamesWanted(settings, facts(row), o.bonusFrom)) {
+      if (gamesWanted(settings, facts(row), o.bonusFrom, o.less)) {
         // Under the line by the main balance alone: the games' credit decides (unknown when not read: bound, and over
         // the line for a bonus).
         const extra = games !== undefined ? games : (await hasGameAccounts(userId)) ? null : 0;
@@ -140,7 +141,7 @@ export async function guarded<T>(
     });
   if (inTx()) return decide(undefined);
   const peek = await readRow(userId, false);
-  if (!peek || !gamesWanted(settings, facts(peek), o.bonusFrom) || !(await hasGameAccounts(userId))) {
+  if (!peek || !gamesWanted(settings, facts(peek), o.bonusFrom, o.less) || !(await hasGameAccounts(userId))) {
     return decide(undefined);
   }
   const r = await withLock(moveLock(userId), async () => decide(await gameCredit(userId)), o.wait ?? 10);

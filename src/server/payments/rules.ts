@@ -69,13 +69,19 @@ export function closeEnough(asked: number, paid: number): boolean {
 export const BANK_TAIL_MAX = unitsOfCents(99);
 
 /**
+ * The most a gateway's QR asks under what the member typed to keep open amounts unique: a few cents (1 or 2 seen).
+ * Tighter than closeEnough, which is how far a payment may be from its QR and still be credited.
+ */
+export const QR_SHAVE_MAX = unitsOfCents(5);
+
+/**
  * What the member asked to deposit, where the site moved the amount to keep it unique: a QR a few cents under what
- * they typed (closeEnough), a bank transfer a tail of whole cents over it (up to BANK_TAIL_MAX); else the deposit
- * itself. A promotion is judged and paid on it, so those cents never cost the member its minimum or part of its bonus.
+ * they typed (up to QR_SHAVE_MAX), a bank transfer a tail of whole cents over it (up to BANK_TAIL_MAX); else the
+ * deposit itself (what arrived: $95.01 for a $100 QR is $95.01). A promotion is judged and paid on it, so those cents never cost the member its minimum or part of its bonus.
  */
 export function askedAmount(amount: number, typed: number | null | undefined): number {
   const asked = Number(typed ?? 0);
   if (!Number.isSafeInteger(asked) || asked <= 0 || asked === amount) return amount;
-  if (asked > amount) return closeEnough(asked, amount) ? asked : amount;
+  if (asked > amount) return asked - amount <= QR_SHAVE_MAX ? asked : amount;
   return amount - asked <= BANK_TAIL_MAX ? asked : amount;
 }

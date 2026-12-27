@@ -36,6 +36,9 @@ export interface DepositRow {
   to_bank: string | null;
   /** migration 41: what the member typed, where a QR asked a few cents less or a bank transfer added its tail */
   requested_amount?: number | null;
+  /** migration 39: credited to held credit (the member under a condition), and when it was topped up from there */
+  held_at?: number | null;
+  released_at?: number | null;
   slip: string | null;
   note: string | null;
   created_at: number;
@@ -126,45 +129,45 @@ async function lastClaimAt(userId: number, promotionId: number, exceptId = 0): P
   return r?.at === null || r?.at === undefined ? null : Number(r.at);
 }
 
-/** The Bangkok days since `since` with a credited deposit by the member, other than `exceptId`. */
-async function depositDays(userId: number, since: number, exceptId = 0): Promise<Set<string>> {
+/** The Bangkok days from `since` to before `until` with a credited deposit by the member, other than `exceptId`. */
+async function depositDays(userId: number, since: number, exceptId = 0, until = Number.MAX_SAFE_INTEGER): Promise<Set<string>> {
   const rows = await q<{ created_at: number }>(
-    "SELECT created_at FROM deposits WHERE user_id = ? AND status = 'approved' AND created_at >= ? AND id <> ?",
+    "SELECT created_at FROM deposits WHERE user_id = ? AND status = 'approved' AND created_at >= ? AND created_at < ? AND id <> ?",
     userId,
     since,
+    until,
     exceptId,
   );
   return new Set(rows.map((r) => bkkDay(Number(r.created_at))));
 }
 
-/** When the member's last credited deposit was, other than `exceptId` (null: never). */
-export async function lastDepositAt(userId: number, exceptId = 0): Promise<number | null> {
+/** When the member's last credited deposit before `before` was, other than `exceptId` (null: never). */
+export async function lastDepositAt(userId: number, exceptId = 0, before = Number.MAX_SAFE_INTEGER): Promise<number | null> {
   const r = await q1<{ at: number | null }>(
-    "SELECT MAX(COALESCE(reviewed_at, created_at)) AS at FROM deposits WHERE user_id = ? AND status = 'approved' AND id <> ?",
+    "SELECT MAX(COALESCE(reviewed_at, created_at)) AS at FROM deposits WHERE user_id = ? AND status = 'approved' AND id <> ? AND COALESCE(reviewed_at, created_at) < ?",
     userId,
     exceptId,
+    before,
   );
   return r?.at === null || r?.at === undefined ? null : Number(r.at);
 }
 
-/**
- * Why the promotion can't go with this deposit, or null. `deposit`: the deposit being credited, judged as of
- * when the member made it (a member who was away then still is, however long staff take to check it).
- */
 /** A deposit given its promotion late by staff (lateBonus): kept on the deposit, with their reason. */
 const LATE_BONUS_NOTE = "ให้โบนัสย้อนหลัง";
 
 /**
  * Why this deposit can't take the promotion, in staff's words, or null. `amount`: what the member asked to deposit
  * (payments/rules askedAmount). `settings`: the credit guard's (a fixed withdrawal most limits the deposit only while
- * caps are kept for promotions).
+ * caps are kept for promotions). `deposit`: the deposit, judged as of when the member made it (a member who was away
+ * then still is, however long staff take to check it; deposits after it don't count); `creditedAt`, for one already
+ * credited (a promotion given late): a first deposit is one with nothing credited before it.
  */
 async function promotionProblem(
   userId: number,
   promotionId: number,
   amount: number,
   settings: GuardSettings,
-  deposit?: { id: number; createdAt: number },
+  deposit?: { id: number; createdAt: number; creditedAt?: number },
 ): Promise<string | null> {
   const e = await errorsT();
   const p = await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", promotionId);
@@ -180,11 +183,16 @@ async function promotionProblem(
     return r.used;
   }
   // Only with the member's first deposit: no other credited deposit of theirs (this one, being credited, aside).
-  if (Number(p.first_deposit_only ?? 0) === 1 && (await q1("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' AND id <> ? LIMIT 1", userId, deposit?.id ?? 0))) {
+  const firstBefore = deposit?.creditedAt ?? Date.now();
+  if (
+    Number(p.first_deposit_only ?? 0) === 1 &&
+    (await q1("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' AND id <> ? AND COALESCE(reviewed_at, created_at) < ? LIMIT 1", userId, deposit?.id ?? 0, firstBefore))
+  ) {
     return r.firstOnly;
   }
   const away = Number(p.away_days ?? 0);
-  if (away > 0 && !isComeback(await lastDepositAt(userId, deposit?.id), deposit?.createdAt ?? Date.now(), away)) return fmt(r.away, { days: away });
+  const madeAt = deposit?.createdAt ?? Date.now();
+  if (away > 0 && !isComeback(await lastDepositAt(userId, deposit?.id, madeAt), madeAt, away)) return fmt(r.away, { days: away });
   // Happy hour, birthday and streak promotions (migration 35), judged as of when the member made the deposit
   const at = deposit?.createdAt ?? Date.now();
   const hours = timeWindow(p.window_from, p.window_to);
@@ -203,7 +211,7 @@ async function promotionProblem(
       if (problem) return { noBirthday: r.noBirthday, notNow: r.notBirthday, tooLate: r.birthdayLate, claimed: r.birthdayUsed }[problem];
     }
     if (streak > 0) {
-      const problem = streakProblem(streak, await depositDays(userId, at - streak * DAY, deposit?.id), claimed, at);
+      const problem = streakProblem(streak, await depositDays(userId, at - streak * DAY, deposit?.id, at), claimed, at);
       if (problem) return problem === "short" ? fmt(r.streakShort, { days: streak }) : r.streakUsed;
     }
   }
@@ -363,18 +371,21 @@ export async function lateBonus(
     const claimed = !!d && !!(await q1("SELECT 1 AS x FROM promotion_claims WHERE deposit_id = ? LIMIT 1", d.id));
     const withdrawnSince =
       creditedAt !== null && !!(await q1("SELECT 1 AS x FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected' LIMIT 1", userId, creditedAt));
+    const held = !!d && d.held_at !== null && d.held_at !== undefined && (d.released_at === null || d.released_at === undefined);
     const problem = lateBonusProblem(
-      { mine: !!d && Number(d.user_id) === userId, status: d?.status ?? "", bonus: Number(d?.bonus ?? 0), claimed, creditedAt },
+      { mine: !!d && Number(d.user_id) === userId, status: d?.status ?? "", bonus: Number(d?.bonus ?? 0), claimed, held, creditedAt },
       { now, withdrawnSince },
     );
     if (problem || !d) {
-      return { ok: false as const, error: problem === "old" ? fmt(e.admin.lateBonusOld, { days: LATE_BONUS_DAYS }) : problem === "withdrawn" ? e.admin.lateBonusWithdrawn : e.admin.lateBonusGone };
+      const why = { old: fmt(e.admin.lateBonusOld, { days: LATE_BONUS_DAYS }), held: e.admin.lateBonusHeld, withdrawn: e.admin.lateBonusWithdrawn, gone: e.admin.lateBonusGone };
+      return { ok: false as const, error: why[problem ?? "gone"] };
     }
     const amount = Number(d.amount);
     const asked = askedAmount(amount, d.requested_amount);
-    const refused = await promotionProblem(userId, o.promotionId, asked, guard.settings, { id: d.id, createdAt: Number(d.created_at) });
+    const refused = await promotionProblem(userId, o.promotionId, asked, guard.settings, { id: d.id, createdAt: Number(d.created_at), creditedAt: creditedAt ?? undefined });
     if (refused) return { ok: false as const, error: refused };
-    // The guard's line on the member's credit not counting this deposit (some of it may have been played away since).
+    // The guard's line on the member's credit not counting this deposit (some of it may have been played away since);
+    // the games' credit was read whenever the balance less it is under the line (guarded's `less`).
     const others = guard.credit === null ? null : Math.max(0, guard.credit - amount);
     if (bonusBlocked(guard.settings, "promotion", others)) {
       return { ok: false as const, error: others === null ? e.admin.adjustGamesSilent : fmt(e.admin.lateBonusLine, { line: formatCredits(guard.settings.threshold) }) };
@@ -391,7 +402,9 @@ export async function lateBonus(
     await queuePush(userId, "deposit_bonus", { amount, bonus }, `deposit_bonus:${d.id}`, now);
     return { ok: true as const, bonus, title: p.title };
   };
-  return guarded(userId, work, { now, bonusFrom: "promotion" });
+  // The deposit's amount first, so the guard reads the games whenever the balance less it is under the line.
+  const pre = await q1<{ amount: number }>("SELECT amount FROM deposits WHERE id = ? AND user_id = ?", depositId, userId);
+  return guarded(userId, work, { now, bonusFrom: "promotion", less: Number(pre?.amount ?? 0) });
 }
 
 /** Credit a deposit inside `guarded` (the member's row locked and their condition settled): approveDeposit's work. */
@@ -501,6 +514,22 @@ export async function rejectDeposit(
 /** Bank-transfer deposits nobody confirmed in time. Gateway deposits close on the gateway's word (payments.ts). */
 export async function expireDeposits(now = Date.now()) {
   return (await run("UPDATE deposits SET status = 'expired' WHERE status = 'awaiting' AND expires_at < ? AND method = 'bank'", now)).changes;
+}
+
+/** How long a closed bank deposit keeps its amount held on its account (match_slot), so a late transfer finds it alone. */
+export const HOLD_MS = 30 * 60_000;
+
+/**
+ * Bank deposits closed HOLD_MS ago give their amount back to their account (migration 19's match_slot): else the
+ * member site runs out of matching tails for a common amount on an account.
+ */
+export async function releaseHeldAmounts(now = Date.now()): Promise<number> {
+  return (
+    await run(
+      "UPDATE deposits SET match_slot = NULL WHERE match_slot = 1 AND status NOT IN ('awaiting','pending') AND GREATEST(expires_at, COALESCE(reviewed_at, 0)) < ?",
+      now - HOLD_MS,
+    )
+  ).changes;
 }
 
 export interface WithdrawalRow {

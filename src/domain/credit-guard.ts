@@ -87,10 +87,12 @@ export const needsGames = (g: GuardSettings, m: { source: string | null; main: n
 
 /**
  * Whether the games' credit has to be read: as the condition needs it (`needsGames`), or, to judge a bonus of a kind
- * switched on (`bonusFrom`), whenever the main balance alone is under the line, condition or not.
+ * switched on (`bonusFrom`), whenever the main balance alone is under the line, condition or not. `less`: a deposit
+ * already in the balance the bonus is judged without (a promotion given late): the games are read when the balance
+ * less it is under the line.
  */
-export const gamesWanted = (g: GuardSettings, m: { source: string | null; main: number; turnover: number; capped?: boolean }, bonusFrom?: GuardSource) =>
-  needsGames(g, m) || (bonusFrom !== undefined && sourceOn(g, bonusFrom) && m.main < g.threshold);
+export const gamesWanted = (g: GuardSettings, m: { source: string | null; main: number; turnover: number; capped?: boolean }, bonusFrom?: GuardSource, less = 0) =>
+  needsGames(g, m) || (bonusFrom !== undefined && sourceOn(g, bonusFrom) && m.main - Math.max(0, less) < g.threshold);
 
 /**
  * Whether this kind of bonus is refused now: the guard and the kind are on and the member's credit (as `guardState`

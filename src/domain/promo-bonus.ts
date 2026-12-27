@@ -35,15 +35,16 @@ export const LATE_BONUS_DAYS = 7;
 
 /**
  * Why a deposit can't be given a promotion late, or null: it must be the member's, credited, with no bonus and no
- * promotion claimed on it, within LATE_BONUS_DAYS of being credited, and nothing withdrawn since (the money a bonus
- * rides on must still be in play).
+ * promotion claimed on it, within LATE_BONUS_DAYS of being credited, in the balance (not still held credit, which
+ * the member tops up once free), and nothing withdrawn since (the money a bonus rides on must still be in play).
  */
 export function lateBonusProblem(
-  d: { mine: boolean; status: string; bonus: number; claimed: boolean; creditedAt: number | null },
+  d: { mine: boolean; status: string; bonus: number; claimed: boolean; held: boolean; creditedAt: number | null },
   o: { now: number; withdrawnSince: boolean },
-): "gone" | "old" | "withdrawn" | null {
+): "gone" | "old" | "held" | "withdrawn" | null {
   if (!d.mine || d.status !== "approved" || d.bonus > 0 || d.claimed || d.creditedAt === null) return "gone";
   if (o.now - d.creditedAt > LATE_BONUS_DAYS * 86_400_000) return "old";
+  if (d.held) return "held";
   return o.withdrawnSince ? "withdrawn" : null;
 }
 

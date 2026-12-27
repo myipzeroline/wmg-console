@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { DEFAULT_GUARD } from "@/domain/credit-guard";
 import { q1, run } from "@/server/db";
 import { hasTestDb, resetDb } from "@/test/db";
-import { approveDeposit, lateBonus, staffDeposit } from "./finance";
+import { approveDeposit, HOLD_MS, lateBonus, releaseHeldAmounts, staffDeposit } from "./finance";
 import { setSetting } from "./settings";
 import { move } from "./wallet";
 
@@ -179,6 +179,37 @@ describe.skipIf(!hasTestDb)("a promotion judged on what the member asked, refusa
     expect(await lateBonus(id, d, { promotionId: p, note: "again", actorId: 1, ip: null, now: now + 120_000 })).toMatchObject({ ok: false });
   });
 
+  test("not to a deposit still held credit: it isn't in the balance the bonus would ride on", async () => {
+    const id = await member("0888888885");
+    const p = await twoGetThree();
+    const d = (
+      await run(
+        "INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at, reviewed_at, held_at) VALUES (?, 2000, 'approved', 'bank', ?, ?, ?, ?)",
+        id,
+        now,
+        now + 900_000,
+        now + 1000,
+        now + 1000,
+      )
+    ).lastId;
+    expect(await lateBonus(id, d, { promotionId: p, note: "held one", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: false });
+  });
+
+  test("a first-deposit promotion given late to the member's first deposit, though a second has been credited since", async () => {
+    const id = await member("0888888886");
+    const p = (
+      await run(
+        "INSERT INTO promotions (title, summary, details, bonus_percent, max_bonus, min_deposit, turnover_x, once_per_user, active, sort, created_at, first_deposit_only) VALUES ('ฝากแรก', 'ทดสอบ', '', 50, 1000, 2000, 0, 1, 1, 1, ?, 1)",
+        now,
+      )
+    ).lastId;
+    const first = (await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at) VALUES (?, 2000, 'pending', 'bank', ?, ?)", id, now, now + 900_000)).lastId;
+    await approveDeposit(first, null, now + 1000);
+    const second = (await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at) VALUES (?, 3000, 'pending', 'bank', ?, ?)", id, now + 2000, now + 900_000)).lastId;
+    await approveDeposit(second, null, now + 3000);
+    expect(await lateBonus(id, first, { promotionId: p, note: "first deposit's bonus", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: true, bonus: 10_00 });
+  });
+
   test("not once the member has withdrawn since the deposit was credited", async () => {
     const id = await member("0888888884");
     const p = await twoGetThree();
@@ -189,3 +220,23 @@ describe.skipIf(!hasTestDb)("a promotion judged on what the member asked, refusa
   });
 });
 
+
+
+describe.skipIf(!hasTestDb)("a closed bank deposit gives its held amount back, on MariaDB", () => {
+  beforeEach(async () => {
+    await resetDb();
+  });
+
+  test("a while after it closed, not before", async () => {
+    const id = await member("0899999991");
+    const old = (
+      await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at, match_slot) VALUES (?, 2037, 'expired', 'bank', ?, ?, 1)", id, now - HOLD_MS * 3, now - HOLD_MS * 2)
+    ).lastId;
+    const recent = (
+      await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at, match_slot) VALUES (?, 2041, 'expired', 'bank', ?, ?, 1)", id, now - 60_000, now - 1000)
+    ).lastId;
+    expect(await releaseHeldAmounts(now)).toBe(1);
+    expect(await q1("SELECT match_slot FROM deposits WHERE id = ?", old)).toEqual({ match_slot: null });
+    expect(await q1("SELECT match_slot FROM deposits WHERE id = ?", recent)).toEqual({ match_slot: 1 });
+  });
+});

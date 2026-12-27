@@ -432,6 +432,7 @@ export const errors: typeof th = {
     lateBonusGone: "This deposit can't be given a promotion: it must be this customer's credited deposit, with no bonus yet",
     lateBonusOld: "A promotion can be given within {days} days of the deposit being credited",
     lateBonusWithdrawn: "The customer has withdrawn since this deposit was credited: no promotion can be given to it",
+    lateBonusHeld: "This deposit is still held credit (the customer was under a condition when it came): give the promotion once they've topped it up",
     lateBonusLine: "Not given: the customer's credit, not counting this deposit, is already at the {line}-credit line",
     lateBonusDone: "Gave a {bonus}-credit bonus from {title}",
     birthdayInvalid: "That birthday isn't valid (age 18 to 100)",

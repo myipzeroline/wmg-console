@@ -122,7 +122,7 @@ describe("a deposit credited without its promotion's bonus", () => {
 describe("a promotion given late to a deposit already credited (ให้โปรย้อนหลัง)", () => {
   const day = 86_400_000;
   const now = 100 * day;
-  const credited = { mine: true, status: "approved", bonus: 0, claimed: false, creditedAt: now - day };
+  const credited = { mine: true, status: "approved", bonus: 0, claimed: false, held: false, creditedAt: now - day };
 
   test("the member's credited deposit, no bonus and no claim on it, within the days allowed, nothing withdrawn since", () => {
     expect(lateBonusProblem(credited, { now, withdrawnSince: false })).toBeNull();
@@ -136,6 +136,8 @@ describe("a promotion given late to a deposit already credited (ให้โป�
     expect(lateBonusProblem({ ...credited, claimed: true }, { now, withdrawnSince: false })).toBe("gone");
     expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day - 1 }, { now, withdrawnSince: false })).toBe("old");
     expect(lateBonusProblem(credited, { now, withdrawnSince: true })).toBe("withdrawn");
+    // Still held credit (the member under a condition when it came): not in the balance a bonus would ride on.
+    expect(lateBonusProblem({ ...credited, held: true }, { now, withdrawnSince: false })).toBe("held");
   });
 });
 

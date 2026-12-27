@@ -251,6 +251,10 @@ export async function lateBonusAction(userId: number, depositId: number, promoti
   if (!isId(userId) || !isId(depositId) || !isId(promotionId)) return { ok: false, error: g.e.generic.invalid };
   const reason = String(note ?? "").trim();
   if (reason.length < 3) return { ok: false, error: g.e.admin.staffDepositNote };
+  // A member's open account only, as a deposit by hand.
+  const target = await q1<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = ?", userId);
+  if (target?.role !== "member") return { ok: false, error: g.e.admin.adjustMemberOnly };
+  if (target.status === "closed") return { ok: false, error: g.e.admin.memberAlreadyClosed };
   const r = await lateBonus(userId, depositId, { promotionId, note: reason, actorId: g.viewer.id, ip: g.ip });
   if (!r.ok) return { ok: false, error: r.error };
   return done(fmt(g.e.admin.lateBonusDone, { bonus: formatCredits(r.bonus), title: r.title }));
@@ -781,10 +785,10 @@ export async function reviewDepositAction(id: number, approve: boolean, note = "
   }
   const r = await approveDeposit(id, g.viewer.id, Date.now(), g.ip);
   if (!r.ok) return { ok: false, error: r.error };
-  // Credited to the main balance, which the games play with; or held for a member under a condition. A promotion's
-  // bonus not paid says why (the note kept on the deposit).
-  if (r.why) return done(fmt(g.e.admin.depositApprovedNoBonus, { why: r.why }));
-  return done(r.held ? g.e.admin.depositApprovedHeld : g.e.admin.depositApproved);
+  // Credited to the main balance, which the games play with; or held for a member under a condition (said first). A
+  // promotion's bonus not paid says why (the note kept on the deposit).
+  if (r.held) return done(r.why ? `${g.e.admin.depositApprovedHeld} · ${r.why}` : g.e.admin.depositApprovedHeld);
+  return done(r.why ? fmt(g.e.admin.depositApprovedNoBonus, { why: r.why }) : g.e.admin.depositApproved);
 }
 
 /** Send a pending withdrawal to a payment gateway, which pays the member's account. */

@@ -3,7 +3,7 @@ import { payWeeklyCashback } from "./weekly-cashback";
 import { hostname } from "node:os";
 import { outsideTx, q1, run, tolerateMissingColumn, tolerateMissingTable, withLock } from "@/server/db";
 import { pruneEmployeeSessions } from "./employee-auth";
-import { expireDeposits } from "./finance";
+import { expireDeposits, releaseHeldAmounts } from "./finance";
 import { syncIfDue } from "./game-sync";
 import { payReferralCommission, SYNC_EVERY, syncGameStats } from "./game-stats";
 import { promoteMembers } from "./levels";
@@ -91,6 +91,8 @@ export async function tick(now = Date.now()) {
       await job("weekly cashback", () => payWeeklyCashback(now));
       await job("referral commission", () => payReferralCommission(now));
       await job("deposit expiry", () => expireDeposits(now));
+      // Closed bank deposits give their held amount back (none to give before migration 19).
+      await job("held amounts", () => tolerateMissingColumn(() => releaseHeldAmounts(now), 0));
       if (now - state.lastPrune > PRUNE_EVERY) {
         await job("pruning", async () => {
           await pruneEmployeeSessions(now);
