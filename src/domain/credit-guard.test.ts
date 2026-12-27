@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, GAME_READ_MS, gamesCreditOf, gamesWanted, guardState, isCapX, needsGames, readGuard, sourceOn, withdrawCap, withinTime } from "./credit-guard";
+import { bonusBlocked, CAP_X_MAX, capCut, DEFAULT_GUARD, depositBlocked, depositOverMost, GUARD_THRESHOLD_MAX, GAME_READ_MS, gamesCreditOf, gamesWanted, guardState, isCapX, isGuardLine, needsGames, readGuard, sourceOn, withdrawCap, withinTime } from "./credit-guard";
 
 const on = { ...DEFAULT_GUARD, enabled: true, threshold: 1_000 };
 
@@ -195,5 +195,27 @@ describe("reading the games' credit takes so long at most", () => {
     vi.advanceTimersByTime(GAME_READ_MS);
     await expect(slow).resolves.toBeNull();
     expect(GAME_READ_MS).toBe(8_000);
+  });
+});
+
+describe("a deposit too much for a promotion's fixed withdrawal most", () => {
+  // A cap below the deposit would cut the member's own money at withdrawal: such a deposit doesn't take the promotion.
+  test("above the most it is refused; at it or under, taken; with no most, never refused", () => {
+    expect(depositOverMost(300_00, 300_00)).toBe(false);
+    expect(depositOverMost(20_00, 300_00)).toBe(false);
+    expect(depositOverMost(300_10, 300_00)).toBe(true);
+    expect(depositOverMost(5_000_00, 0)).toBe(false);
+  });
+});
+
+describe("the line the guard's settings may set", () => {
+  // At least one withdrawal step ($0.10, one credit): a member who withdraws everything keeps less, so is always freed.
+  test("whole units from one withdrawal step up to the most", () => {
+    expect(isGuardLine(3_00, 1_00)).toBe(true);
+    expect(isGuardLine(1_00, 1_00)).toBe(true);
+    expect(isGuardLine(99, 1_00)).toBe(false);
+    expect(isGuardLine(0, 1_00)).toBe(false);
+    expect(isGuardLine(1.5, 1)).toBe(false);
+    expect(isGuardLine(GUARD_THRESHOLD_MAX + 1, 1_00)).toBe(false);
   });
 });

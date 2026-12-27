@@ -52,19 +52,32 @@ export function unitsOfCreditText(text: string): number | null {
   return units > 0 ? units : null;
 }
 
-/** The most of `units` a withdrawal can take: down to a whole cent. */
-export const withdrawableUnits = (units: number) => Math.max(0, Math.floor(units / UNITS_PER_CENT) * UNITS_PER_CENT);
+/**
+ * Withdrawals go out in whole steps of 10 cents ($0.10: one credit at 10 credits a dollar), as staff pay them: what is
+ * under a step stays in the member's wallet, so what is taken is what is paid.
+ */
+export const WITHDRAW_STEP = 10 * UNITS_PER_CENT;
+
+/** The most of `units` a withdrawal can take: down to a whole step ($0.10). */
+export const withdrawableUnits = (units: number) => Math.max(0, Math.floor(units / WITHDRAW_STEP) * WITHDRAW_STEP);
+
+/**
+ * The least a withdrawal can be, and what "at least" says to members: the minimum set, up to a whole step, and never
+ * under one step (a minimum of 0 or of $6.05 reads true: one credit, $6.10).
+ */
+export const withdrawLeast = (min: number) => Math.ceil(Math.max(min, WITHDRAW_STEP) / WITHDRAW_STEP) * WITHDRAW_STEP;
 
 /** What a withdrawal of everything comes to (withdrawAll). */
 export type WithdrawAll = { ok: true; units: number; capped: "max" | "day" | null } | { ok: false; short: "balance" | "day" };
 
 /**
- * A withdrawal of everything, as members make them: all of the balance a bank transfer can carry (down to the cent),
- * at most `max` per withdrawal and what is `left` of a daily limit (null: none); `capped` names the one that held it
- * back. Short when that is less than `min` (and than a cent): because of the balance, or of the day's limit.
+ * A withdrawal of everything, as members make them: all of the balance in whole steps of $0.10 (WITHDRAW_STEP; what
+ * is under a step stays), at most `max` per withdrawal and what is `left` of a daily limit (null: none), both in whole
+ * steps too; `capped` names the one that held it back. Short when that is less than `min` (and than a step): because
+ * of the balance, or of the day's limit.
  */
 export function withdrawAll(balance: number, { min, max, left = null }: { min: number; max: number; left?: number | null }): WithdrawAll {
-  const least = Math.max(min, UNITS_PER_CENT);
+  const least = withdrawLeast(min);
   const all = withdrawableUnits(balance);
   if (all < least) return { ok: false, short: "balance" };
   const each = withdrawableUnits(max);

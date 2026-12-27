@@ -15,6 +15,19 @@ describe.skipIf(!hasTestDb)("admin migrations", () => {
   });
 });
 
+describe.skipIf(!hasTestDb)("migration 44: a promotion's fixed withdrawal most and first deposit only", () => {
+  it("adds both, defaulting to none", async () => {
+    await migrate();
+    for (const column of ["withdraw_cap_max", "first_deposit_only"]) {
+      const c = await q1<{ COLUMN_DEFAULT: string | null }>(
+        "SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'promotions' AND COLUMN_NAME = ?",
+        column,
+      );
+      expect(c?.COLUMN_DEFAULT, column).toBe("0");
+    }
+  });
+});
+
 describe.skipIf(!hasTestDb)("migration 43: a deposit staff credited by hand keeps their note", () => {
   it("adds deposits.staff_note", async () => {
     await migrate();

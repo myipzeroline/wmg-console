@@ -143,7 +143,8 @@ export const manual: Manual = {
             "A deposit that was already approved is only matched to money in later: it is never credited twice.",
             "A deposit marked “Held credit” came in while the customer was under a condition: the money is in, waiting for them to top it up on their home page.",
             "A deposit staff credited by hand from the member page shows the channel “Credited by staff”, the reference they typed under its amount, and who approved it; search by that reference finds it.",
-            "A deposit that chose a promotion but got no bonus because of the credit guard shows why under its amount: the credit was at the line when it arrived, or a game's credit couldn't be checked then (in that case a game didn't answer: check with the customer and decide).",
+            "A deposit that chose a promotion but got no bonus shows why under its amount: the credit was at the line when it arrived, a game's credit couldn't be checked then (a game didn't answer), or the deposit didn't meet the promotion's terms, with the promotion's reason. The customer is told too. If they should have had it, give it late on the member's page.",
+            "A QR may ask a few cents less than the customer typed (to keep amounts unique): the credit is what was paid, but the promotion counts what they typed, so a deposit of exactly $2 still meets a $2 minimum.",
           ],
         },
         {
@@ -162,6 +163,7 @@ export const manual: Manual = {
             "If sending through a payment gateway fails, check with the provider that the money hasn't left before you send again or pay by hand, so the member isn't paid twice.",
             "Full account numbers show only to staff who pay withdrawals.",
             "A customer with a withdrawal cap: the system cuts what is above the cap as they withdraw, and the row shows “Cut above cap”. The cut is not paid, and isn't given back even if you reject the withdrawal (rejecting returns only what they asked to withdraw).",
+            "Members' withdrawals count in steps of $0.10 (1 credit), such as $7.10, so the cents always end in 0; what is under a step stays in the member's wallet. Pay the dollars in the row as they are, with no rounding of your own.",
           ],
         },
         {
@@ -214,6 +216,7 @@ export const manual: Manual = {
             "Open All members, find the customer by phone, name or username, and press the name to open their member page. Make sure it is the right person.",
             "In the “Adjust” box choose “Credit” or “Points”, then “Add” or “Deduct”.",
             "Money the customer sent that the system didn't credit: choose “Deposit (with promotion)”, enter what they sent, pick the account it came into and the promotion (or none), check the bonus, turnover and withdrawal cap shown under it, and enter the reference on the slip. A deposit is made and approved at once in your name (you need the deposit approval permission). If the promotion doesn't fit this customer, the reason shows and nothing is saved.",
+            "A credited deposit that didn't get its promotion, such as no promotion chosen by mistake or a bonus dropped: use the “Give a promotion late” box under “Adjust”: pick the deposit (credited in the last 7 days, no bonus yet, nothing withdrawn since) and the promotion, check the bonus, turnover and withdrawal cap, enter a reason and confirm. The bonus is given as if the promotion had been chosen at first. Credit added with “Add” by mistake: take the same amount back with “Deduct” first, then use “Deposit (with promotion)”.",
             "Enter the amount. Credit is typed in credits, not dollars, to two decimals (a deposit, to 0.1 credit = 1 cent); under the field you see what it is in dollars ($1 = 10 credits). Points are whole numbers.",
             "Give a reason of at least 3 characters, such as a deposit that didn't arrive with the deposit's number. Only staff see it, never the customer.",
             "Check the summary under it: the balance before → after in credits with dollars, and the points the customer will earn, since credit added through the back office earns points like a deposit.",
@@ -378,13 +381,13 @@ export const manual: Manual = {
           title: "Promotions & vouchers",
           what: "Create deposit bonus promotions, including ones for certain hours (happy hour), birthdays and deposit streaks, and credit vouchers.",
           steps: [
-            "Promotions: set the name, bonus %, maximum bonus, minimum deposit, turnover, withdrawal cap, and whether it can be claimed only once per account. Members pick a promotion when they create a deposit. Put a number of days in the field for members who haven't deposited, to make a welcome-back offer: the member site's home page invites the members who qualify by itself.",
+            "Promotions: set the name, bonus %, maximum bonus, minimum deposit, turnover, withdrawal cap, withdraw at most ($), whether it is first deposit only, and whether it can be claimed only once per account. Members pick a promotion when they create a deposit. Put a number of days in the field for members who haven't deposited, to make a welcome-back offer: the member site's home page invites the members who qualify by itself.",
             "Special conditions: tick “Only at certain hours (happy hour)” and set the times, or choose a “Birthday promotion” (the day, the week or the month), or put days in “Deposit streak”: 7 = deposit 6 days in a row and the 7th takes the bonus.",
             "Vouchers: set the code, the value, how many times it can be used, when it expires, and its withdrawal cap.",
           ],
           careful: [
             "A promotion's turnover is (deposit + bonus) × the multiple. For example, deposit 1,000 with a 500 bonus and 3× turnover: the member must wager 4,500 before withdrawing.",
-            "A promotion's withdrawal cap is the deposit × the multiple (a voucher's: its value × the multiple). For example, deposit 100 credits with a 5× cap: at most 500 credits can be withdrawn; anything above is cut when the customer withdraws. 0 = no cap. Applies while the credit guard is on.",
+            "A promotion's withdrawal cap is the deposit × the multiple (a voucher's: its value × the multiple). For example, deposit 100 credits with a 5× cap: at most 500 credits can be withdrawn; anything above is cut when the customer withdraws. 0 = no cap. Applies while the credit guard is on. Or set “Withdraw at most ($)” as a fixed amount, e.g. deposit $2 get $3, withdraw at most $30: a deposit above it takes no promotion (so the customer's own money is never cut), and it can't be set below the minimum deposit. With both set the smaller applies. “First deposit only” lets only customers with no deposit credited yet take it (it can't go with days away or a deposit streak) (the money fields in this form are dollars, not credits).",
             "Bonuses go only to customers whose credit is under the credit guard's line (Pussy888 / 918Kiss credit counted): at the line they can't pick a promotion, and if their credit is at the line when a deposit arrives, the deposit is credited in full without the bonus.",
             "A birthday promotion is taken once a year, and only with the birthday entered at least 30 days ahead, so nobody types a birthday to claim at once.",
           ],

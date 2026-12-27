@@ -375,6 +375,9 @@ type Promo = {
   streak_days?: number;
   /** withdrawals capped at the deposit times this (0: none; domain/credit-guard) */
   withdraw_cap_x?: number;
+  /** a fixed most withdrawn (stored units; 0: none), only with a member's first deposit (migration 44) */
+  withdraw_cap_max?: number;
+  first_deposit_only?: number;
   active: number;
   i18n?: Translations<"title" | "summary" | "details">;
   /** picture reference (domain/media-ref), shown on the member site's promotions page */
@@ -402,7 +405,9 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
     minDeposit: String(dollarsOfUnits(promo?.min_deposit ?? 0)),
     turnoverX: String(promo?.turnover_x ?? 0),
     withdrawCapX: String(promo?.withdraw_cap_x ?? 0),
+    withdrawCapMax: String(dollarsOfUnits(promo?.withdraw_cap_max ?? 0)),
     oncePerUser: promo ? promo.once_per_user === 1 : true,
+    firstDepositOnly: promo ? promo.first_deposit_only === 1 : false,
     awayDays: String(promo?.away_days ?? 0),
     hoursOn: timeWindow(promo?.window_from, promo?.window_to) !== null,
     hoursFrom: clockText(promo?.window_from ?? 20 * 60),
@@ -419,7 +424,8 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
   const awayDays = Math.max(0, Math.floor(Number(v.awayDays) || 0));
   // As typed (1.5 shows 1.5): the server keeps it to whole times 0 to 1,000 and says so.
   const capX = Number(v.withdrawCapX) || 0;
-  const numField = (k: "bonusPercent" | "maxBonus" | "minDeposit" | "turnoverX" | "withdrawCapX", label: string) => (
+  const capMax = toSatang(v.withdrawCapMax) ?? 0;
+  const numField = (k: "bonusPercent" | "maxBonus" | "minDeposit" | "turnoverX" | "withdrawCapX" | "withdrawCapMax", label: string) => (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-xs text-ink-3">{label}</span>
       <input
@@ -454,7 +460,9 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
                   [pr.minDeposit, money(toSatang(v.minDeposit) ?? 0)],
                   [pr.turnover, String(Number(v.turnoverX) || 0)],
                   [pr.withdrawCap, capX > 0 ? fmt(pr.capTerm, { x: capX }) : pr.noCap],
+                  [pr.withdrawCapMax, capMax > 0 ? money(capMax) : pr.noCap],
                   [pr.oncePerUser, v.oncePerUser ? t.common.yes : t.common.no],
+                  [pr.firstDepositOnly, v.firstDepositOnly ? t.common.yes : t.common.no],
                   [pr.awayDays, awayDays > 0 ? fmt(pr.awayTerm, { n: awayDays }) : pr.everyone],
                   [pr.hours, v.hoursOn ? fmt(pr.hoursTerm, { from: v.hoursFrom, to: v.hoursTo }) : pr.allDay],
                   [pr.birthday, v.birthday ? pr.birthdayTerms[v.birthday] : pr.birthdayNone],
@@ -472,6 +480,7 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
                     minDeposit: Number(v.minDeposit),
                     turnoverX: Number(v.turnoverX),
                     withdrawCapX: Number(v.withdrawCapX),
+                    withdrawCapMax: Number(v.withdrawCapMax),
                     awayDays,
                     hoursFrom: v.hoursOn ? v.hoursFrom : null,
                     hoursTo: v.hoursOn ? v.hoursTo : null,
@@ -570,6 +579,7 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
             {numField("minDeposit", pr.minDeposit)}
             {numField("turnoverX", pr.turnover)}
             {numField("withdrawCapX", pr.withdrawCap)}
+            {numField("withdrawCapMax", pr.withdrawCapMax)}
           </div>
           <p className="-mt-1 text-xs text-ink-3">{pr.withdrawCapHint}</p>
           <label className="inline-flex items-center gap-2 text-sm">
@@ -580,6 +590,18 @@ export function PromoEditor({ promo }: { promo: Promo | null }) {
               className="size-4 accent-[var(--color-brand)]"
             />{" "}
             {pr.oncePerUser}
+          </label>
+          <label className="inline-flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={v.firstDepositOnly}
+              onChange={(e) => setV({ ...v, firstDepositOnly: e.target.checked })}
+              className="mt-0.5 size-4 accent-[var(--color-brand)]"
+            />
+            <span>
+              {pr.firstDepositOnly}
+              <span className="block text-xs text-ink-3">{pr.firstHint}</span>
+            </span>
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-3">{pr.awayDays}</span>

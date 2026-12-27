@@ -478,6 +478,7 @@ export const people = {
       "deposit.approve": "อนุมัติฝาก",
       "deposit.staff": "เติมเครดิตแบบฝาก (พนักงาน)",
       "deposit.nobonus": "ฝากเข้าแต่ไม่ได้โบนัส (ระบบกันเครดิต)",
+      "deposit.bonus_late": "ให้โปรย้อนหลัง (พนักงาน)",
       "games.sync": "ซิงค์รายการเกมส์",
       "games.product": "เปิด/ปิดค่ายเกมส์",
       "games.logo": "แก้โลโก้ค่ายเกมส์",

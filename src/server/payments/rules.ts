@@ -64,3 +64,18 @@ export function closeEnough(asked: number, paid: number): boolean {
   if (!Number.isInteger(asked) || !Number.isInteger(paid) || asked <= 0 || paid <= 0) return false;
   return Math.abs(asked - paid) <= Math.max(unitsOfCents(5), Math.floor(asked * 0.05));
 }
+
+/** The most a bank transfer's matching tail adds to what the member asked (whole cents, so a bank can carry it). */
+export const BANK_TAIL_MAX = unitsOfCents(99);
+
+/**
+ * What the member asked to deposit, where the site moved the amount to keep it unique: a QR a few cents under what
+ * they typed (closeEnough), a bank transfer a tail of whole cents over it (up to BANK_TAIL_MAX); else the deposit
+ * itself. A promotion is judged and paid on it, so those cents never cost the member its minimum or part of its bonus.
+ */
+export function askedAmount(amount: number, typed: number | null | undefined): number {
+  const asked = Number(typed ?? 0);
+  if (!Number.isSafeInteger(asked) || asked <= 0 || asked === amount) return amount;
+  if (asked > amount) return closeEnough(asked, amount) ? asked : amount;
+  return amount - asked <= BANK_TAIL_MAX ? asked : amount;
+}

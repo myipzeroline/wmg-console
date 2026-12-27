@@ -9,9 +9,11 @@ export type PushLang = (typeof PUSH_LANGS)[number];
 /**
  * deposit_held: credited to held credit while the member is under a condition (credit-guard), topped up once free;
  * deposit_nobonus: credited without its promotion's bonus, the member's credit being at or above the line then;
- * deposit_nocheck: credited without it because the games' credit could not be read then
+ * deposit_nocheck: credited without it because the games' credit could not be read then;
+ * deposit_nopromo: credited without it because the deposit didn't meet the promotion's terms then;
+ * deposit_bonus: a promotion's bonus staff gave a deposit already credited (ให้โปรย้อนหลัง)
  */
-export type PushKind = "deposit_ok" | "deposit_held" | "deposit_nobonus" | "deposit_nocheck" | "deposit_no" | "withdraw_ok" | "withdraw_no";
+export type PushKind = "deposit_ok" | "deposit_held" | "deposit_nobonus" | "deposit_nocheck" | "deposit_nopromo" | "deposit_bonus" | "deposit_no" | "withdraw_ok" | "withdraw_no";
 /** `line`: deposit_held, the credit the member must fall under before topping it up; deposit_nobonus, the line */
 export type PushVars = { amount: number; bonus?: number; line?: number };
 export interface PushMessage {
@@ -71,6 +73,20 @@ const WORDS: Record<PushKind, Record<PushLang, Words>> = {
       body: "មិនអាចពិនិត្យក្រេឌីត Pussy888 / 918Kiss របស់អ្នកបានពេលប្រាក់ចូល ដូច្នេះមិនបានបន្ថែមប្រាក់រង្វាន់ប្រូម៉ូសិនទេ សូមទាក់ទងយើង បើមិនត្រឹមត្រូវ",
     },
   },
+  deposit_nopromo: {
+    en: {
+      title: "Deposit credited: {amount} (no bonus)",
+      body: "It didn't meet the promotion's terms when it arrived, so the bonus wasn't added. Contact us if this is wrong.",
+    },
+    km: {
+      title: "ប្រាក់ចូលហើយ {amount} (គ្មានប្រាក់រង្វាន់)",
+      body: "ការដាក់ប្រាក់នេះមិនត្រូវលក្ខខណ្ឌប្រូម៉ូសិនពេលប្រាក់ចូល ដូច្នេះមិនបានបន្ថែមប្រាក់រង្វាន់ទេ សូមទាក់ទងយើង បើមិនត្រឹមត្រូវ",
+    },
+  },
+  deposit_bonus: {
+    en: { title: "Bonus added: {bonus}", body: "The promotion's bonus for your deposit of {amount} is in your credit." },
+    km: { title: "បានបន្ថែមប្រាក់រង្វាន់ {bonus}", body: "ប្រាក់រង្វាន់ប្រូម៉ូសិនសម្រាប់ការដាក់ប្រាក់ {amount} របស់អ្នក ចូលក្រេឌីតហើយ" },
+  },
   deposit_no: {
     en: { title: "Deposit of {amount} not accepted", body: "Tap to see why and what to do, in your wallet." },
     km: { title: "ការដាក់ប្រាក់ {amount} មិនបានសម្រេច", body: "ប៉ះដើម្បីមើលមូលហេតុ និងអ្វីដែលត្រូវធ្វើក្នុងទំព័រកាបូបប្រាក់" },
@@ -90,6 +106,8 @@ const PAGE: Record<PushKind, string> = {
   deposit_held: "/",
   deposit_nobonus: "/",
   deposit_nocheck: "/",
+  deposit_nopromo: "/",
+  deposit_bonus: "/",
   deposit_no: "/wallet",
   withdraw_ok: "/wallet",
   withdraw_no: "/wallet",
@@ -99,6 +117,8 @@ const TAG: Record<PushKind, string> = {
   deposit_held: "deposit",
   deposit_nobonus: "deposit",
   deposit_nocheck: "deposit",
+  deposit_nopromo: "deposit",
+  deposit_bonus: "deposit",
   deposit_no: "deposit",
   withdraw_ok: "withdraw",
   withdraw_no: "withdraw",

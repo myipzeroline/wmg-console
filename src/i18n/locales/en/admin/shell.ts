@@ -250,6 +250,8 @@ export const shell: typeof th = {
     adjustNote: "Recorded in the credit history and the log under your name. It cannot be undone (only offset by a new adjustment).",
     depositTitle: "Credit a deposit for this member?",
     depositNote: "A deposit is made and approved at once in your name; it shows in the deposits list and the reports. It can't be undone.",
+    lateTitle: "Give this deposit the promotion?",
+    lateNote: "The bonus goes into the main wallet at once; turnover and the withdrawal cap count from now, earlier play doesn't count. It can't be undone.",
     depositRecent: "Deposits credited in the last 24 h",
     bonus: "Bonus",
     turnover: "Turnover",

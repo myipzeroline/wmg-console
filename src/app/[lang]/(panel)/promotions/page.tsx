@@ -60,6 +60,8 @@ async function PromoBody() {
                     {fmt(pr.terms, { pct: p.bonus_percent, max: `$${formatBaht(p.max_bonus, { decimals: "auto" })}`, min: `$${formatBaht(p.min_deposit, { decimals: "auto" })}`, x: p.turnover_x })}
                     {p.once_per_user ? pr.once : ""}
                     {p.withdraw_cap_x > 0 ? ` · ${fmt(pr.capTerm, { x: p.withdraw_cap_x })}` : ""}
+                    {p.withdraw_cap_max > 0 ? ` · ${fmt(pr.capMaxTerm, { amount: `$${formatBaht(p.withdraw_cap_max, { decimals: "auto" })}` })}` : ""}
+                    {p.first_deposit_only === 1 ? pr.firstTerm : ""}
                   </p>
                 )}
               </div>

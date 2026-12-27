@@ -9,11 +9,13 @@ import { Card, CreditChange, CreditMoney } from "@/components/ui/primitives";
 import { creditsChangeText, creditsText, money } from "@/domain/confirm";
 import { cleanAdjustInput, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
 import { pointsFor, type PointRule } from "@/domain/points";
-import { depositAmountProblem, depositPreview } from "@/domain/promo-bonus";
+import { depositAmountProblem, depositPreview, promoUnavailable } from "@/domain/promo-bonus";
+import { depositOverMost } from "@/domain/credit-guard";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatStamp } from "@/i18n/format";
 import { cn } from "@/lib/cn";
 import { CREDITS_PER_DOLLAR, formatCredits } from "@/lib/credits";
+import { askedAmount } from "@/server/payments/rules";
 import { adjustCreditAction, adjustPointsAction, staffDepositAction } from "@/server/actions/admin";
 import type { DepositForm } from "@/server/data/admin";
 
@@ -109,10 +111,16 @@ export function MemberAdjust({
   const delta = signedAdjust(kind, direction, amount);
   // A deposit with a promotion: what it comes to, worked out as the approval pays it (the server has the last word).
   const promo = depositing ? (deposit.promos.find((p) => p.id === promotionId) ?? null) : null;
-  const preview = depositing && delta !== null ? depositPreview(delta, promo) : null;
-  const belowPromoMin = promo !== null && delta !== null && delta < promo.minDeposit;
+  // Money for the member's own QR deposit: the promotion is judged on what they typed (the QR may ask a few cents
+  // less; payments/rules askedAmount), as the server credits it.
+  const qrPicked = depositing && typeof source === "number" ? deposit.qr.find((d) => d.id === source) : undefined;
+  const asked = delta !== null ? (qrPicked ? askedAmount(delta, qrPicked.typed ?? qrPicked.amount) : delta) : null;
+  const preview = depositing && delta !== null ? depositPreview(delta, promo, asked ?? delta) : null;
+  const belowPromoMin = promo !== null && asked !== null && asked < promo.minDeposit;
+  // Above a fixed withdrawal most the promotion is refused: its cap would cut the member's own money (domain/credit-guard).
+  const abovePromoMost = promo !== null && asked !== null && depositOverMost(asked, promo.withdrawCapMax);
   const overLine = promo !== null && deposit?.line !== null && deposit?.line !== undefined && balance >= deposit.line;
-  const bonus = preview && !belowPromoMin && !overLine ? preview.bonus : 0;
+  const bonus = preview && !belowPromoMin && !abovePromoMost && !overLine ? preview.bonus : 0;
   // A deposit's amount is checked as it is typed: whole cents within the site's deposit limits.
   const amountProblem = depositing && delta !== null ? depositAmountProblem(delta, deposit) : null;
   // Credit added or deposited by hand is refused while the member is under a condition (the server says so too).
@@ -125,8 +133,9 @@ export function MemberAdjust({
   const qrChosen = typeof source === "number" ? qrOpen.find((d) => d.id === source) : undefined;
   const sourceReady = qrOpen.length === 0 || source !== null;
   const accountReady = !depositing || qrChosen !== undefined || deposit.accounts.length === 0 || accountChoice !== "";
-  // Below the promotion's own minimum the server refuses the whole deposit: it can't be saved with it.
-  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked && !amountProblem && !(depositing && belowPromoMin);
+  // Below the promotion's own minimum, or above its fixed withdrawal most, the server refuses the whole deposit: it
+  // can't be saved with it.
+  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked && !amountProblem && !(depositing && (belowPromoMin || abovePromoMost));
   const account = depositing && accountChoice !== "" && accountChoice !== "gateway" ? deposit.accounts.find((a) => String(a.id) === accountChoice) : undefined;
   const qrText = (d: { at: number; amount: number; status: string }) =>
     fmt(m.depositQrItem, {
@@ -323,7 +332,7 @@ export function MemberAdjust({
                   onChange={() => {
                     setSource(d.id);
                     // The promotion the member chose with it, when it is still on.
-                    if (d.promotionId !== null && deposit.promos.some((p) => p.id === d.promotionId)) setPromotionId(d.promotionId);
+                    if (d.promotionId !== null && deposit.promos.some((p) => p.id === d.promotionId && !promoUnavailable(p, deposit))) setPromotionId(d.promotionId);
                   }}
                   className="size-4 accent-[var(--color-brand)]"
                 />
@@ -358,8 +367,9 @@ export function MemberAdjust({
               <select value={promotionId ?? ""} onChange={(e) => setPromotionId(e.target.value ? Number(e.target.value) : null)} className={`${box} h-11`}>
                 <option value="">{m.noPromo}</option>
                 {deposit.promos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
+                  // A first-deposit promotion for a member who has deposited: shown, not chosen (the server refuses it too).
+                  <option key={p.id} value={p.id} disabled={promoUnavailable(p, deposit) !== null}>
+                    {promoUnavailable(p, deposit) ? `${p.title} (${m.depositFirstTaken})` : p.title}
                   </option>
                 ))}
               </select>
@@ -371,11 +381,14 @@ export function MemberAdjust({
                   ? fmt(m.depositOverLine, { line: unit.replace("{n}", formatCredits(deposit.line ?? 0)) })
                   : belowPromoMin
                     ? fmt(m.depositPromoMin, { min: unit.replace("{n}", formatCredits(promo.minDeposit)) })
-                    : [
+                    : abovePromoMost
+                      ? fmt(m.depositPromoMax, { max: unit.replace("{n}", formatCredits(promo.withdrawCapMax)) })
+                      : [
                         fmt(m.depositPreview, { bonus: unit.replace("{n}", formatCredits(preview.bonus)), turnover: unit.replace("{n}", formatCredits(preview.turnover)) }),
                         ...(preview.cap !== null ? [fmt(m.depositCap, { cap: unit.replace("{n}", formatCredits(preview.cap)) })] : []),
                       ].join(" · ")}
-                {promo.oncePerUser && !overLine && !belowPromoMin ? <span className="block text-ink-3">{m.depositOnce}</span> : null}
+                {promo.oncePerUser && !overLine && !belowPromoMin && !abovePromoMost ? <span className="block text-ink-3">{m.depositOnce}</span> : null}
+                {promo.firstDepositOnly && !overLine && !belowPromoMin && !abovePromoMost ? <span className="block text-ink-3">{m.depositFirstOnly}</span> : null}
               </p>
             )}
           </div>

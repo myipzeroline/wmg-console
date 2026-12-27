@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { MemberBirthdayForm, MemberCloseForm, MemberEditForm, MemberPasswordForm, MemberStatusForm } from "@/components/admin/forms";
 import { MemberBlockForm, MemberUnblockForm } from "@/components/admin/blocklist";
+import { LateBonus } from "@/components/admin/late-bonus";
 import { MemberAdjust } from "@/components/admin/member-adjust";
 import { MemberEditList } from "@/components/admin/member-edit-list";
 import { ModalButton } from "@/components/admin/modal-button";
@@ -227,17 +228,21 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
 
       <div className={cn("mb-6 grid grid-cols-1 gap-6 lg:items-start", canAdjustAny && "lg:grid-cols-[380px_minmax(0,1fr)]")}>
         {canAdjustAny && (
-          <MemberAdjust
-            key={user.id}
-            userId={user.id}
-            balance={user.balance}
-            points={data.points}
-            pointRule={data.pointRule}
-            canCredit={data.can.adjust}
-            canPoints={data.can.points}
-            deposit={data.deposit}
-            bound={data.guard?.condition?.status === "bound"}
-          />
+          <div className="flex min-w-0 flex-col gap-6">
+            <MemberAdjust
+              key={user.id}
+              userId={user.id}
+              balance={user.balance}
+              points={data.points}
+              pointRule={data.pointRule}
+              canCredit={data.can.adjust}
+              canPoints={data.can.points}
+              deposit={data.deposit}
+              bound={data.guard?.condition?.status === "bound"}
+            />
+            {/* A credited deposit that didn't get its promotion: given it late (finance.deposit). */}
+            {data.deposit && <LateBonus key={`late-${user.id}`} userId={user.id} deposit={data.deposit} />}
+          </div>
         )}
         <section aria-labelledby="info" className="min-w-0">
           <Card className="p-5">

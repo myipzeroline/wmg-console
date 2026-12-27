@@ -44,7 +44,7 @@ import {
   type BankError,
   type DepositRulesError,
 } from "@/server/services/banks";
-import { approveDeposit, approveWithdrawal, pendingCounts, rejectDeposit, rejectWithdrawal, staffDeposit } from "@/server/services/finance";
+import { approveDeposit, approveWithdrawal, lateBonus, pendingCounts, rejectDeposit, rejectWithdrawal, staffDeposit } from "@/server/services/finance";
 import { closeMember, type MemberEdit, type MemberEditError, reopenMember, setMemberBirthday, touchMember, updateMember } from "@/server/services/members";
 import { limitLocal } from "@/server/services/ratelimit";
 import { saveActivity } from "@/server/services/activity-settings";
@@ -52,7 +52,7 @@ import { getSetting, getSettings, setSetting } from "@/server/services/settings"
 import { createStaff, deleteRole, deleteStaff, resetStaffPassword, resetStaffTotp, saveRole, updateStaff } from "@/server/services/employees";
 import { InsufficientFundsError, move } from "@/server/services/wallet";
 import { giveCredit, guarded } from "@/server/services/credit-guard";
-import { GUARD_SOURCES, GUARD_THRESHOLD_MAX, isCapX, readGuard, type GuardSettings } from "@/domain/credit-guard";
+import { GUARD_SOURCES, isCapX, isGuardLine, readGuard, type GuardSettings } from "@/domain/credit-guard";
 import { removeImage, saveImage } from "@/server/uploads";
 import { updateBranding } from "@/server/services/branding";
 import { invalidate } from "@/server/cache";
@@ -98,10 +98,10 @@ import { LOG_MAX_DAYS, logPeriod } from "@/domain/transfer-audit";
 import type { MoneyAlert } from "@/domain/money-alerts";
 import { waitingAlerts } from "@/server/services/money-alerts";
 import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/transfer-api";
-import { CREDITS_PER_DOLLAR, formatCredits, unitsOfCents, unitsOfDollars } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, formatCredits, unitsOfCents, unitsOfDollars, WITHDRAW_STEP } from "@/lib/credits";
 import { uuidv7 } from "@/domain/uuid";
 import { money } from "@/domain/confirm";
-import { staffDepositProblem } from "@/domain/promo-bonus";
+import { capMaxBelowMin, promoComboProblem, staffDepositProblem } from "@/domain/promo-bonus";
 import { cleanTelegramContact } from "@/domain/telegram";
 import { cleanLiveChat } from "@/domain/live-chat";
 import { done, gate } from "./gate";
@@ -239,6 +239,21 @@ export async function staffDepositAction(
           ? g.e.admin.staffDepositBonus
           : g.e.admin.staffDeposited;
   return done(fmt(message, vars));
+}
+
+/**
+ * Give a deposit credited lately the promotion it didn't get (the member page's "ให้โปรย้อนหลัง", services/finance
+ * lateBonus). Needs finance.deposit and a reason.
+ */
+export async function lateBonusAction(userId: number, depositId: number, promotionId: number, note: string): Promise<ActionResult> {
+  const g = await gate("finance.deposit");
+  if ("refusal" in g) return g.refusal;
+  if (!isId(userId) || !isId(depositId) || !isId(promotionId)) return { ok: false, error: g.e.generic.invalid };
+  const reason = String(note ?? "").trim();
+  if (reason.length < 3) return { ok: false, error: g.e.admin.staffDepositNote };
+  const r = await lateBonus(userId, depositId, { promotionId, note: reason, actorId: g.viewer.id, ip: g.ip });
+  if (!r.ok) return { ok: false, error: r.error };
+  return done(fmt(g.e.admin.lateBonusDone, { bonus: formatCredits(r.bonus), title: r.title }));
 }
 
 /** Add or deduct a member's points by hand. Needs members.points and a reason; never below zero. */
@@ -695,8 +710,9 @@ export async function saveGuardAction(input: unknown): Promise<ActionResult> {
   const v = (input ?? {}) as { enabled?: unknown; line?: unknown; sources?: unknown; turnoverFrees?: unknown };
   const n = typeof v.line === "number" ? v.line : Number(String(v.line ?? "").replace(/[,\s$]/g, ""));
   if (!Number.isFinite(n) || n <= 0 || Math.round(n * 100) !== n * 100) return { ok: false, error: g.e.admin.guardLine };
+  // At least one withdrawal step ($0.10): a member who withdraws everything keeps less, so is always freed.
   const threshold = unitsOfDollars(n);
-  if (threshold > GUARD_THRESHOLD_MAX) return { ok: false, error: g.e.admin.guardLine };
+  if (!isGuardLine(threshold, WITHDRAW_STEP)) return { ok: false, error: g.e.admin.guardLine };
   const given = (v.sources && typeof v.sources === "object" ? v.sources : {}) as Record<string, unknown>;
   const next: GuardSettings = {
     enabled: v.enabled === true,
@@ -765,7 +781,9 @@ export async function reviewDepositAction(id: number, approve: boolean, note = "
   }
   const r = await approveDeposit(id, g.viewer.id, Date.now(), g.ip);
   if (!r.ok) return { ok: false, error: r.error };
-  // Credited to the main balance, which the games play with; or held for a member under a condition.
+  // Credited to the main balance, which the games play with; or held for a member under a condition. A promotion's
+  // bonus not paid says why (the note kept on the deposit).
+  if (r.why) return done(fmt(g.e.admin.depositApprovedNoBonus, { why: r.why }));
   return done(r.held ? g.e.admin.depositApprovedHeld : g.e.admin.depositApproved);
 }
 
@@ -819,6 +837,10 @@ const promoSchema = z.object({
   turnoverX: z.number().int().min(0).max(50),
   /** withdrawals capped at the deposit times this while the bonus's condition lasts (domain/credit-guard isCapX); 0: no cap */
   withdrawCapX: z.number().default(0),
+  /** a fixed most withdrawn under it, in dollars (0: none); the tighter of it and the multiple applies (domain/promo-bonus promoCap) */
+  withdrawCapMax: z.number().min(0).max(1_000_000).default(0),
+  /** only with the member's first deposit */
+  firstDepositOnly: z.boolean().default(false),
   oncePerUser: z.boolean(),
   /** only for members who haven't deposited in this many days; 0 for everyone */
   awayDays: z.number().int().min(0).max(365).default(0),
@@ -847,7 +869,10 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
   if ((v.hoursFrom || v.hoursTo) && (from === null || to === null || from === to)) return { ok: false, error: g.e.admin.promoHoursInvalid };
   if (v.streakDays !== 0 && v.streakDays < STREAK_MIN) return { ok: false, error: g.e.admin.promoStreakInvalid };
   if (v.birthday && v.streakDays > 0) return { ok: false, error: g.e.admin.promoBirthdayOrStreak };
+  const combo = promoComboProblem({ firstDepositOnly: v.firstDepositOnly, awayDays: v.awayDays, streakDays: v.streakDays });
+  if (combo) return { ok: false, error: combo === "firstAway" ? g.e.admin.promoFirstAway : g.e.admin.promoFirstStreak };
   if (!isCapX(v.withdrawCapX)) return { ok: false, error: g.e.admin.withdrawCapX };
+  if (capMaxBelowMin({ withdrawCapMax: unitsOfDollars(v.withdrawCapMax), minDeposit: unitsOfDollars(v.minDeposit) })) return { ok: false, error: g.e.admin.promoCapMaxBelowMin };
   const translations = json.str(cleanContentI18n(v.i18n, { title: 80, summary: 200, details: 500 }));
   const values = [
     v.title,
@@ -886,6 +911,11 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
     undefined,
   );
   await tolerateMissingColumn(() => run("UPDATE promotions SET withdraw_cap_x = ? WHERE id = ?", v.withdrawCapX, promoId), undefined);
+  // Migration 44's: a fixed withdrawal most and first deposit only.
+  await tolerateMissingColumn(
+    () => run("UPDATE promotions SET withdraw_cap_max = ?, first_deposit_only = ? WHERE id = ?", unitsOfDollars(v.withdrawCapMax), v.firstDepositOnly ? 1 : 0, promoId),
+    undefined,
+  );
   contentChanged();
   await audit(g.viewer.id, id === null ? "promotion.create" : "promotion.update", `promotion:${promoId}`, v, Date.now(), g.ip);
   refresh();

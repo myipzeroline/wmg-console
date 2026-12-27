@@ -1102,6 +1102,16 @@ export const MIGRATIONS: Migration[] = [
     name: "deposits staff credited by hand: their note",
     statements: ["ALTER TABLE deposits ADD COLUMN IF NOT EXISTS staff_note VARCHAR(120) NULL"],
   },
+  {
+    // A promotion's fixed most a member may withdraw under it (stored units; 0: none; the tighter of it and the
+    // multiple applies, domain/promo-bonus promoCap), and whether it goes only with a member's first deposit.
+    version: 44,
+    name: "promotions: a fixed withdrawal most, first deposit only",
+    statements: [
+      "ALTER TABLE promotions ADD COLUMN IF NOT EXISTS withdraw_cap_max BIGINT NOT NULL DEFAULT 0",
+      "ALTER TABLE promotions ADD COLUMN IF NOT EXISTS first_deposit_only TINYINT NOT NULL DEFAULT 0",
+    ],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

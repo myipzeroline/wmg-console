@@ -479,6 +479,7 @@ export const people: typeof th = {
       "deposit.approve": "ອະນຸມັດຝາກ",
       "deposit.staff": "ເຕີມເຄຣດິດແບບຝາກ (ພະນັກງານ)",
       "deposit.nobonus": "ຝາກເຂົ້າແຕ່ບໍ່ໄດ້ໂບນັດ (ລະບົບກັນເຄຣດິດ)",
+      "deposit.bonus_late": "ໃຫ້ໂປຣຍ້ອນຫຼັງ (ພະນັກງານ)",
       "games.sync": "ຊິງຄ໌ລາຍການເກມ",
       "games.product": "ເປີດ/ປິດຄ່າຍເກມ",
       "games.logo": "ແກ້ໂລໂກ້ຄ່າຍເກມ",

@@ -24,6 +24,8 @@ import { bankMoves, depositAccounts, depositsToday, listBankAccounts, rulesReady
 import { openQrDeposits } from "@/server/services/finance";
 import { readDepositRules } from "@/domain/deposit-accounts";
 import { capCut, guardState, readGuard, sourceOn } from "@/domain/credit-guard";
+import { LATE_BONUS_DAYS } from "@/domain/promo-bonus";
+import { askedAmount } from "@/server/payments/rules";
 import { getEmployee, loginUrl, needsTotpSetup, requireEmployee } from "@/server/session";
 import { redirect } from "next/navigation";
 import { ambUsername, CATEGORIES, isCategory, type Category } from "@/domain/game-products";
@@ -390,10 +392,19 @@ export async function getMember(userId: number) {
  */
 async function depositForm(userId: number) {
   const now = Date.now();
-  const [rows, accounts, s, qr, recent] = await Promise.all([
-    q<{ id: number; title: string; bonus_percent: number; max_bonus: number; min_deposit: number; turnover_x: number; once_per_user: number; withdraw_cap_x?: number }>(
-      "SELECT * FROM promotions WHERE active = 1 AND bonus_percent > 0 ORDER BY sort, id",
-    ),
+  const [rows, accounts, s, qr, recent, deposited, late] = await Promise.all([
+    q<{
+      id: number;
+      title: string;
+      bonus_percent: number;
+      max_bonus: number;
+      min_deposit: number;
+      turnover_x: number;
+      once_per_user: number;
+      withdraw_cap_x?: number;
+      withdraw_cap_max?: number;
+      first_deposit_only?: number;
+    }>("SELECT * FROM promotions WHERE active = 1 AND bonus_percent > 0 ORDER BY sort, id"),
     depositAccounts(),
     getSettings(),
     openQrDeposits(userId, now),
@@ -402,6 +413,18 @@ async function depositForm(userId: number) {
        WHERE d.user_id = ? AND d.status = 'approved' AND d.reviewed_at >= ? ORDER BY d.id DESC LIMIT 5`,
       userId,
       now - 86_400_000,
+    ),
+    // Any deposit credited: a first-deposit promotion isn't theirs any more.
+    q1<{ x: number }>("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' LIMIT 1", userId),
+    // Credited lately without a bonus, nothing claimed on it nor withdrawn since: what "ให้โปรย้อนหลัง" may be given to.
+    q<{ id: number; amount: number; requested_amount: number | null; reviewed_at: number; promotion_id: number | null; note: string | null }>(
+      `SELECT d.id, d.amount, d.requested_amount, d.reviewed_at, d.promotion_id, d.note FROM deposits d
+       WHERE d.user_id = ? AND d.status = 'approved' AND d.bonus = 0 AND d.reviewed_at >= ?
+         AND NOT EXISTS (SELECT 1 FROM promotion_claims c WHERE c.deposit_id = d.id)
+         AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.user_id = d.user_id AND w.created_at >= d.reviewed_at AND w.status <> 'rejected')
+       ORDER BY d.id DESC LIMIT 10`,
+      userId,
+      now - LATE_BONUS_DAYS * 86_400_000,
     ),
   ]);
   const g = readGuard(s.guard);
@@ -415,14 +438,35 @@ async function depositForm(userId: number) {
       minDeposit: Number(p.min_deposit),
       turnoverX: Number(p.turnover_x),
       withdrawCapX: capsOn ? Number(p.withdraw_cap_x ?? 0) : 0,
+      withdrawCapMax: capsOn ? Number(p.withdraw_cap_max ?? 0) : 0,
       oncePerUser: Number(p.once_per_user) === 1,
+      firstDepositOnly: Number(p.first_deposit_only ?? 0) === 1,
     })),
     accounts: accounts.map((a) => ({ id: a.id, bankCode: a.bankCode, last4: a.accountNo.slice(-4), name: a.accountName })),
     min: s.wallet.depositMin,
     max: s.wallet.depositMax,
     line: capsOn ? g.threshold : null,
-    qr: qr.map((d) => ({ id: Number(d.id), amount: Number(d.amount), promotionId: d.promotion_id === null ? null : Number(d.promotion_id), status: d.status, at: Number(d.created_at) })),
+    qr: qr.map((d) => ({
+      id: Number(d.id),
+      amount: Number(d.amount),
+      /** what the member typed (the QR may ask a few cents less): a promotion is judged on it */
+      typed: d.requested_amount === null ? null : Number(d.requested_amount),
+      promotionId: d.promotion_id === null ? null : Number(d.promotion_id),
+      status: d.status,
+      at: Number(d.created_at),
+    })),
     recent: recent.map((d) => ({ id: Number(d.id), amount: Number(d.amount), at: Number(d.reviewed_at), by: d.reviewer })),
+    /** the member has a credited deposit: first-deposit promotions aren't offered (domain/promo-bonus promoUnavailable) */
+    deposited: !!deposited,
+    /** deposits a promotion may still be given to (services/finance lateBonus), with what the member asked */
+    late: late.map((d) => ({
+      id: Number(d.id),
+      amount: Number(d.amount),
+      asked: askedAmount(Number(d.amount), d.requested_amount),
+      at: Number(d.reviewed_at),
+      promotionId: d.promotion_id === null ? null : Number(d.promotion_id),
+      note: d.note,
+    })),
   };
 }
 
@@ -535,6 +579,9 @@ export async function getAdminContent() {
       streak_days?: number;
       /** migration 42: the withdrawal cap's multiple of the deposit (0: none) */
       withdraw_cap_x?: number;
+      /** migration 44: a fixed most withdrawn (stored units; 0: none), only with a member's first deposit */
+      withdraw_cap_max?: number;
+      first_deposit_only?: number;
       active: number;
       sort: number;
       i18n: string | null;
@@ -553,6 +600,8 @@ export async function getAdminContent() {
       birthday: isBirthdayScope(p.birthday) ? p.birthday : null,
       streak_days: Number(p.streak_days ?? 0),
       withdraw_cap_x: Number(p.withdraw_cap_x ?? 0),
+      withdraw_cap_max: Number(p.withdraw_cap_max ?? 0),
+      first_deposit_only: Number(p.first_deposit_only ?? 0),
       i18n: json.parse<Record<string, Record<string, string>>>(i18n, {}),
     })),
     vouchers: vouchers.map((v) => ({ ...v, withdraw_cap_x: Number(v.withdraw_cap_x ?? 0) })),

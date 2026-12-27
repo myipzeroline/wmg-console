@@ -23,6 +23,26 @@ describe("what a member's phone says", () => {
     expect(pushMessage("deposit_held", { amount: 150000, line: 1_000 }, "en").body).toBe("You're under a condition. Top it up on the home page once your credit is under 10 credits.");
   });
 
+  test("a deposit credited without its bonus because it didn't meet the promotion's terms says so", () => {
+    expect(pushMessage("deposit_nopromo", { amount: 19_70 }, "en")).toEqual({
+      title: "Deposit credited: 19.70 credits (no bonus)",
+      body: "It didn't meet the promotion's terms when it arrived, so the bonus wasn't added. Contact us if this is wrong.",
+      url: "/en",
+      tag: "deposit",
+    });
+    expect(pushMessage("deposit_nopromo", { amount: 20_00 }, "km").title).toBe("ប្រាក់ចូលហើយ 20 ក្រេឌីត (គ្មានប្រាក់រង្វាន់)");
+  });
+
+  test("a bonus staff give a credited deposit later says what it is and for which deposit", () => {
+    expect(pushMessage("deposit_bonus", { amount: 20_00, bonus: 10_00 }, "en")).toEqual({
+      title: "Bonus added: 10 credits",
+      body: "The promotion's bonus for your deposit of 20 credits is in your credit.",
+      url: "/en",
+      tag: "deposit",
+    });
+    expect(pushMessage("deposit_bonus", { amount: 20_00, bonus: 10_00 }, "km").title).toBe("បានបន្ថែមប្រាក់រង្វាន់ 10 ក្រេឌីត");
+  });
+
   test("a deposit credited without its promotion's bonus says why: the credit was at or above the line when it arrived", () => {
     expect(pushMessage("deposit_nobonus", { amount: 150000, line: 300 }, "en")).toEqual({
       title: "Deposit credited: 1,500 credits (no bonus)",

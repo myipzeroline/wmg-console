@@ -122,6 +122,23 @@ export function capCut(balance: number, cap: number, withdrawn: number, refunded
   return { room, cut: Math.max(0, balance - room) };
 }
 
+/**
+ * Whether a deposit is too much to take a promotion with a fixed withdrawal most (`most`, stored units; 0: none): a cap
+ * below the deposit would cut the member's own money at withdrawal, so such a deposit takes no promotion. `amount`:
+ * what the member asked to deposit (payments/rules askedAmount).
+ */
+export function depositOverMost(amount: number, most: number): boolean {
+  return Number.isSafeInteger(most) && most > 0 && amount > most;
+}
+
+/**
+ * Whether stored units can be the guard's line: whole, at least `least` (one withdrawal step: a member who withdraws
+ * everything keeps less than that, so is always freed) and at most GUARD_THRESHOLD_MAX.
+ */
+export function isGuardLine(units: number, least: number): boolean {
+  return Number.isSafeInteger(units) && units >= Math.max(1, least) && units <= GUARD_THRESHOLD_MAX;
+}
+
 /** A member's Pussy888 or 918Kiss account as read for their credit: what it holds, gone from the game (none), or silent. */
 export type GameRead = { state: "credit"; credit: number } | { state: "gone" } | { state: "silent" };
 

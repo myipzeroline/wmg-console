@@ -476,6 +476,7 @@ export const people: typeof th = {
       "deposit.approve": "បានអនុម័តការដាក់ប្រាក់",
       "deposit.staff": "បានបញ្ចូលជាការដាក់ប្រាក់ដោយដៃ",
       "deposit.nobonus": "ប្រាក់ចូល តែគ្មានប្រាក់រង្វាន់ (ប្រព័ន្ធការពារក្រេឌីត)",
+      "deposit.bonus_late": "ផ្តល់ប្រូម៉ូសិនក្រោយ (បុគ្គលិក)",
       "settings.activities": "កែការកំណត់សកម្មភាពពិន្ទុ",
       "tournament.settle": "សរុបលទ្ធផលការប្រកួត",
       "tournament.pay": "បង់រង្វាន់ការប្រកួត",

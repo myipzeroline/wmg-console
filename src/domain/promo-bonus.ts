@@ -14,16 +14,68 @@ export function promoBonus(amount: number, p: { bonusPercent: number; maxBonus: 
 }
 
 /**
+ * The withdrawal cap a promotion's bonus brings (stored units; null for none): the deposit times its multiple, its
+ * fixed most, or the tighter of the two when both are set; never below the deposit credited (`credited`: a bank
+ * transfer's tail over what the member asked is their own money, never cut).
+ */
+export function promoCap(amount: number, p: { withdrawCapX: number; withdrawCapMax: number }, credited = amount): number | null {
+  const byMultiple = withdrawCap(amount, p.withdrawCapX);
+  const fixed = Number.isSafeInteger(p.withdrawCapMax) && p.withdrawCapMax > 0 ? p.withdrawCapMax : null;
+  const tighter = byMultiple === null ? fixed : fixed === null ? byMultiple : Math.min(byMultiple, fixed);
+  return tighter === null ? null : Math.max(tighter, credited);
+}
+
+/** How a deposit credited without its promotion's bonus is noted (staff read it on the deposits list): why. */
+export const NO_BONUS_PREFIX = "ไม่ได้โบนัส: ";
+export const noBonusNote = (why: string) => `${NO_BONUS_PREFIX}${why}`.slice(0, 255);
+export const isNoBonusNote = (note: string | null | undefined): boolean => typeof note === "string" && note.startsWith(NO_BONUS_PREFIX);
+
+/** How long after a deposit is credited staff may still give it a promotion it didn't get (ให้โปรย้อนหลัง). */
+export const LATE_BONUS_DAYS = 7;
+
+/**
+ * Why a deposit can't be given a promotion late, or null: it must be the member's, credited, with no bonus and no
+ * promotion claimed on it, within LATE_BONUS_DAYS of being credited, and nothing withdrawn since (the money a bonus
+ * rides on must still be in play).
+ */
+export function lateBonusProblem(
+  d: { mine: boolean; status: string; bonus: number; claimed: boolean; creditedAt: number | null },
+  o: { now: number; withdrawnSince: boolean },
+): "gone" | "old" | "withdrawn" | null {
+  if (!d.mine || d.status !== "approved" || d.bonus > 0 || d.claimed || d.creditedAt === null) return "gone";
+  if (o.now - d.creditedAt > LATE_BONUS_DAYS * 86_400_000) return "old";
+  return o.withdrawnSince ? "withdrawn" : null;
+}
+
+/** Why a promotion's rules can't all be met, or null: a first deposit can't come after days away, nor end a streak. */
+export function promoComboProblem(p: { firstDepositOnly: boolean; awayDays: number; streakDays: number }): "firstAway" | "firstStreak" | null {
+  if (!p.firstDepositOnly) return null;
+  if (p.awayDays > 0) return "firstAway";
+  return p.streakDays > 0 ? "firstStreak" : null;
+}
+
+/** Why staff can't credit a deposit with this promotion for this member, or null: a first-deposit one once they deposited. */
+export const promoUnavailable = (p: { firstDepositOnly: boolean }, o: { deposited: boolean }): "firstOnly" | null =>
+  p.firstDepositOnly && o.deposited ? "firstOnly" : null;
+
+/** Whether a promotion's fixed withdrawal most is below its minimum deposit: no deposit could take it (credit-guard depositOverMost). */
+export function capMaxBelowMin(p: { withdrawCapMax: number; minDeposit: number }): boolean {
+  return p.withdrawCapMax > 0 && p.withdrawCapMax < p.minDeposit;
+}
+
+/**
  * What a deposit with this promotion comes to (null: none): the bonus, the turnover on deposit + bonus, and the
- * withdrawal cap on the deposit (null for none).
+ * withdrawal cap (promoCap; null for none). `asked`: what the member asked to deposit, where a QR shaved a few cents
+ * off (payments/rules askedAmount): the bonus and cap are on it, as the approval pays them.
  */
 export function depositPreview(
   amount: number,
-  p: { bonusPercent: number; maxBonus: number; turnoverX: number; withdrawCapX: number } | null,
+  p: { bonusPercent: number; maxBonus: number; turnoverX: number; withdrawCapX: number; withdrawCapMax: number } | null,
+  asked = amount,
 ): { bonus: number; turnover: number; cap: number | null } {
   if (!p) return { bonus: 0, turnover: 0, cap: null };
-  const bonus = promoBonus(amount, p);
-  return { bonus, turnover: (amount + bonus) * Math.max(0, p.turnoverX), cap: withdrawCap(amount, p.withdrawCapX) };
+  const bonus = promoBonus(asked, p);
+  return { bonus, turnover: (amount + bonus) * Math.max(0, p.turnoverX), cap: promoCap(asked, p, amount) };
 }
 
 export type StaffDepositProblem = "amount" | "range" | "account" | "note";

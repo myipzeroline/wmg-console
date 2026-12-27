@@ -1,8 +1,21 @@
 import { describe, expect, test } from "vitest";
-import { depositAmountProblem, depositPreview, promoBonus, staffDepositProblem } from "./promo-bonus";
+import {
+  capMaxBelowMin,
+  depositAmountProblem,
+  depositPreview,
+  isNoBonusNote,
+  LATE_BONUS_DAYS,
+  lateBonusProblem,
+  noBonusNote,
+  promoBonus,
+  promoCap,
+  promoComboProblem,
+  promoUnavailable,
+  staffDepositProblem,
+} from "./promo-bonus";
 
 // Stored units: hundredths of a credit (500 credits = 50000).
-const firstDeposit = { bonusPercent: 20, maxBonus: 500_00, turnoverX: 3, withdrawCapX: 5 };
+const firstDeposit = { bonusPercent: 20, maxBonus: 500_00, turnoverX: 3, withdrawCapX: 5, withdrawCapMax: 0 };
 
 describe("a promotion's bonus on a deposit", () => {
   test("the percent of the deposit, rounded down, up to the most it gives (0: no most)", () => {
@@ -68,3 +81,80 @@ describe("the amount of a deposit staff credit by hand, checked as it is typed",
     expect(depositAmountProblem(100_000_10, limits)).toBe("range");
   });
 });
+
+describe("a promotion's withdrawal cap", () => {
+  test("the deposit times the multiple, a fixed most, or the tighter of the two; none when neither is set", () => {
+    expect(promoCap(20_00, { withdrawCapX: 15, withdrawCapMax: 0 })).toBe(300_00);
+    expect(promoCap(30_00, { withdrawCapX: 0, withdrawCapMax: 300_00 })).toBe(300_00);
+    expect(promoCap(30_00, { withdrawCapX: 15, withdrawCapMax: 300_00 })).toBe(300_00);
+    expect(promoCap(10_00, { withdrawCapX: 15, withdrawCapMax: 300_00 })).toBe(150_00);
+    expect(promoCap(20_00, { withdrawCapX: 0, withdrawCapMax: 0 })).toBeNull();
+  });
+
+  test("the staff preview shows the same cap", () => {
+    expect(depositPreview(30_00, { ...firstDeposit, withdrawCapX: 15, withdrawCapMax: 300_00 }).cap).toBe(300_00);
+  });
+});
+
+test("a fixed withdrawal most below the promotion's minimum deposit can't be saved: no deposit could take it", () => {
+  expect(capMaxBelowMin({ withdrawCapMax: 10_00, minDeposit: 20_00 })).toBe(true);
+  expect(capMaxBelowMin({ withdrawCapMax: 20_00, minDeposit: 20_00 })).toBe(false);
+  expect(capMaxBelowMin({ withdrawCapMax: 300_00, minDeposit: 20_00 })).toBe(false);
+  expect(capMaxBelowMin({ withdrawCapMax: 0, minDeposit: 20_00 })).toBe(false);
+});
+
+test("a cap never goes below the deposit credited: a bank transfer's tail above the most is the member's own money", () => {
+  expect(promoCap(300_00, { withdrawCapX: 0, withdrawCapMax: 300_00 }, 309_90)).toBe(309_90);
+  expect(promoCap(20_00, { withdrawCapX: 15, withdrawCapMax: 0 }, 19_70)).toBe(300_00);
+  expect(promoCap(20_00, { withdrawCapX: 0, withdrawCapMax: 0 }, 25_00)).toBeNull();
+});
+
+describe("a deposit credited without its promotion's bonus", () => {
+  test("its note says why, and the deposits list knows it by its start", () => {
+    expect(noBonusNote("โปรนี้ต้องฝากขั้นต่ำ 20 เครดิต")).toBe("ไม่ได้โบนัส: โปรนี้ต้องฝากขั้นต่ำ 20 เครดิต");
+    expect(noBonusNote("x".repeat(300))).toHaveLength(255);
+    expect(isNoBonusNote("ไม่ได้โบนัส: เครดิตถึงเส้นตอนยอดเข้า")).toBe(true);
+    expect(isNoBonusNote("สร้างรายการใหม่แทน")).toBe(false);
+    expect(isNoBonusNote(null)).toBe(false);
+  });
+});
+
+describe("a promotion given late to a deposit already credited (ให้โปรย้อนหลัง)", () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  const credited = { mine: true, status: "approved", bonus: 0, claimed: false, creditedAt: now - day };
+
+  test("the member's credited deposit, no bonus and no claim on it, within the days allowed, nothing withdrawn since", () => {
+    expect(lateBonusProblem(credited, { now, withdrawnSince: false })).toBeNull();
+    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day }, { now, withdrawnSince: false })).toBeNull();
+  });
+
+  test("anything else is refused, and why", () => {
+    expect(lateBonusProblem({ ...credited, mine: false }, { now, withdrawnSince: false })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, status: "pending" }, { now, withdrawnSince: false })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, bonus: 10_00 }, { now, withdrawnSince: false })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, claimed: true }, { now, withdrawnSince: false })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day - 1 }, { now, withdrawnSince: false })).toBe("old");
+    expect(lateBonusProblem(credited, { now, withdrawnSince: true })).toBe("withdrawn");
+  });
+});
+
+test("a first-deposit promotion can't also ask for days away or a streak: no first deposit could meet them", () => {
+  expect(promoComboProblem({ firstDepositOnly: true, awayDays: 30, streakDays: 0 })).toBe("firstAway");
+  expect(promoComboProblem({ firstDepositOnly: true, awayDays: 0, streakDays: 7 })).toBe("firstStreak");
+  expect(promoComboProblem({ firstDepositOnly: true, awayDays: 0, streakDays: 0 })).toBeNull();
+  expect(promoComboProblem({ firstDepositOnly: false, awayDays: 30, streakDays: 7 })).toBeNull();
+});
+
+test("a first-deposit promotion isn't offered by hand to a member with a credited deposit", () => {
+  expect(promoUnavailable({ firstDepositOnly: true }, { deposited: true })).toBe("firstOnly");
+  expect(promoUnavailable({ firstDepositOnly: true }, { deposited: false })).toBeNull();
+  expect(promoUnavailable({ firstDepositOnly: false }, { deposited: true })).toBeNull();
+});
+
+test("the staff preview for money of the member's own QR deposit: the bonus and cap on what they asked", () => {
+  // $2 typed, the QR asked $1.97: 50% up to 10 credits pays the 10, turnover on what was credited plus the bonus.
+  const p = { bonusPercent: 50, maxBonus: 10_00, turnoverX: 2, withdrawCapX: 0, withdrawCapMax: 300_00 };
+  expect(depositPreview(19_70, p, 20_00)).toEqual({ bonus: 10_00, turnover: (19_70 + 10_00) * 2, cap: 300_00 });
+});
+

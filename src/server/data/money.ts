@@ -22,7 +22,8 @@ import { q, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { activeGateways } from "@/server/payments/gateways";
 import { blockedAmong } from "@/server/services/blocklist";
 import { payoutAccounts } from "@/server/services/banks";
-import { depositsAwaiting, depositsWaiting, NO_BONUS_NOTE, withdrawalsWaiting } from "@/server/services/finance";
+import { isNoBonusNote } from "@/domain/promo-bonus";
+import { depositsAwaiting, depositsWaiting, withdrawalsWaiting } from "@/server/services/finance";
 import { can } from "@/server/services/employee-auth";
 import { payoutGateways } from "@/server/services/payouts";
 import { requireEmployee } from "@/server/session";
@@ -203,8 +204,8 @@ export async function getDepositsPage(params: Params) {
       note: d.note,
       /** a deposit staff credited by hand (the member page's "ฝาก (พร้อมโปร)"): what they typed with it, the bank's reference */
       staffNote: staffNotes.get(Number(d.id)) ?? null,
-      /** credited without its promotion's bonus because of the credit guard's line: why (services/finance NO_BONUS_NOTE) */
-      noBonus: d.status === "approved" && d.note && (Object.values(NO_BONUS_NOTE) as string[]).includes(d.note) ? d.note : null,
+      /** credited without its promotion's bonus: why (the guard's line, an unread game, or the promotion's own rules) */
+      noBonus: d.status === "approved" && isNoBonusNote(d.note) ? d.note : null,
       createdAt: Number(d.created_at),
       creditedAt: d.status === "approved" ? Number(d.reviewed_at ?? d.n_at ?? d.created_at) : null,
       receivedAt: d.n_at === null ? null : Number(d.n_at),
