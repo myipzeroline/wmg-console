@@ -1,15 +1,28 @@
 import { cellText, cellTone, isNumeric, showsTopTotals } from "@/components/admin/report-cells";
 import { Table, Td, Th } from "@/components/admin/ui";
+import { Badge, type BadgeTone } from "@/components/ui/primitives";
 import type { Tone } from "@/domain/report-figures";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
-import type { ReportCell, ReportColumn, RowTone } from "@/server/data/reports";
+import type { ColumnKind, ReportCell, ReportColumn, RowTone, StateTone } from "@/server/data/reports";
 
 const INK: Record<Exclude<Tone, null>, string> = { good: "text-success", bad: "text-danger" };
+/** A row's tone as its class (globals.css): money out in red words, a refused request muted. */
+const ROW: Record<RowTone, string> = { out: "row-out", void: "row-void" };
+/** A request's state in the deposits and withdrawals lists' colours. */
+const STATE: Record<StateTone, BadgeTone> = { done: "success", wait: "warning", refused: "danger" };
+const isMoney = (k: ColumnKind) => k === "baht" || k === "credits";
 
-/** A number cell's classes: right-aligned figures, coloured by the shared rule. */
-const numberCell = (c: ReportColumn, tone: Tone) =>
-  cn(isNumeric(c.kind) && "tnum whitespace-nowrap", (c.kind === "date" || c.kind === "datetime") && "whitespace-nowrap", tone && INK[tone]);
+/**
+ * A number cell's classes: right-aligned figures, coloured by the shared rule. In a refused row (`refused`) no money
+ * moved: its money is struck through and takes no colour.
+ */
+const numberCell = (c: ReportColumn, tone: Tone, refused = false) =>
+  cn(
+    isNumeric(c.kind) && "tnum whitespace-nowrap",
+    (c.kind === "date" || c.kind === "datetime") && "whitespace-nowrap",
+    refused ? isMoney(c.kind) && "line-through" : tone && INK[tone],
+  );
 
 /** The period's totals under their columns, the word "total" in the first column without one. */
 function TotalsRow({ columns, totals, label, lang, className }: { columns: ReportColumn[]; totals: Record<string, number>; label: string; lang: Locale; className: string }) {
@@ -27,12 +40,14 @@ function TotalsRow({ columns, totals, label, lang, className }: { columns: Repor
 
 /**
  * A report's table as the report page shows it (its main table and each further one): the heading, the totals again
- * under it when the table is long, the rows in their tones, and the totals at the foot.
+ * under it when the table is long, the rows in their tones (a state column's words as badges), and the totals at the
+ * foot.
  */
 export function ReportGrid({
   columns,
   rows,
   rowTones,
+  stateTones,
   totals,
   cut,
   lang,
@@ -42,6 +57,8 @@ export function ReportGrid({
   columns: ReportColumn[];
   rows: Record<string, ReportCell>[];
   rowTones?: (RowTone | null)[];
+  /** each row's state, drawn as a badge in the column marked `state` (none: plain words) */
+  stateTones?: (StateTone | null)[];
   /** the totalled columns over the whole period ({} for none) */
   totals: Record<string, number>;
   /** more rows were found than the table holds */
@@ -75,15 +92,22 @@ export function ReportGrid({
             </td>
           </tr>
         )}
-        {rows.map((row, i) => (
-          <tr key={i} className={rowTones?.[i] === "out" ? "row-out" : undefined}>
-            {columns.map((c) => (
-              <Td key={c.key} align={isNumeric(c.kind) ? "right" : "left"} className={numberCell(c, cellTone(row[c.key], c.kind, c.signed))}>
-                {cellText(row[c.key], c.kind, lang, c.signed)}
-              </Td>
-            ))}
-          </tr>
-        ))}
+        {rows.map((row, i) => {
+          const tone = rowTones?.[i] ?? null;
+          const state = stateTones?.[i] ?? null;
+          return (
+            <tr key={i} className={tone ? ROW[tone] : undefined}>
+              {columns.map((c) => {
+                const text = cellText(row[c.key], c.kind, lang, c.signed);
+                return (
+                  <Td key={c.key} align={isNumeric(c.kind) ? "right" : "left"} className={numberCell(c, cellTone(row[c.key], c.kind, c.signed), tone === "void")}>
+                    {c.state && state ? <Badge tone={STATE[state]}>{text}</Badge> : text}
+                  </Td>
+                );
+              })}
+            </tr>
+          );
+        })}
       </tbody>
       {hasTotals && (shown > 1 || cut) && (
         <tfoot className="border-t-2 border-line-strong bg-panel font-semibold">

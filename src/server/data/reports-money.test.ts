@@ -373,6 +373,27 @@ test("deposits and withdrawals: each withdrawal's row is marked to show apart (i
   expect(t.rowTones).toEqual([null, "out", null]);
 });
 
+test("deposits and withdrawals: a refused row is void whatever its kind, other withdrawals and deductions out, each row's state for its badge", async () => {
+  const row = { ref: null, created_at: now, reviewed_at: now, bonus: 0, name: "Dara", phone: null, reviewer: "bii", note: null };
+  answer = (sql) =>
+    sql.includes("GROUP BY")
+      ? []
+      : [
+          { ...row, id: 1, kind: "deposit", status: "approved", amount: 2_000 },
+          { ...row, id: 2, kind: "withdraw", status: "approved", amount: 20_000 },
+          { ...row, id: 3, kind: "withdraw", status: "rejected", amount: 7_100 },
+          { ...row, id: 4, kind: "deposit", status: "rejected", amount: 5_000 },
+          { ...row, id: 5, kind: "withdraw", status: "pending", amount: 3_000 },
+          { ...row, id: 6, kind: "deduct", status: "approved", amount: -1_000 },
+        ];
+  const t = await buildReport("finance", period, now, viewer, R, 2_000);
+  expect(t.rowTones).toEqual([null, "out", "void", "void", "out", "out"]);
+  expect(t.stateTones).toEqual(["done", "done", "refused", "refused", "wait", "done"]);
+  expect(t.columns.find((c) => c.key === "status")?.state).toBe(true);
+  // The words stay as they were: the CSV and every other reader get the same rows.
+  expect(t.rows.map((r) => r.status)).toEqual(["อนุมัติ", "อนุมัติ", "ปฏิเสธ", "ปฏิเสธ", "รอตรวจ", "อนุมัติ"]);
+});
+
 test("staff credit adjustments are rows of the list: เติมมือ and หักมือ by who made them, the note they typed, deductions in red", async () => {
   const base = { created_at: now, reviewed_at: now, status: "approved", bonus: 0, name: "Dara", phone: null };
   answer = (sql) =>

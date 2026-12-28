@@ -47,10 +47,17 @@ export interface ReportColumn {
   total?: boolean;
   /** the website's profit or loss, or its net cash: green above zero, red below (domain/report-figures.ts) */
   signed?: boolean;
+  /** a request's state: drawn on the page as a badge in its row's stateTones colour (plain words in the CSV) */
+  state?: boolean;
 }
 export type ReportCell = string | number | null;
-/** How a row stands out on the page: "out", money going out (a withdrawal among deposits), its words in red. */
-export type RowTone = "out";
+/**
+ * How a row stands out on the page: "out", money going out (a withdrawal among deposits), its words in red; "void", a
+ * request refused, so no money moved: its words muted and its money struck through.
+ */
+export type RowTone = "out" | "void";
+/** A request's state as its badge shows it, in the deposits and withdrawals lists' colours: done, waiting, refused. */
+export type StateTone = "done" | "wait" | "refused";
 export interface ReportTable {
   columns: ReportColumn[];
   rows: Record<string, ReportCell>[];
@@ -64,6 +71,8 @@ export interface ReportTable {
   count?: number;
   /** each row's tone on the page, by its index (none: plain); the CSV leaves it out */
   rowTones?: (RowTone | null)[];
+  /** each row's state badge for the column marked `state`, by its index (none: plain words); the CSV leaves it out */
+  stateTones?: (StateTone | null)[];
   /** what the table says with no rows, when the report says it better than "no data" (figures above may hold money) */
   empty?: string;
   /** further tables under this one, each with its title (the day's items under the staff table); the CSV holds them after it */
@@ -399,6 +408,9 @@ const ADJUST_TALLY = (where: string) =>
 
 type FinanceKind = "deposit" | "withdraw" | "add" | "deduct";
 
+/** A finance row's state as its badge shows it (an adjustment is always done when made). */
+const FINANCE_STATE: Record<string, StateTone> = { approved: "done", pending: "wait", rejected: "refused" };
+
 /** The rows the filter keeps, counted and summed by kind and status over the whole period (the rows cut or not). */
 async function financeTally(parts: FinanceParts) {
   const read = united([
@@ -480,7 +492,7 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       { key: "phone", label: c.phone, kind: "text" },
       { key: "amount", label: c.amount, kind: "baht", ...(summed === null ? {} : { total: true }) },
       { key: "bonus", label: c.bonus, kind: "baht", total: true },
-      { key: "status", label: c.status, kind: "text" },
+      { key: "status", label: c.status, kind: "text", state: true },
       { key: "reviewer", label: c.reviewer, kind: "text" },
       { key: "reviewedAt", label: c.reviewedAt, kind: "datetime" },
       { key: "note", label: c.note, kind: "text" },
@@ -499,8 +511,10 @@ async function finance(r: DateRange, viewer: Employee, R: ReportsDict, limit: nu
       reviewedAt: x.reviewed_at,
       note: x.note ?? "",
     })),
-    // Withdrawals and deductions stand apart from the money in around them.
-    rowTones: shownRows.map((x) => (x.kind === "withdraw" || x.kind === "deduct" ? "out" : null)),
+    // A refused request moved no money: muted, whatever its kind. Withdrawals and deductions stand apart from the money
+    // in around them (a waiting withdrawal too: money asked out).
+    rowTones: shownRows.map((x) => (x.status === "rejected" ? "void" : x.kind === "withdraw" || x.kind === "deduct" ? "out" : null)),
+    stateTones: shownRows.map((x) => FINANCE_STATE[x.status] ?? null),
     truncated: rows.length > limit,
     note: R.finance.note,
   };

@@ -88,6 +88,7 @@ async function ReportBody({ params, searchParams }: { params: PageProps<"/[lang]
         columns={table.columns}
         rows={table.rows}
         rowTones={table.rowTones}
+        stateTones={table.stateTones}
         totals={totals}
         cut={cut}
         lang={lang}

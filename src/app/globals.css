@@ -341,6 +341,10 @@
   .data-table > tbody > tr.row-out {
     color: var(--color-danger);
   }
+  /* A refused request among them (no money moved): its words muted, its money struck through (report-grid.tsx). */
+  .data-table > tbody > tr.row-void {
+    color: var(--color-ink-3);
+  }
 
   /* A wide table scrolls sideways: its bar stays visible (overlay scrollbars hide that there is more). */
   .table-scroll {
