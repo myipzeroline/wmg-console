@@ -34,14 +34,18 @@ const BG: Record<VizColor | "pos" | "neg", string> = {
 const full = (v: number, kind: ValueKind) => (kind === "baht" ? `$${formatBaht(v, { decimals: "auto" })}` : formatNumber(v));
 const compact = (v: number, kind: ValueKind) => (kind === "baht" ? formatCompactBaht(v) : Math.abs(v) >= 10_000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}K` : formatNumber(v));
 
-/** 4-6 round ticks covering [min, max] and zero. */
+/**
+ * Round ticks covering [min, max] and zero, up to 6. Every figure a chart draws is whole (stored units, counts), so the
+ * step is too: a fractional one rounded into repeated ticks (0, 0, 1, 1, 1 for a day with one check-in, each a key on
+ * the page) or uneven ones (0, 3, 5, 8, 10).
+ */
 export function niceTicks(min: number, max: number): number[] {
   const lo = Math.min(0, min);
   const hi = Math.max(0, max);
   if (lo === hi) return [0, 1];
   const raw = (hi - lo) / 4;
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw && Number.isInteger(s)) ?? Math.max(1, Math.ceil(raw));
   const start = Math.floor(lo / step) * step;
   const end = Math.ceil(hi / step) * step;
   const ticks: number[] = [];
