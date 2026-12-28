@@ -326,7 +326,15 @@ async function MemberBody({ params }: Pick<PageProps<"/[lang]/members/[userId]">
               </InfoRow>
               {user.turnover_required > 0 && (
                 <InfoRow label={mb.turnoverLeft}>
-                  <Money satang={user.turnover_required} className="text-warning" />
+                  {data.guard?.condition?.turnoverGoes ? (
+                    // Freed by the line (credit under it, no game to ask): the turnover goes at their next credit.
+                    <span className="flex flex-col items-end gap-0.5">
+                      <Money satang={user.turnover_required} className="text-ink-3 line-through" />
+                      <span className="text-xs font-normal text-ink-3">{mb.turnoverGoes}</span>
+                    </span>
+                  ) : (
+                    <Money satang={user.turnover_required} className="text-warning" />
+                  )}
                 </InfoRow>
               )}
               {user.staff_note && (

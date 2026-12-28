@@ -248,6 +248,7 @@ export const people: typeof th = {
       createdBy: "Signed up by staff",
     },
     turnoverLeft: "Turnover still required",
+    turnoverGoes: "Condition already over (credit under the line): cleared at the next transaction",
     blocked: "Blocked",
     blockedBanner: "This member is on the blocklist: they can't register, sign in, or withdraw.",
     blockedBy: "{reason} · by {staff} {time}",

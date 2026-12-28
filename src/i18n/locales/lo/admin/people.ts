@@ -248,6 +248,7 @@ export const people: typeof th = {
       createdBy: "ສະໝັກໂດຍພະນັກງານ",
     },
     turnoverLeft: "ຍອດເທີນຄ້າງ",
+    turnoverGoes: "ຫຼຸດເງື່ອນໄຂແລ້ວ (ເຄຣດິດຕ່ຳກວ່າເສັ້ນ) ລະບົບລ້າງຍອດນີ້ຕອນເຮັດລາຍການຖັດໄປ",
     blocked: "ບລັອກ",
     blockedBanner: "ສະມາຊິກນີ້ຢູ່ໃນລາຍການບລັອກ: ສະໝັກ ເຂົ້າສູ່ລະບົບ ແລະ ຖອນເງິນບໍ່ໄດ້",
     blockedBy: "{reason} · ໂດຍ {staff} {time}",
