@@ -255,6 +255,7 @@ export const shell: typeof th = {
     depositLineUnknown: "The customer's Pussy888 / 918Kiss credit can't be checked right now, so it won't get the bonus if you confirm. Do you want to confirm?",
     lateTitle: "Give this deposit the promotion?",
     lateNote: "The bonus goes into the main wallet at once; turnover and the withdrawal cap count from now, earlier play doesn't count. It can't be undone.",
+    lateTopUpNote: "The top-up comes off and a deposit of the same amount is made with the promotion, in your name: the customer's credit rises by the bonus only. The bonus lands at once; turnover and the withdrawal cap count from now. It can't be undone.",
     depositRecent: "Deposits credited in the last 24 h",
     bonus: "Bonus",
     turnover: "Turnover",

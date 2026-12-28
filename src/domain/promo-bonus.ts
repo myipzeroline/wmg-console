@@ -34,18 +34,36 @@ export const isNoBonusNote = (note: string | null | undefined): boolean => typeo
 export const LATE_BONUS_DAYS = 7;
 
 /**
+ * What has happened to money since it came in (a deposit's or a staff top-up's), as the books show it: `played`, a
+ * game took a stake since (AMB play writes game_txns, never a money record); `later`, any money record on the main
+ * wallet after it; the main balance now against `balanceAfter`, the balance its own record left.
+ */
+export type MoneySince = { played: boolean; later: boolean; balanceNow: number; balanceAfter: number };
+
+/**
+ * Whether money is still untouched since it came in, as a promotion given late asks (the user's rule: the deposit must
+ * still be there as it came, no play before the correction, else the customer forfeits it and takes a promotion with
+ * the next deposit): "played", a game was played since; "changed", the balance moved since (a withdrawal, a move into
+ * Pussy888 / 918Kiss, more credit, or a game settling without a record); null: untouched.
+ */
+export function moneyTouched(m: MoneySince): "played" | "changed" | null {
+  if (m.played) return "played";
+  return m.later || m.balanceNow !== m.balanceAfter ? "changed" : null;
+}
+
+/**
  * Why a deposit can't be given a promotion late, or null: it must be the member's, credited, with no bonus and no
  * promotion claimed on it, within LATE_BONUS_DAYS of being credited, in the balance (not still held credit, which
- * the member tops up once free), and nothing withdrawn since (the money a bonus rides on must still be in play).
+ * the member tops up once free), and its money untouched since (`touched`, moneyTouched: nothing played or moved).
  */
 export function lateBonusProblem(
   d: { mine: boolean; status: string; bonus: number; claimed: boolean; held: boolean; creditedAt: number | null },
-  o: { now: number; withdrawnSince: boolean },
-): "gone" | "old" | "held" | "withdrawn" | null {
+  o: { now: number; touched: "played" | "changed" | null },
+): "gone" | "old" | "held" | "played" | "changed" | null {
   if (!d.mine || d.status !== "approved" || d.bonus > 0 || d.claimed || d.creditedAt === null) return "gone";
   if (o.now - d.creditedAt > LATE_BONUS_DAYS * 86_400_000) return "old";
   if (d.held) return "held";
-  return o.withdrawnSince ? "withdrawn" : null;
+  return o.touched;
 }
 
 /** Why a promotion's rules can't all be met, or null: a first deposit can't come after days away, nor end a streak. */

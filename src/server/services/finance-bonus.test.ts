@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { DEFAULT_GUARD } from "@/domain/credit-guard";
 import { q1, run } from "@/server/db";
 import { hasTestDb, resetDb } from "@/test/db";
-import { approveDeposit, HOLD_MS, lateBonus, releaseHeldAmounts, staffDeposit } from "./finance";
+import { approveDeposit, HOLD_MS, lateBonus, lateTopUpBonus, releaseHeldAmounts, staffDeposit } from "./finance";
 import { setSetting } from "./settings";
 import { move } from "./wallet";
 
@@ -272,6 +272,83 @@ describe.skipIf(!hasTestDb)("a promotion's most deposit, and a staff deposit at 
 });
 
 
+
+describe.skipIf(!hasTestDb)("a promotion given late only to money untouched since, staff top-ups turned into deposits, on MariaDB", () => {
+  beforeEach(async () => {
+    await resetDb();
+    await setSetting("guard", { ...DEFAULT_GUARD, enabled: true, threshold: 300 }, now);
+  });
+
+  /** 50% up to 10 credits from 20 credits ($2 get $3), no turnover. */
+  const twoGetThree = async () =>
+    (
+      await run(
+        "INSERT INTO promotions (title, summary, details, bonus_percent, max_bonus, min_deposit, turnover_x, once_per_user, active, sort, created_at) VALUES ('ฝาก 2 รับ 3', 'ทดสอบ', '', 50, 1000, 2000, 0, 1, 1, 1, ?)",
+        now,
+      )
+    ).lastId;
+  /** Staff's "เพิ่ม" of 20 credits, the bank's time as its note: its money record's id. */
+  const topUp = async (id: number, at = now) => {
+    await move(id, "balance", 20_00, "adjust", { note: "13.33", now: at, actorId: 1 });
+    return Number((await q1<{ id: number }>("SELECT MAX(id) AS id FROM transactions WHERE user_id = ?", id))!.id);
+  };
+  /** An AMB stake taken from the main balance, as the member site's games write it (no money record). */
+  const played = (id: number, at: number) =>
+    run(
+      "INSERT INTO game_txns (user_id, product_id, txn_id, round_id, game_code, play_info, status, kind, bet, debited, payout, credited, created_at, updated_at) VALUES (?, 'pg', ?, 'r1', 'g1', '', 'settled', 'bet', 100, 100, 0, 0, ?, ?)",
+      id,
+      `t${id}${at}`,
+      at,
+      at,
+    );
+
+  test("a top-up untouched since becomes a deposit with its promotion: credit rises by the bonus only, no points again, the deposit linked", async () => {
+    const id = await member("0812220001");
+    const p = await twoGetThree();
+    const tx = await topUp(id);
+    const r = await lateTopUpBonus(id, tx, { promotionId: p, bankAccountId: null, note: "chose เพิ่ม by mistake", actorId: 1, ip: null, now: now + 60_000 });
+    expect(r).toMatchObject({ ok: true, bonus: 10_00 });
+    expect((await user(id)).balance).toBe(30_00);
+    expect(await q1("SELECT amount, status, promotion_id, bonus, topup_tx FROM deposits WHERE user_id = ?", id)).toEqual({ amount: 20_00, status: "approved", promotion_id: p, bonus: 10_00, topup_tx: tx });
+    // The top-up came off, the deposit put it back: two records of 20 credits, opposite ways.
+    expect(Number((await q1<{ n: number }>("SELECT COUNT(*) AS n FROM transactions WHERE user_id = ? AND type = 'adjust' AND amount = -2000", id))?.n)).toBe(1);
+    // Turned once: the same top-up again is refused.
+    expect(await lateTopUpBonus(id, tx, { promotionId: p, bankAccountId: null, note: "again", actorId: 1, ip: null, now: now + 120_000 })).toMatchObject({ ok: false });
+  });
+
+  test("a top-up the member played after is forfeited, and nothing changes", async () => {
+    const id = await member("0812220002");
+    const p = await twoGetThree();
+    const tx = await topUp(id);
+    await played(id, now + 1_000);
+    expect(await lateTopUpBonus(id, tx, { promotionId: p, bankAccountId: null, note: "after play", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: false });
+    expect((await user(id)).balance).toBe(20_00);
+    expect(await q1("SELECT 1 AS x FROM deposits WHERE user_id = ?", id)).toBeUndefined();
+  });
+
+  test("a top-up with money moved since (another top-up) is forfeited; the newest, untouched, may take it", async () => {
+    const id = await member("0812220003");
+    const p = await twoGetThree();
+    const first = await topUp(id);
+    const second = await topUp(id, now + 1_000);
+    expect(await lateTopUpBonus(id, first, { promotionId: p, bankAccountId: null, note: "older", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: false });
+    // The line: 20 credits beside it (the first top-up) is over 3 credits, so even the newest gets no bonus.
+    expect(await lateTopUpBonus(id, second, { promotionId: p, bankAccountId: null, note: "newest", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: false });
+  });
+
+  test("a deposit the member played after is forfeited; one untouched takes its promotion as before", async () => {
+    const p = await twoGetThree();
+    const a = await member("0812220004");
+    const da = (await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at) VALUES (?, 2000, 'pending', 'bank', ?, ?)", a, now, now + 900_000)).lastId;
+    await approveDeposit(da, null, now + 1000);
+    await played(a, now + 2_000);
+    expect(await lateBonus(a, da, { promotionId: p, note: "after play", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: false });
+    const b = await member("0812220005");
+    const db = (await run("INSERT INTO deposits (user_id, amount, status, method, created_at, expires_at) VALUES (?, 2000, 'pending', 'bank', ?, ?)", b, now, now + 900_000)).lastId;
+    await approveDeposit(db, null, now + 1000);
+    expect(await lateBonus(b, db, { promotionId: p, note: "untouched", actorId: 1, ip: null, now: now + 60_000 })).toMatchObject({ ok: true, bonus: 10_00 });
+  });
+});
 
 describe.skipIf(!hasTestDb)("a closed bank deposit gives its held amount back, on MariaDB", () => {
   beforeEach(async () => {

@@ -15,6 +15,16 @@ describe.skipIf(!hasTestDb)("admin migrations", () => {
   });
 });
 
+describe.skipIf(!hasTestDb)("migration 46: a deposit made from a staff top-up given its promotion late", () => {
+  it("adds deposits.topup_tx, unique, so a top-up turns into one deposit at most", async () => {
+    await migrate();
+    const c = await q1<{ IS_NULLABLE: string; COLUMN_KEY: string }>(
+      "SELECT IS_NULLABLE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'deposits' AND COLUMN_NAME = 'topup_tx'",
+    );
+    expect(c).toEqual({ IS_NULLABLE: "YES", COLUMN_KEY: "UNI" });
+  });
+});
+
 describe.skipIf(!hasTestDb)("migration 45: a promotion's most deposit", () => {
   it("adds promotions.max_deposit, defaulting to none", async () => {
     await migrate();

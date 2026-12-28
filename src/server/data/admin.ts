@@ -25,7 +25,7 @@ import { openQrDeposits } from "@/server/services/finance";
 import { readDepositRules } from "@/domain/deposit-accounts";
 import { capCut, readGuard, sourceOn } from "@/domain/credit-guard";
 import { conditionView } from "@/domain/guard-view";
-import { LATE_BONUS_DAYS } from "@/domain/promo-bonus";
+import { LATE_BONUS_DAYS, moneyTouched } from "@/domain/promo-bonus";
 import { askedAmount } from "@/server/payments/rules";
 import { getEmployee, loginUrl, needsTotpSetup, requireEmployee } from "@/server/session";
 import { redirect } from "next/navigation";
@@ -418,18 +418,8 @@ async function depositForm(userId: number) {
     ),
     // Any deposit credited: a first-deposit promotion isn't theirs any more.
     q1<{ x: number }>("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' LIMIT 1", userId),
-    // Credited lately without a bonus, in the balance (not still held credit), nothing claimed on it nor withdrawn
-    // since: what "ให้โปรย้อนหลัง" may be given to (services/finance lateBonus judges it again).
-    q<{ id: number; amount: number; requested_amount: number | null; reviewed_at: number; promotion_id: number | null; note: string | null }>(
-      `SELECT d.id, d.amount, d.requested_amount, d.reviewed_at, d.promotion_id, d.note FROM deposits d
-       WHERE d.user_id = ? AND d.status = 'approved' AND d.bonus = 0 AND d.reviewed_at >= ?
-         AND NOT (d.held_at IS NOT NULL AND d.released_at IS NULL)
-         AND NOT EXISTS (SELECT 1 FROM promotion_claims c WHERE c.deposit_id = d.id)
-         AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.user_id = d.user_id AND w.created_at >= d.reviewed_at AND w.status <> 'rejected')
-       ORDER BY d.id DESC LIMIT 10`,
-      userId,
-      now - LATE_BONUS_DAYS * 86_400_000,
-    ),
+    // What "ให้โปรย้อนหลัง" lists: deposits and staff top-ups, each with whether its money is untouched since.
+    lateCandidates(userId, now),
   ]);
   const g = readGuard(s.guard);
   const capsOn = sourceOn(g, "promotion");
@@ -465,15 +455,77 @@ async function depositForm(userId: number) {
     /** the member has a credited deposit: first-deposit promotions aren't offered (domain/promo-bonus promoUnavailable) */
     deposited: !!deposited,
     /** deposits a promotion may still be given to (services/finance lateBonus), with what the member asked */
-    late: late.map((d) => ({
+    late,
+  };
+}
+
+/**
+ * What "ให้โปรย้อนหลัง" lists (services/finance lateBonus and lateTopUpBonus judge each again): the member's deposits
+ * credited lately without a bonus (in the balance, nothing claimed on them) and staff top-ups ("เพิ่ม") not turned into a
+ * deposit yet (none before migration 46), the last LATE_BONUS_DAYS, newest first, each with whether its money is still
+ * untouched (the user's rule; domain/promo-bonus moneyTouched): `problem` null, it may take a promotion; "played" or
+ * "changed", forfeited (shown, not choosable). Three cheap reads answer every item: the balance, the member's last game
+ * played and their last money record on the main wallet.
+ */
+async function lateCandidates(userId: number, now: number) {
+  const since = now - LATE_BONUS_DAYS * 86_400_000;
+  const [deposits, topups, bal, game, last] = await Promise.all([
+    q<{ id: number; amount: number; requested_amount: number | null; reviewed_at: number; promotion_id: number | null; note: string | null; tx_id: number | null; tx_at: number | null; balance_after: number | null }>(
+      `SELECT d.id, d.amount, d.requested_amount, d.reviewed_at, d.promotion_id, d.note, t.id AS tx_id, t.created_at AS tx_at, t.balance_after FROM deposits d
+       LEFT JOIN transactions t ON t.user_id = d.user_id AND t.wallet = 'balance' AND t.type = 'deposit' AND t.ref = d.ref
+       WHERE d.user_id = ? AND d.status = 'approved' AND d.bonus = 0 AND d.reviewed_at >= ?
+         AND NOT (d.held_at IS NOT NULL AND d.released_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM promotion_claims c WHERE c.deposit_id = d.id)
+       ORDER BY d.id DESC LIMIT 10`,
+      userId,
+      since,
+    ),
+    tolerateMissingColumn(
+      () =>
+        q<{ id: number; amount: number; created_at: number; balance_after: number; note: string | null }>(
+          `SELECT t.id, t.amount, t.created_at, t.balance_after, t.note FROM transactions t
+           WHERE t.user_id = ? AND t.wallet = 'balance' AND t.type = 'adjust' AND t.amount > 0 AND t.actor_id IS NOT NULL AND t.created_at >= ?
+             AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.topup_tx = t.id)
+           ORDER BY t.id DESC LIMIT 10`,
+          userId,
+          since,
+        ),
+      [],
+    ),
+    q1<{ balance: number }>("SELECT balance FROM users WHERE id = ?", userId),
+    tolerateMissingTable(() => q1<{ at: number | null }>("SELECT MAX(created_at) AS at FROM game_txns WHERE user_id = ?", userId), undefined),
+    q1<{ id: number | null }>("SELECT MAX(id) AS id FROM transactions WHERE user_id = ? AND wallet = 'balance'", userId),
+  ]);
+  const balanceNow = Number(bal?.balance ?? 0);
+  const lastGame = game?.at === null || game?.at === undefined ? null : Number(game.at);
+  const lastTx = Number(last?.id ?? 0);
+  // Its own money record: nothing played or recorded after it, the balance as it left it (none found: not provably so).
+  const touched = (rec: { id: number; at: number; after: number } | null) =>
+    rec === null ? ("changed" as const) : moneyTouched({ played: lastGame !== null && lastGame >= rec.at, later: lastTx > rec.id, balanceNow, balanceAfter: rec.after });
+  return [
+    ...deposits.map((d) => ({
+      kind: "deposit" as const,
       id: Number(d.id),
       amount: Number(d.amount),
       asked: askedAmount(Number(d.amount), d.requested_amount),
       at: Number(d.reviewed_at),
       promotionId: d.promotion_id === null ? null : Number(d.promotion_id),
       note: d.note,
+      problem: touched(d.tx_id === null ? null : { id: Number(d.tx_id), at: Number(d.tx_at), after: Number(d.balance_after) }),
     })),
-  };
+    ...topups.map((t) => ({
+      kind: "topup" as const,
+      id: Number(t.id),
+      amount: Number(t.amount),
+      asked: Number(t.amount),
+      at: Number(t.created_at),
+      promotionId: null,
+      note: t.note,
+      problem: touched({ id: Number(t.id), at: Number(t.created_at), after: Number(t.balance_after) }),
+    })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 10);
 }
 
 export type DepositForm = Awaited<ReturnType<typeof depositForm>>;

@@ -220,7 +220,7 @@ export const manual: Manual = {
             "“Confirm” credits the deposit in full, without the bonus or any turnover; the deposit's note says the bonus was dropped at the line. “Cancel” saves nothing. If the customer wants the promotion, wait until their credit is under the line, then top up.",
             "Pussy888 / 918Kiss credit counts too, but the form only sees the credit in the account. If the system finds as it saves that the games' credit takes the customer to the line, nothing is saved yet: the confirmation opens again with the real figure (it says “Pussy888 / 918Kiss credit included”). If the games' credit can't be checked just then, the confirmation says so and asks first the same way.",
             "A promotion that takes one amount only (its minimum and most deposit the same, e.g. exactly 20 credits): with another amount, the line under the promotion says which amount it takes and the deposit can't be saved. Correct the amount or take no promotion.",
-            "A credited deposit that didn't get its promotion, such as no promotion chosen by mistake or a bonus dropped: use the “Give a promotion late” box under “Adjust”: pick the deposit (credited in the last 7 days, no bonus yet, nothing withdrawn since) and the promotion, check the bonus, turnover and withdrawal cap, enter a reason and confirm. The bonus is given as if the promotion had been chosen at first. Credit added with “Add” by mistake: take the same amount back with “Deduct” first, then use “Deposit (with promotion)”.",
+            "Money credited that didn't get its promotion (no promotion chosen by mistake, a bonus dropped, or credited with “Add” instead of “Deposit (with promotion)”): use the “Give a promotion late” box under “Adjust”: pick the deposit or top-up (last 7 days, no bonus yet) and the promotion, check the bonus, turnover and withdrawal cap, enter a reason and confirm. The bonus is given as if the promotion had been chosen at first. A top-up made with “Add” is taken off and made a deposit with the promotion in one step (choose the receiving account too): the customer's credit rises by the bonus only, and no points are given twice.",
             "Enter the amount. Credit is typed in credits, not dollars, to two decimals (a deposit, to 0.1 credit = 1 cent); under the field you see what it is in dollars ($1 = 10 credits). Points are whole numbers.",
             "Give a reason of at least 3 characters, such as a deposit that didn't arrive with the deposit's number. Only staff see it, never the customer.",
             "Check the summary under it: the balance before → after in credits with dollars, and the points the customer will earn, since credit added through the back office earns points like a deposit.",
@@ -237,6 +237,7 @@ export const manual: Manual = {
             "Never add credit in place of cashback or referral commission the system hasn't paid yet: it pays it later by itself and the customer would get it twice.",
             "If saving shows an error that the action can't be found, the page was left open from before the system was updated. Refresh the page and do it again.",
             "“Turnover still required” in the member details is the figure on record. A customer who played their credit under the line is already off the condition, but the figure is cleared at their next credit (a deposit, credit added or a bonus); until then it shows struck through with “Condition already over (credit under the line): cleared at the next transaction”, and they can deposit as usual. To clear it now, press “Lift condition / top up held credit” in the credit guard section and tick “Also clear the turnover left”.",
+            "A promotion can be given late only to money untouched since it came in: no game played, no withdrawal, no move into Pussy888 / 918Kiss, no other money record, and the account's balance exactly what it was then. Anything else is still listed but can't be chosen, marked forfeited; the customer can take a promotion with their next deposit.",
           ],
         },
         {
@@ -671,7 +672,7 @@ export const manual: Manual = {
       },
       {
         q: "“Deposit (with promotion)” warns that there will be no bonus",
-        a: "The customer's credit is still at the credit guard's line (Pussy888 / 918Kiss credit counts), so the promotion can't pay a bonus. To credit the deposit without one, press “Confirm”; if the customer wants the promotion, press “Cancel” and wait until their credit is under the line. Once confirmed, you can still give it with “Give a promotion late” when the deposit qualifies (within 7 days, nothing withdrawn since, and their credit without that deposit under the line).",
+        a: "The customer's credit is still at the credit guard's line (Pussy888 / 918Kiss credit counts), so the promotion can't pay a bonus. To credit the deposit without one, press “Confirm”; if the customer wants the promotion, press “Cancel” and wait until their credit is under the line. Once confirmed, that deposit gets no bonus; the customer can take a promotion with their next deposit once their credit is under the line.",
       },
       {
         q: "The customer's credit is under the line: why is there still turnover?",
@@ -684,6 +685,10 @@ export const manual: Manual = {
       {
         q: "In Deposits and withdrawals, what are the grey rows with struck-through amounts?",
         a: "Rejected requests: no money came in or went out, so leave them out when you check against the bank. A withdrawal row in red is money that went out (or is waiting: see its status badge).",
+      },
+      {
+        q: "Why do some items in “Give a promotion late” say forfeited?",
+        a: "Since that money came in, the customer played, withdrew, moved credit into a game or had other money recorded, so the balance isn't what it was. By the rule the customer has forfeited the late promotion for it and can take one with their next deposit. Untouched money can be chosen as usual, top-ups made with “Add” included.",
       },
       { q: "I can't see some menus", a: "Your role doesn't have the permission yet. Ask the owner or the person who manages staff." },
     ],

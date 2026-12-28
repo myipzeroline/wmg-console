@@ -7,6 +7,7 @@ import {
   LATE_BONUS_DAYS,
   lateBonusProblem,
   maxDepositBelowMin,
+  moneyTouched,
   noBonusNote,
   promoAmountProblem,
   promoBonus,
@@ -163,20 +164,42 @@ describe("a promotion given late to a deposit already credited (ให้โป�
   const now = 100 * day;
   const credited = { mine: true, status: "approved", bonus: 0, claimed: false, held: false, creditedAt: now - day };
 
-  test("the member's credited deposit, no bonus and no claim on it, within the days allowed, nothing withdrawn since", () => {
-    expect(lateBonusProblem(credited, { now, withdrawnSince: false })).toBeNull();
-    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day }, { now, withdrawnSince: false })).toBeNull();
+  test("the member's credited deposit, no bonus and no claim on it, within the days allowed, its money untouched since", () => {
+    expect(lateBonusProblem(credited, { now, touched: null })).toBeNull();
+    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day }, { now, touched: null })).toBeNull();
   });
 
   test("anything else is refused, and why", () => {
-    expect(lateBonusProblem({ ...credited, mine: false }, { now, withdrawnSince: false })).toBe("gone");
-    expect(lateBonusProblem({ ...credited, status: "pending" }, { now, withdrawnSince: false })).toBe("gone");
-    expect(lateBonusProblem({ ...credited, bonus: 10_00 }, { now, withdrawnSince: false })).toBe("gone");
-    expect(lateBonusProblem({ ...credited, claimed: true }, { now, withdrawnSince: false })).toBe("gone");
-    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day - 1 }, { now, withdrawnSince: false })).toBe("old");
-    expect(lateBonusProblem(credited, { now, withdrawnSince: true })).toBe("withdrawn");
+    expect(lateBonusProblem({ ...credited, mine: false }, { now, touched: null })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, status: "pending" }, { now, touched: null })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, bonus: 10_00 }, { now, touched: null })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, claimed: true }, { now, touched: null })).toBe("gone");
+    expect(lateBonusProblem({ ...credited, creditedAt: now - LATE_BONUS_DAYS * day - 1 }, { now, touched: null })).toBe("old");
     // Still held credit (the member under a condition when it came): not in the balance a bonus would ride on.
-    expect(lateBonusProblem({ ...credited, held: true }, { now, withdrawnSince: false })).toBe("held");
+    expect(lateBonusProblem({ ...credited, held: true }, { now, touched: null })).toBe("held");
+    // The user's rule: played, or the balance moved since, and the late promotion is forfeited.
+    expect(lateBonusProblem(credited, { now, touched: "played" })).toBe("played");
+    expect(lateBonusProblem(credited, { now, touched: "changed" })).toBe("changed");
+  });
+});
+
+describe("money still untouched since it came in, as a late promotion asks", () => {
+  // 20 credits topped up onto nothing: 2,000 units right after it.
+  const since = { played: false, later: false, balanceNow: 20_00, balanceAfter: 20_00 };
+
+  test("no game played, no money record after it, the balance exactly as it was: untouched", () => {
+    expect(moneyTouched(since)).toBeNull();
+  });
+
+  test("a game played since: forfeited, whatever the balance came back to", () => {
+    expect(moneyTouched({ ...since, played: true })).toBe("played");
+    expect(moneyTouched({ ...since, played: true, later: true })).toBe("played");
+  });
+
+  test("a withdrawal, a move into a game or more credit since, or the balance moved without a record: forfeited", () => {
+    expect(moneyTouched({ ...since, later: true })).toBe("changed");
+    expect(moneyTouched({ ...since, balanceNow: 18_50 })).toBe("changed");
+    expect(moneyTouched({ ...since, balanceNow: 25_00 })).toBe("changed");
   });
 });
 

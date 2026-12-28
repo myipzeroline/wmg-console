@@ -1119,6 +1119,16 @@ export const MIGRATIONS: Migration[] = [
     name: "promotions: a most deposit",
     statements: ["ALTER TABLE promotions ADD COLUMN IF NOT EXISTS max_deposit BIGINT NOT NULL DEFAULT 0"],
   },
+  {
+    // A deposit made from a staff top-up ("เพิ่ม") given its promotion late (services/finance lateTopUpBonus): the
+    // top-up's money record (transactions.id) it took the place of. Unique: a top-up turns into one deposit at most.
+    version: 46,
+    name: "deposits: the staff top-up a late promotion turned into a deposit",
+    statements: [
+      "ALTER TABLE deposits ADD COLUMN IF NOT EXISTS topup_tx BIGINT NULL",
+      "ALTER TABLE deposits ADD UNIQUE KEY IF NOT EXISTS deposits_topup_tx (topup_tx)",
+    ],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */

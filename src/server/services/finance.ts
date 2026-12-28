@@ -13,7 +13,8 @@ import { legacyRef } from "@/domain/reference";
 import { isComeback } from "@/domain/comeback";
 import { bonusBlocked, sourceOn, type GuardSettings } from "@/domain/credit-guard";
 import { askedAmount } from "@/server/payments/rules";
-import { LATE_BONUS_DAYS, lateBonusProblem, noBonusNote, promoAmountProblem, promoBonus, promoCap } from "@/domain/promo-bonus";
+import { LATE_BONUS_DAYS, lateBonusProblem, moneyTouched, noBonusNote, promoAmountProblem, promoBonus, promoCap, type MoneySince } from "@/domain/promo-bonus";
+import { uuidv7 } from "@/domain/uuid";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen } from "@/domain/promo-rules";
 import { queuePush } from "./push";
 import { numberRequest } from "./request-refs";
@@ -246,8 +247,11 @@ export type DepositCredited = { ok: true; ref: string; held: boolean; bonus: num
  */
 export type NoBonusAsk = { ok: false; error: string; noBonus: { credit: number | null; games: boolean } };
 
-/** `staffQr`: staff credit the member's own QR deposit by hand (staffDeposit): an expired one may be credited too. */
-type DepositOpts = { gateway?: boolean; bank?: "late" | "staff"; staffQr?: boolean };
+/**
+ * `staffQr`: staff credit the member's own QR deposit by hand (staffDeposit): an expired one may be credited too.
+ * `points` false: the money earned its points already (a staff top-up turned into this deposit, lateTopUpBonus).
+ */
+type DepositOpts = { gateway?: boolean; bank?: "late" | "staff"; staffQr?: boolean; points?: boolean };
 
 /** How far back a member's QR deposits are offered to staff crediting money by hand: a late payin may still credit them. */
 const QR_LOOKBACK = 7 * DAY;
@@ -402,15 +406,28 @@ export async function lateBonus(
     const d = await q1<DepositRow & { ref: string | null }>("SELECT * FROM deposits WHERE id = ? FOR UPDATE", depositId);
     const creditedAt = d?.reviewed_at === null || d?.reviewed_at === undefined ? null : Number(d.reviewed_at);
     const claimed = !!d && !!(await q1("SELECT 1 AS x FROM promotion_claims WHERE deposit_id = ? LIMIT 1", d.id));
-    const withdrawnSince =
-      creditedAt !== null && !!(await q1("SELECT 1 AS x FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected' LIMIT 1", userId, creditedAt));
     const held = !!d && d.held_at !== null && d.held_at !== undefined && (d.released_at === null || d.released_at === undefined);
+    // The deposit's own money record: its money must be untouched since (the user's rule; none found: not provably so).
+    const rec = d?.ref
+      ? await q1<{ id: number; created_at: number; balance_after: number }>(
+          "SELECT id, created_at, balance_after FROM transactions WHERE user_id = ? AND wallet = 'balance' AND type = 'deposit' AND ref = ? ORDER BY id LIMIT 1",
+          userId,
+          d.ref,
+        )
+      : undefined;
+    const touched = rec ? moneyTouched(await moneySince(userId, rec, Number(guard.row.balance))) : "changed";
     const problem = lateBonusProblem(
       { mine: !!d && Number(d.user_id) === userId, status: d?.status ?? "", bonus: Number(d?.bonus ?? 0), claimed, held, creditedAt },
-      { now, withdrawnSince },
+      { now, touched },
     );
     if (problem || !d) {
-      const why = { old: fmt(e.admin.lateBonusOld, { days: LATE_BONUS_DAYS }), held: e.admin.lateBonusHeld, withdrawn: e.admin.lateBonusWithdrawn, gone: e.admin.lateBonusGone };
+      const why = {
+        old: fmt(e.admin.lateBonusOld, { days: LATE_BONUS_DAYS }),
+        held: e.admin.lateBonusHeld,
+        played: e.admin.lateBonusPlayed,
+        changed: e.admin.lateBonusChanged,
+        gone: e.admin.lateBonusGone,
+      };
       return { ok: false as const, error: why[problem ?? "gone"] };
     }
     const amount = Number(d.amount);
@@ -440,6 +457,106 @@ export async function lateBonus(
   return guarded(userId, work, { now, bonusFrom: "promotion", less: Number(pre?.amount ?? 0) });
 }
 
+/**
+ * What has happened to money since its own record `rec` came in (domain/promo-bonus moneyTouched): a game played since
+ * (AMB play writes game_txns, never a money record), any later record on the main wallet, the main balance now.
+ */
+async function moneySince(userId: number, rec: { id: number; created_at: number; balance_after: number }, balanceNow: number): Promise<MoneySince> {
+  const played = await tolerateMissingTable(async () => !!(await q1("SELECT 1 AS x FROM game_txns WHERE user_id = ? AND created_at >= ? LIMIT 1", userId, Number(rec.created_at))), false);
+  const later = !!(await q1("SELECT 1 AS x FROM transactions WHERE user_id = ? AND wallet = 'balance' AND id > ? LIMIT 1", userId, Number(rec.id)));
+  return { played, later, balanceNow, balanceAfter: Number(rec.balance_after) };
+}
+
+/** How the deduction of a staff top-up turned into a deposit with its promotion is noted (lateTopUpBonus). */
+export const TOPUP_TO_DEPOSIT_NOTE = "แปลงเป็นฝากพร้อมโปร";
+
+/** Undoes the whole transaction of a top-up turned into a deposit, with why. */
+class LateRefusal extends Error {
+  constructor(readonly fail: Fail) {
+    super(fail.error);
+  }
+}
+
+/**
+ * Give a staff top-up ("เพิ่ม") the promotion it didn't get (the member page's "ให้โปรย้อนหลัง"): what staff did by
+ * hand, "ลด" then "ฝาก (พร้อมโปร)", in one transaction under the member's lock. The top-up must be staff's, of the main
+ * balance, within LATE_BONUS_DAYS, not turned into a deposit yet (deposits.topup_tx, migration 46), and its money
+ * untouched since (the user's rule: no play, no money record after it, the balance as it left it). The promotion's
+ * rules are judged as of the top-up, the guard's line on the credit without it. Then the top-up comes off, a deposit of
+ * the same amount made as of the top-up (into the account staff chose) is credited with the promotion by the approval's
+ * own code (bonus, turnover, cap, claim, the account's balance, the member told), no points (the top-up earned them):
+ * the member's credit rises by the bonus only.
+ */
+export async function lateTopUpBonus(
+  userId: number,
+  txId: number,
+  o: { promotionId: number; bankAccountId: number | null; note: string; actorId: number; ip: string | null; now?: number },
+): Promise<{ ok: true; bonus: number; title: string } | Fail> {
+  const e = await errorsT();
+  const now = o.now ?? Date.now();
+  const note = o.note.trim().slice(0, 120);
+  const work = async (guard: Guard): Promise<{ ok: true; bonus: number; title: string } | Fail> => {
+    if (guard.bound) return { ok: false as const, error: guard.credit === null ? e.admin.adjustGamesSilent : e.admin.adjustBound };
+    const t = await q1<{ id: number; user_id: number; wallet: string; type: string; amount: number; balance_after: number; created_at: number; note: string | null; actor_id: number | null }>(
+      "SELECT id, user_id, wallet, type, amount, balance_after, created_at, note, actor_id FROM transactions WHERE id = ?",
+      txId,
+    );
+    if (!t || Number(t.user_id) !== userId || t.wallet !== "balance" || t.type !== "adjust" || !(Number(t.amount) > 0) || t.actor_id === null) {
+      return { ok: false as const, error: e.admin.lateBonusGone };
+    }
+    if (now - Number(t.created_at) > LATE_BONUS_DAYS * DAY) return { ok: false as const, error: fmt(e.admin.lateBonusOld, { days: LATE_BONUS_DAYS }) };
+    // Turned into a deposit once at most (null: migration 46 not applied yet, nowhere to keep the link).
+    const turned = await tolerateMissingColumn(async () => !!(await q1("SELECT 1 AS x FROM deposits WHERE topup_tx = ? LIMIT 1", t.id)), null);
+    if (turned === null) return { ok: false as const, error: e.admin.lateTopUpNotReady };
+    if (turned) return { ok: false as const, error: e.admin.lateBonusGone };
+    const touched = moneyTouched(await moneySince(userId, t, Number(guard.row.balance)));
+    if (touched) return { ok: false as const, error: touched === "played" ? e.admin.lateBonusPlayed : e.admin.lateBonusChanged };
+    const amount = Number(t.amount);
+    const at = Number(t.created_at);
+    // The promotion's rules as of the top-up: the deposit is made as of then.
+    const refused = await promotionProblem(userId, o.promotionId, amount, guard.settings, { id: 0, createdAt: at, creditedAt: at });
+    if (refused) return { ok: false as const, error: refused };
+    // The guard's line on the member's credit without the top-up (the games' read whenever the balance less it is under the line).
+    const others = guard.credit === null ? null : Math.max(0, guard.credit - amount);
+    if (bonusBlocked(guard.settings, "promotion", others)) {
+      return { ok: false as const, error: others === null ? e.admin.adjustGamesSilent : fmt(e.admin.lateBonusLine, { line: formatCredits(guard.settings.threshold) }) };
+    }
+    const p = (await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", o.promotionId))!;
+    if (promoBonus(amount, { bonusPercent: Number(p.bonus_percent), maxBonus: Number(p.max_bonus) }) <= 0) return { ok: false as const, error: e.admin.promoRule.noBonus };
+    // 1. The top-up comes off: the deposit below puts the money back as a deposit.
+    await move(userId, "balance", -amount, "adjust", { ref: uuidv7(now), note: `${TOPUP_TO_DEPOSIT_NOTE}: ${t.note ?? ""}`.slice(0, 255), now, actorId: o.actorId });
+    // 2. A deposit of it, made as of the top-up, staff's note the top-up's (the bank's time) and their reason.
+    const id = (
+      await run(
+        "INSERT INTO deposits (user_id, amount, promotion_id, status, method, bank_account_id, created_at, expires_at, ref) VALUES (?, ?, ?, 'pending', 'bank', ?, ?, ?, ?)",
+        userId,
+        amount,
+        p.id,
+        o.bankAccountId,
+        at,
+        at,
+        uuidv7(at),
+      )
+    ).lastId;
+    await run("UPDATE deposits SET topup_tx = ? WHERE id = ?", t.id, id);
+    await tolerateMissingColumn(() => run("UPDATE deposits SET staff_note = ? WHERE id = ?", [t.note, note].filter(Boolean).join(" · ").slice(0, 120), id), undefined);
+    await audit(o.actorId, "deposit.bonus_late", `deposit:${id}`, { userId, amount, promotion: p.id, topup: t.id, bankAccount: o.bankAccountId, note }, now, o.ip);
+    // 3. Credited as an approval would, its line judged on the credit without the top-up, no points again.
+    const r = await creditDeposit({ ...guard, credit: others }, id, o.actorId, now, o.ip, { points: false });
+    if (!r.ok) throw new LateRefusal(r);
+    if (r.bonus <= 0) throw new LateRefusal({ ok: false, error: r.why ?? e.admin.promoRule.noBonus });
+    return { ok: true as const, bonus: r.bonus, title: p.title };
+  };
+  // The top-up's amount first, so the guard reads the games whenever the balance less it is under the line.
+  const pre = await q1<{ amount: number }>("SELECT amount FROM transactions WHERE id = ? AND user_id = ?", txId, userId);
+  try {
+    return await guarded(userId, work, { now, bonusFrom: "promotion", less: Number(pre?.amount ?? 0) });
+  } catch (error) {
+    if (error instanceof LateRefusal) return error.fail;
+    throw error;
+  }
+}
+
 /** Credit a deposit inside `guarded` (the member's row locked and their condition settled): approveDeposit's work. */
 async function creditDeposit(guard: Guard, depositId: number, actorId: number | null, now: number, ip: string | null, opts: DepositOpts): Promise<DepositCredited | Fail> {
   const e = await errorsT();
@@ -456,8 +573,8 @@ async function creditDeposit(guard: Guard, depositId: number, actorId: number | 
   const ref = d.ref || ((await numberRequest("DP", d.id)) ?? legacyRef("DP", d.id));
   // A member under a condition gets it as held credit, topped up once they are free (credit-guard.ts).
   const into = await giveCredit(guard, d.user_id, d.amount, "deposit", { ref, note: "ฝากเงิน", actorId });
-  // Loyalty points for the deposit itself (never for the promotion bonus below).
-  await awardPoints(d.user_id, d.amount, "deposit", { ref, actorId, now });
+  // Loyalty points for the deposit itself (never for the promotion bonus below), unless the money earned them already.
+  if (opts.points !== false) await awardPoints(d.user_id, d.amount, "deposit", { ref, actorId, now });
   // The money arrived in the website account the member was given: its recorded balance follows.
   if (d.bank_account_id) await bankMove(Number(d.bank_account_id), d.amount, "deposit", ref, null, actorId, now);
 

@@ -12,16 +12,20 @@ import { depositPreview, LATE_BONUS_DAYS, promoAmountProblem } from "@/domain/pr
 import { useI18n } from "@/i18n/client";
 import { fmt, formatStamp } from "@/i18n/format";
 import { formatCredits } from "@/lib/credits";
-import { lateBonusAction } from "@/server/actions/admin";
+import { lateBonusAction, lateTopUpBonusAction } from "@/server/actions/admin";
 import type { DepositForm } from "@/server/data/admin";
 
 const box = "rounded-control border border-line-strong bg-surface px-3";
 
+type Late = DepositForm["late"][number];
+const keyOf = (x: Pick<Late, "kind" | "id">) => `${x.kind}:${x.id}`;
+
 /**
- * "ให้โปรย้อนหลัง": give a deposit credited lately the promotion it didn't get (services/finance lateBonus), when staff
- * credited it without one by mistake or its bonus was dropped. Only the deposits it may still go to are offered
- * (depositForm.late: the last LATE_BONUS_DAYS, no bonus, nothing withdrawn since); the bonus, turnover and cap show as
- * the approval would have paid them, on what the member asked; the server checks everything again.
+ * "ให้โปรย้อนหลัง": give a deposit or a staff top-up ("เพิ่ม") of the last LATE_BONUS_DAYS the promotion it didn't get
+ * (services/finance lateBonus; lateTopUpBonus turns a top-up into a deposit with it, into the account chosen). Each is
+ * listed with whether its money is untouched since (the user's rule: no play, no other money record, the balance as it
+ * left it): one that isn't shows as forfeited and can't be chosen. The bonus, turnover and cap show as the approval
+ * would have paid them, on what the member asked; the server checks everything again.
  */
 export function LateBonus({ userId, deposit }: { userId: number; deposit: DepositForm }) {
   const { t } = useI18n();
@@ -30,22 +34,33 @@ export function LateBonus({ userId, deposit }: { userId: number; deposit: Deposi
   const unit = t.admin.shell.credits;
   const ask = useConfirm();
   const { pending, run } = useRun();
-  const [depositId, setDepositId] = useState<number | null>(null);
+  const [pick, setPick] = useState("");
   const [promotionId, setPromotionId] = useState<number | null>(null);
+  const [accountChoice, setAccountChoice] = useState("");
   const [note, setNote] = useState("");
   if (deposit.late.length === 0) return null;
 
-  const d = deposit.late.find((x) => x.id === depositId) ?? null;
+  const d = deposit.late.find((x) => keyOf(x) === pick && x.problem === null) ?? null;
+  const topUp = d?.kind === "topup";
   const promo = deposit.promos.find((p) => p.id === promotionId) ?? null;
   const preview = d && promo ? depositPreview(d.amount, promo, d.asked) : null;
   // The promotion's deposit rules on what the member asked (domain/promo-bonus promoAmountProblem), as the server judges them.
   const misfit = d && promo ? promoAmountProblem(d.asked, promo) : null;
-  const ready = d !== null && promo !== null && !misfit && note.trim().length >= 3;
+  // A top-up becomes a deposit: the account the money came into, chosen as a deposit by hand asks (none to choose, none asked).
+  const account = topUp && accountChoice !== "" && accountChoice !== "gateway" ? deposit.accounts.find((a) => String(a.id) === accountChoice) : undefined;
+  const accountReady = !topUp || deposit.accounts.length === 0 || accountChoice !== "";
+  const ready = d !== null && promo !== null && !misfit && accountReady && note.trim().length >= 3;
   const credits = (u: number) => unit.replace("{n}", formatCredits(u));
-  const item = (x: { at: number; amount: number }) => fmt(m.lateItem, { time: formatStamp(x.at).slice(5, 16), amount: credits(x.amount) });
+  const item = (x: Late) => {
+    const text = fmt(x.kind === "topup" ? m.lateTopUpItem : m.lateDepositItem, { time: formatStamp(x.at).slice(5, 16), amount: credits(x.amount) });
+    return x.problem ? `${text} · ${m.lateForfeit[x.problem]}` : `${text}${x.note ? ` · ${x.note}` : ""}`;
+  };
+  const forfeited = deposit.late.some((x) => x.problem !== null);
+  const accountText = accountChoice === "gateway" ? m.depositViaGateway : account ? `${account.bankCode.toUpperCase()} ···${account.last4}` : "-";
   const clear = () => {
-    setDepositId(null);
+    setPick("");
     setPromotionId(null);
+    setAccountChoice("");
     setNote("");
   };
 
@@ -60,16 +75,23 @@ export function LateBonus({ userId, deposit }: { userId: number; deposit: Deposi
             title: k.lateTitle,
             details: [
               [m.lateDeposit, item(d)],
+              ...(topUp && (deposit.accounts.length > 0 || accountChoice === "gateway") ? ([[k.account, accountText]] as [string, string][]) : []),
               [m.depositPromo, promo.title],
               [k.bonus, creditsText(preview.bonus, unit, true)],
               [k.turnover, creditsText(preview.turnover, unit)],
               ...(preview.cap !== null ? ([[k.cap, creditsText(preview.cap, unit)]] as [string, string][]) : []),
               [k.reason, note.trim()],
             ],
-            note: k.lateNote,
+            note: topUp ? k.lateTopUpNote : k.lateNote,
           });
           if (!answer.ok) return;
-          run(() => lateBonusAction(userId, d.id, promo.id, note), clear);
+          run(
+            () =>
+              topUp
+                ? lateTopUpBonusAction(userId, d.id, promo.id, { bankAccountId: account?.id ?? null, viaGateway: accountChoice === "gateway" }, note)
+                : lateBonusAction(userId, d.id, promo.id, note),
+            clear,
+          );
         }}
       >
         <div className="flex flex-col gap-1">
@@ -79,25 +101,40 @@ export function LateBonus({ userId, deposit }: { userId: number; deposit: Deposi
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-3">{m.lateDeposit}</span>
           <select
-            value={depositId ?? ""}
+            value={pick}
             onChange={(e) => {
-              const id = e.target.value ? Number(e.target.value) : null;
-              setDepositId(id);
+              setPick(e.target.value);
+              setAccountChoice("");
               // The promotion the deposit was meant to have, when it is still on.
-              const x = deposit.late.find((y) => y.id === id);
+              const x = deposit.late.find((y) => keyOf(y) === e.target.value);
               setPromotionId(x && x.promotionId !== null && deposit.promos.some((p) => p.id === x.promotionId) ? x.promotionId : null);
             }}
             className={`${box} tnum h-11`}
           >
             <option value="">{m.lateChoose}</option>
             {deposit.late.map((x) => (
-              <option key={x.id} value={x.id}>
+              // Forfeited (played, or the balance moved since): shown with why, not chosen.
+              <option key={keyOf(x)} value={keyOf(x)} disabled={x.problem !== null}>
                 {item(x)}
-                {x.note ? ` · ${x.note}` : ""}
               </option>
             ))}
           </select>
+          {forfeited && <span className="text-xs text-ink-3">{m.lateForfeitHint}</span>}
         </label>
+        {topUp && deposit.accounts.length > 0 && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs text-ink-3">{m.depositAccount}</span>
+            <select value={accountChoice} onChange={(e) => setAccountChoice(e.target.value)} className={`${box} h-11`}>
+              <option value="">{m.depositChoose}</option>
+              {deposit.accounts.map((a) => (
+                <option key={a.id} value={String(a.id)}>
+                  {a.bankCode.toUpperCase()} ···{a.last4} · {a.name}
+                </option>
+              ))}
+              <option value="gateway">{m.depositViaGateway}</option>
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-3">{m.depositPromo}</span>
           <select value={promotionId ?? ""} onChange={(e) => setPromotionId(e.target.value ? Number(e.target.value) : null)} className={`${box} h-11`}>

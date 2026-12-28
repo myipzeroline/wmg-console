@@ -44,7 +44,7 @@ import {
   type BankError,
   type DepositRulesError,
 } from "@/server/services/banks";
-import { approveDeposit, approveWithdrawal, lateBonus, pendingCounts, rejectDeposit, rejectWithdrawal, staffDeposit } from "@/server/services/finance";
+import { approveDeposit, approveWithdrawal, lateBonus, lateTopUpBonus, pendingCounts, rejectDeposit, rejectWithdrawal, staffDeposit } from "@/server/services/finance";
 import { closeMember, type MemberEdit, type MemberEditError, reopenMember, setMemberBirthday, touchMember, updateMember } from "@/server/services/members";
 import { limitLocal } from "@/server/services/ratelimit";
 import { saveActivity } from "@/server/services/activity-settings";
@@ -288,6 +288,38 @@ export async function lateBonusAction(userId: number, depositId: number, promoti
   const r = await lateBonus(userId, depositId, { promotionId, note: reason, actorId: g.viewer.id, ip: g.ip });
   if (!r.ok) return { ok: false, error: r.error };
   return done(fmt(g.e.admin.lateBonusDone, { bonus: formatCredits(r.bonus), title: r.title }));
+}
+
+/**
+ * Give a staff top-up ("เพิ่ม") the promotion it didn't get, turning it into a deposit with it (the member page's
+ * "ให้โปรย้อนหลัง", services/finance lateTopUpBonus). Needs finance.deposit and a reason; the receiving account is
+ * chosen as a deposit by hand asks it (one of the site's deposit accounts, or the payment gateway: none).
+ */
+export async function lateTopUpBonusAction(
+  userId: number,
+  txId: number,
+  promotionId: number,
+  input: { bankAccountId?: number | null; viaGateway?: boolean },
+  note: string,
+): Promise<ActionResult> {
+  const g = await gate("finance.deposit");
+  if ("refusal" in g) return g.refusal;
+  const bankAccountId = input?.bankAccountId ?? null;
+  if (!isId(userId) || !isId(txId) || !isId(promotionId) || (bankAccountId !== null && !isId(bankAccountId))) return { ok: false, error: g.e.generic.invalid };
+  const reason = String(note ?? "").trim();
+  if (reason.length < 3) return { ok: false, error: g.e.admin.staffDepositNote };
+  const target = await q1<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = ?", userId);
+  if (target?.role !== "member") return { ok: false, error: g.e.admin.adjustMemberOnly };
+  if (target.status === "closed") return { ok: false, error: g.e.admin.memberAlreadyClosed };
+  // The account the money came into: one of the site's deposit accounts when there are any, or the payment gateway.
+  const viaGateway = input?.viaGateway === true;
+  const accounts = (await depositAccounts()).map((a) => a.id);
+  if (viaGateway ? bankAccountId !== null : bankAccountId === null ? accounts.length > 0 : !accounts.includes(bankAccountId)) {
+    return { ok: false, error: g.e.admin.staffDepositAccount };
+  }
+  const r = await lateTopUpBonus(userId, txId, { promotionId, bankAccountId, note: reason, actorId: g.viewer.id, ip: g.ip });
+  if (!r.ok) return { ok: false, error: r.error };
+  return done(fmt(g.e.admin.lateTopUpDone, { bonus: formatCredits(r.bonus), title: r.title }));
 }
 
 /** Add or deduct a member's points by hand. Needs members.points and a reason; never below zero. */
