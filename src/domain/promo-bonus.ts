@@ -4,7 +4,7 @@
  * (the member page's "ฝาก (พร้อมโปร)"). Stored units throughout: hundredths of a credit. Pure.
  */
 import { isWholeCents } from "@/lib/credits";
-import { withdrawCap } from "./credit-guard";
+import { depositOverMost, withdrawCap } from "./credit-guard";
 
 /** The bonus a promotion pays on a deposit: its percent of the deposit, rounded down, up to its most (0: no most). */
 export function promoBonus(amount: number, p: { bonusPercent: number; maxBonus: number }): number {
@@ -62,6 +62,28 @@ export const promoUnavailable = (p: { firstDepositOnly: boolean }, o: { deposite
 /** Whether a promotion's fixed withdrawal most is below its minimum deposit: no deposit could take it (credit-guard depositOverMost). */
 export function capMaxBelowMin(p: { withdrawCapMax: number; minDeposit: number }): boolean {
   return p.withdrawCapMax > 0 && p.withdrawCapMax < p.minDeposit;
+}
+
+/** Whether a promotion's most deposit is below its minimum: no deposit could take it. */
+export function maxDepositBelowMin(p: { maxDeposit: number; minDeposit: number }): boolean {
+  return p.maxDeposit > 0 && p.maxDeposit < p.minDeposit;
+}
+
+/**
+ * Why a deposit doesn't fit what a promotion takes, or null. `asked`: what the member asked to deposit (payments/rules
+ * askedAmount). "exact": its minimum and most deposit are the same (a "ฝาก $2 รับ $3"), so that amount only; "min":
+ * under its minimum; "max": over its most deposit (migration 45; 0: none); "most": over its fixed withdrawal most,
+ * which would cut the member's own money (credit-guard depositOverMost; pass 0 while the guard keeps no caps). With a
+ * most deposit and a fixed withdrawal most, the lower one says why. Stored units.
+ */
+export function promoAmountProblem(asked: number, p: { minDeposit: number; maxDeposit: number; withdrawCapMax: number }): "exact" | "min" | "max" | "most" | null {
+  const most = p.maxDeposit > 0 ? p.maxDeposit : 0;
+  if (most > 0 && most === p.minDeposit) return asked === most ? null : "exact";
+  if (asked < p.minDeposit) return "min";
+  const overMax = most > 0 && asked > most;
+  const overCap = depositOverMost(asked, p.withdrawCapMax);
+  if (overCap && (!overMax || p.withdrawCapMax < most)) return "most";
+  return overMax ? "max" : null;
 }
 
 /**

@@ -101,7 +101,7 @@ import { PRODUCT_NAME, transferReady, type TransferProduct } from "@/server/tran
 import { CREDITS_PER_DOLLAR, formatCredits, unitsOfCents, unitsOfDollars, WITHDRAW_STEP } from "@/lib/credits";
 import { uuidv7 } from "@/domain/uuid";
 import { money } from "@/domain/confirm";
-import { capMaxBelowMin, promoComboProblem, staffDepositProblem } from "@/domain/promo-bonus";
+import { capMaxBelowMin, maxDepositBelowMin, promoComboProblem, staffDepositProblem } from "@/domain/promo-bonus";
 import { cleanTelegramContact } from "@/domain/telegram";
 import { cleanLiveChat } from "@/domain/live-chat";
 import { done, gate } from "./gate";
@@ -194,11 +194,27 @@ export async function adjustCreditAction(userId: number, units: number, note: st
  * money came in outside the system. Needs the deposit approval permission; the deposit is made and credited at once,
  * as an approval would (services/finance staffDeposit). `units`: the credits staff typed, in stored units.
  */
+/**
+ * A staff deposit stopped before anything is made: the guard's line would take its promotion's bonus (services/finance
+ * NoBonusAsk). The form asks staff with the credit it was judged on and sends it again with `noBonusOk`.
+ */
+export type StaffDepositResult = ActionResult | { ok: false; error: string; noBonus: { credit: number | null; games: boolean } };
+
 export async function staffDepositAction(
   userId: number,
   units: number,
-  input: { promotionId?: number | null; bankAccountId?: number | null; viaGateway?: boolean; qrDepositId?: number | null; notQr?: boolean; key?: string; note?: string },
-): Promise<ActionResult> {
+  input: {
+    promotionId?: number | null;
+    bankAccountId?: number | null;
+    viaGateway?: boolean;
+    qrDepositId?: number | null;
+    notQr?: boolean;
+    key?: string;
+    note?: string;
+    /** staff were shown that the guard's line takes the promotion's bonus and said to credit it without */
+    noBonusOk?: boolean;
+  },
+): Promise<StaffDepositResult> {
   const g = await gate("finance.deposit");
   if ("refusal" in g) return g.refusal;
   if (!isId(userId)) return { ok: false, error: g.e.admin.memberNotFound };
@@ -227,8 +243,18 @@ export async function staffDepositAction(
   if (problem === "range") return { ok: false, error: fmt(g.e.admin.staffDepositRange, { min: formatCredits(wallet.depositMin), max: formatCredits(wallet.depositMax) }) };
   if (problem === "account") return { ok: false, error: g.e.admin.staffDepositAccount };
   if (problem === "note") return { ok: false, error: g.e.admin.staffDepositNote };
-  const r = await staffDeposit(userId, amount, { promotionId, bankAccountId, qrDepositId, notQr: input?.notQr === true, key, note, actorId: g.viewer.id, ip: g.ip });
-  if (!r.ok) return { ok: false, error: r.error };
+  const r = await staffDeposit(userId, amount, {
+    promotionId,
+    bankAccountId,
+    qrDepositId,
+    notQr: input?.notQr === true,
+    key,
+    note,
+    noBonusOk: input?.noBonusOk === true,
+    actorId: g.viewer.id,
+    ip: g.ip,
+  });
+  if (!r.ok) return "noBonus" in r ? { ok: false, error: r.error, noBonus: r.noBonus } : { ok: false, error: r.error };
   const vars = { credits: formatCredits(amount), dollars: money(amount), bonus: formatCredits(r.bonus) };
   const message =
     r.noBonus === "line"
@@ -843,6 +869,8 @@ const promoSchema = z.object({
   withdrawCapX: z.number().default(0),
   /** a fixed most withdrawn under it, in dollars (0: none); the tighter of it and the multiple applies (domain/promo-bonus promoCap) */
   withdrawCapMax: z.number().min(0).max(1_000_000).default(0),
+  /** the most a deposit may be to take it, in dollars (0: none); the same as the minimum: that deposit only */
+  maxDeposit: z.number().min(0).max(1_000_000).default(0),
   /** only with the member's first deposit */
   firstDepositOnly: z.boolean().default(false),
   oncePerUser: z.boolean(),
@@ -877,6 +905,7 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
   if (combo) return { ok: false, error: combo === "firstAway" ? g.e.admin.promoFirstAway : g.e.admin.promoFirstStreak };
   if (!isCapX(v.withdrawCapX)) return { ok: false, error: g.e.admin.withdrawCapX };
   if (capMaxBelowMin({ withdrawCapMax: unitsOfDollars(v.withdrawCapMax), minDeposit: unitsOfDollars(v.minDeposit) })) return { ok: false, error: g.e.admin.promoCapMaxBelowMin };
+  if (maxDepositBelowMin({ maxDeposit: unitsOfDollars(v.maxDeposit), minDeposit: unitsOfDollars(v.minDeposit) })) return { ok: false, error: g.e.admin.promoMaxDepositBelowMin };
   const translations = json.str(cleanContentI18n(v.i18n, { title: 80, summary: 200, details: 500 }));
   const values = [
     v.title,
@@ -920,6 +949,8 @@ export async function savePromotionAction(id: number | null, input: unknown): Pr
     () => run("UPDATE promotions SET withdraw_cap_max = ?, first_deposit_only = ? WHERE id = ?", unitsOfDollars(v.withdrawCapMax), v.firstDepositOnly ? 1 : 0, promoId),
     undefined,
   );
+  // Migration 45's: the most deposit.
+  await tolerateMissingColumn(() => run("UPDATE promotions SET max_deposit = ? WHERE id = ?", unitsOfDollars(v.maxDeposit), promoId), undefined);
   contentChanged();
   await audit(g.viewer.id, id === null ? "promotion.create" : "promotion.update", `promotion:${promoId}`, v, Date.now(), g.ip);
   refresh();

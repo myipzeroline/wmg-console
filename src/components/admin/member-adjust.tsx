@@ -9,8 +9,7 @@ import { Card, CreditChange, CreditMoney } from "@/components/ui/primitives";
 import { creditsChangeText, creditsText, money } from "@/domain/confirm";
 import { cleanAdjustInput, signedAdjust, type AdjustDirection, type AdjustKind } from "@/domain/member-adjust";
 import { pointsFor, type PointRule } from "@/domain/points";
-import { depositAmountProblem, depositPreview, promoUnavailable } from "@/domain/promo-bonus";
-import { depositOverMost } from "@/domain/credit-guard";
+import { depositAmountProblem, depositPreview, promoAmountProblem, promoUnavailable } from "@/domain/promo-bonus";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatStamp } from "@/i18n/format";
 import { cn } from "@/lib/cn";
@@ -56,6 +55,22 @@ function Switch<T extends string>({
 
 /** Add, deduct, or credit a deposit the customer sent (with a promotion: services/finance staffDeposit). */
 type Mode = AdjustDirection | "deposit";
+
+/**
+ * Why the promotion doesn't take this deposit, in staff's words (domain/promo-bonus promoAmountProblem), with amounts
+ * as `credits` writes them. The late-bonus card says it the same way.
+ */
+export function promoMisfitText(
+  why: "exact" | "min" | "max" | "most",
+  p: { minDeposit: number; maxDeposit: number; withdrawCapMax: number },
+  credits: (units: number) => string,
+  m: { depositPromoExact: string; depositPromoMin: string; depositPromoMaxDeposit: string; depositPromoMax: string },
+): string {
+  if (why === "exact") return fmt(m.depositPromoExact, { amount: credits(p.minDeposit) });
+  if (why === "min") return fmt(m.depositPromoMin, { min: credits(p.minDeposit) });
+  if (why === "max") return fmt(m.depositPromoMaxDeposit, { max: credits(p.maxDeposit) });
+  return fmt(m.depositPromoMax, { max: credits(p.withdrawCapMax) });
+}
 
 /**
  * Add or deduct a member's credit or points: pick, type an amount and a reason, then confirm. Credit is typed in
@@ -116,11 +131,12 @@ export function MemberAdjust({
   const qrPicked = depositing && typeof source === "number" ? deposit.qr.find((d) => d.id === source) : undefined;
   const asked = delta !== null ? (qrPicked ? askedAmount(delta, qrPicked.typed ?? qrPicked.amount) : delta) : null;
   const preview = depositing && delta !== null ? depositPreview(delta, promo, asked ?? delta) : null;
-  const belowPromoMin = promo !== null && asked !== null && asked < promo.minDeposit;
-  // Above a fixed withdrawal most the promotion is refused: its cap would cut the member's own money (domain/credit-guard).
-  const abovePromoMost = promo !== null && asked !== null && depositOverMost(asked, promo.withdrawCapMax);
+  // A deposit the promotion doesn't take (domain/promo-bonus promoAmountProblem): under its minimum, not the one amount
+  // it takes, over its most deposit, or over its fixed withdrawal most (whose cap would cut the member's own money).
+  const misfit = promo !== null && asked !== null ? promoAmountProblem(asked, promo) : null;
+  // The guard's line by the main balance, as the form sees it; the server counts Pussy888's and 918Kiss's credit too.
   const overLine = promo !== null && deposit?.line !== null && deposit?.line !== undefined && balance >= deposit.line;
-  const bonus = preview && !belowPromoMin && !abovePromoMost && !overLine ? preview.bonus : 0;
+  const bonus = preview && !misfit && !overLine ? preview.bonus : 0;
   // A deposit's amount is checked as it is typed: whole cents within the site's deposit limits.
   const amountProblem = depositing && delta !== null ? depositAmountProblem(delta, deposit) : null;
   // Credit added or deposited by hand is refused while the member is under a condition (the server says so too).
@@ -133,9 +149,8 @@ export function MemberAdjust({
   const qrChosen = typeof source === "number" ? qrOpen.find((d) => d.id === source) : undefined;
   const sourceReady = qrOpen.length === 0 || source !== null;
   const accountReady = !depositing || qrChosen !== undefined || deposit.accounts.length === 0 || accountChoice !== "";
-  // Below the promotion's own minimum, or above its fixed withdrawal most, the server refuses the whole deposit: it
-  // can't be saved with it.
-  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked && !amountProblem && !(depositing && (belowPromoMin || abovePromoMost));
+  // A deposit the promotion doesn't take is refused whole by the server: it can't be saved with it.
+  const ready = delta !== null && note.trim().length >= 3 && sourceReady && accountReady && !blocked && !amountProblem && !(depositing && misfit);
   const account = depositing && accountChoice !== "" && accountChoice !== "gateway" ? deposit.accounts.find((a) => String(a.id) === accountChoice) : undefined;
   const qrText = (d: { at: number; amount: number; status: string }) =>
     fmt(m.depositQrItem, {
@@ -167,48 +182,65 @@ export function MemberAdjust({
           e.preventDefault();
           if (!ready) return;
           if (depositing) {
-            const answer = await ask({
-              title: k.depositTitle,
-              details: [
-                [k.amount, creditsText(delta, unit, true)],
-                ...(qrChosen || deposit.accounts.length > 0 || accountChoice === "gateway" ? ([[qrChosen ? m.depositFrom : k.account, accountText]] as [string, string][]) : []),
-                // Deposits already credited today: the same transfer twice shows here.
-                ...(deposit.recent.length > 0
-                  ? ([
-                      [
-                        k.depositRecent,
-                        deposit.recent.map((r) => `${formatStamp(r.at).slice(11, 16)} · ${unit.replace("{n}", formatCredits(r.amount))}${r.by ? ` (${r.by})` : ""}`).join(", "),
-                      ],
-                    ] as [string, string][])
-                  : []),
-                [m.depositPromo, promo ? promo.title : m.noPromo],
-                ...(promo && preview
-                  ? ([
-                      [k.bonus, overLine || belowPromoMin ? "0" : creditsText(preview.bonus, unit, true)],
-                      [k.turnover, creditsText(bonus > 0 ? preview.turnover : 0, unit)],
-                      ...(preview.cap !== null && bonus > 0 ? [[k.cap, creditsText(preview.cap, unit)]] : []),
-                    ] as [string, string][])
-                  : []),
-                [k.balance, creditsChangeText(before, after, unit)],
-                ...(earned > 0 ? ([[k.pointsEarn, `+${n(earned)}`]] as [string, string][]) : []),
-                [k.reason, note.trim()],
-              ],
-              note: k.depositNote,
-            });
-            if (!answer.ok) return;
-            run(
-              () =>
-                staffDepositAction(userId, delta, {
-                  promotionId: promo?.id ?? null,
-                  qrDepositId: qrChosen ? qrChosen.id : null,
-                  notQr: source === "other",
-                  bankAccountId: qrChosen ? null : (account?.id ?? null),
-                  viaGateway: !qrChosen && accountChoice === "gateway",
-                  key,
-                  note,
-                }),
-              clear,
-            );
+            // What is about to be credited. `line`: the guard's line takes the promotion's bonus, as the server read the
+            // member's credit (Pussy888's and 918Kiss's counted; null: a game didn't answer); without it, as the form
+            // sees the main balance. Then the dialog says so first and shows the deposit without the bonus.
+            const confirmDeposit = (line?: { credit: number | null; games: boolean }) => {
+              const seen = line ?? (promo !== null && overLine ? { credit: balance, games: false } : null);
+              const paid = seen ? 0 : bonus;
+              return ask({
+                title: k.depositTitle,
+                warning: !seen
+                  ? undefined
+                  : seen.credit === null
+                    ? k.depositLineUnknown
+                    : fmt(seen.games ? k.depositLineWarnGames : k.depositLineWarn, { credit: creditsText(seen.credit, unit) }),
+                details: [
+                  [k.amount, creditsText(delta, unit, true)],
+                  ...(qrChosen || deposit.accounts.length > 0 || accountChoice === "gateway" ? ([[qrChosen ? m.depositFrom : k.account, accountText]] as [string, string][]) : []),
+                  // Deposits already credited today: the same transfer twice shows here.
+                  ...(deposit.recent.length > 0
+                    ? ([
+                        [
+                          k.depositRecent,
+                          deposit.recent.map((r) => `${formatStamp(r.at).slice(11, 16)} · ${unit.replace("{n}", formatCredits(r.amount))}${r.by ? ` (${r.by})` : ""}`).join(", "),
+                        ],
+                      ] as [string, string][])
+                    : []),
+                  [m.depositPromo, promo ? promo.title : m.noPromo],
+                  ...(promo && preview
+                    ? ([
+                        [k.bonus, paid > 0 ? creditsText(paid, unit, true) : "0"],
+                        [k.turnover, creditsText(paid > 0 ? preview.turnover : 0, unit)],
+                        ...(preview.cap !== null && paid > 0 ? [[k.cap, creditsText(preview.cap, unit)]] : []),
+                      ] as [string, string][])
+                    : []),
+                  [k.balance, creditsChangeText(before, before + delta + paid, unit)],
+                  ...(earned > 0 ? ([[k.pointsEarn, `+${n(earned)}`]] as [string, string][]) : []),
+                  [k.reason, note.trim()],
+                ],
+                note: k.depositNote,
+              });
+            };
+            const send = (noBonusOk: boolean) =>
+              staffDepositAction(userId, delta, {
+                promotionId: promo?.id ?? null,
+                qrDepositId: qrChosen ? qrChosen.id : null,
+                notQr: source === "other",
+                bankAccountId: qrChosen ? null : (account?.id ?? null),
+                viaGateway: !qrChosen && accountChoice === "gateway",
+                key,
+                note,
+                noBonusOk,
+              });
+            if (!(await confirmDeposit()).ok) return;
+            run(async () => {
+              // Told already when the form saw the line; else the server may find it (the games' credit), nothing saved yet.
+              const r = await send(promo !== null && overLine);
+              if (r.ok || !("noBonus" in r)) return r;
+              if (!(await confirmDeposit(r.noBonus)).ok) return null;
+              return send(true);
+            }, clear);
             return;
           }
           const adding = delta > 0;
@@ -377,18 +409,16 @@ export function MemberAdjust({
             {promo && preview && (
               // What the promotion gives on this deposit; the server checks the promotion's rules again as it credits.
               <p aria-live="polite" className="tnum text-xs text-ink-2">
-                {overLine
-                  ? fmt(m.depositOverLine, { line: unit.replace("{n}", formatCredits(deposit.line ?? 0)) })
-                  : belowPromoMin
-                    ? fmt(m.depositPromoMin, { min: unit.replace("{n}", formatCredits(promo.minDeposit)) })
-                    : abovePromoMost
-                      ? fmt(m.depositPromoMax, { max: unit.replace("{n}", formatCredits(promo.withdrawCapMax)) })
-                      : [
+                {misfit
+                  ? promoMisfitText(misfit, promo, (u) => unit.replace("{n}", formatCredits(u)), m)
+                  : overLine
+                    ? fmt(m.depositOverLine, { line: unit.replace("{n}", formatCredits(deposit.line ?? 0)) })
+                    : [
                         fmt(m.depositPreview, { bonus: unit.replace("{n}", formatCredits(preview.bonus)), turnover: unit.replace("{n}", formatCredits(preview.turnover)) }),
                         ...(preview.cap !== null ? [fmt(m.depositCap, { cap: unit.replace("{n}", formatCredits(preview.cap)) })] : []),
                       ].join(" · ")}
-                {promo.oncePerUser && !overLine && !belowPromoMin && !abovePromoMost ? <span className="block text-ink-3">{m.depositOnce}</span> : null}
-                {promo.firstDepositOnly && !overLine && !belowPromoMin && !abovePromoMost ? <span className="block text-ink-3">{m.depositFirstOnly}</span> : null}
+                {promo.oncePerUser && !overLine && !misfit ? <span className="block text-ink-3">{m.depositOnce}</span> : null}
+                {promo.firstDepositOnly && !overLine && !misfit ? <span className="block text-ink-3">{m.depositFirstOnly}</span> : null}
               </p>
             )}
           </div>

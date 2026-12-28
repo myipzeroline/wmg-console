@@ -17,6 +17,8 @@ export interface ConfirmOptions {
   details?: [string, ReactNode][];
   /** a warning under the details, e.g. "pays out at once and cannot be undone" */
   note?: string;
+  /** what staff must know before confirming, above the details (e.g. the deposit gets no bonus) */
+  warning?: string;
   confirmLabel?: string;
   tone?: "default" | "danger";
   /** a free-text field (a reason) whose value is returned on confirm */
@@ -83,6 +85,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       >
         {options && (
           <div className="flex flex-col gap-4">
+            {options.warning && (
+              <p role="alert" className="flex items-start gap-2 rounded-control border border-warning bg-warning-soft px-3 py-2.5 text-sm font-medium text-ink">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+                {options.warning}
+              </p>
+            )}
             {options.details && options.details.length > 0 && (
               <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
                 {options.details.map(([label, value], i) => (

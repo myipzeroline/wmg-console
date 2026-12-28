@@ -6,7 +6,9 @@ import {
   isNoBonusNote,
   LATE_BONUS_DAYS,
   lateBonusProblem,
+  maxDepositBelowMin,
   noBonusNote,
+  promoAmountProblem,
   promoBonus,
   promoCap,
   promoComboProblem,
@@ -101,6 +103,43 @@ test("a fixed withdrawal most below the promotion's minimum deposit can't be sav
   expect(capMaxBelowMin({ withdrawCapMax: 20_00, minDeposit: 20_00 })).toBe(false);
   expect(capMaxBelowMin({ withdrawCapMax: 300_00, minDeposit: 20_00 })).toBe(false);
   expect(capMaxBelowMin({ withdrawCapMax: 0, minDeposit: 20_00 })).toBe(false);
+});
+
+describe("the deposit a promotion takes: its minimum, its most deposit, and its fixed withdrawal most", () => {
+  // "ฝากเงิน $2 รับ $3": the minimum and the most are both $2 (20 credits), so $2 is the only deposit it takes.
+  const exact = { minDeposit: 20_00, maxDeposit: 20_00, withdrawCapMax: 0 };
+
+  test("a promotion whose minimum and most deposit are the same takes that amount only", () => {
+    expect(promoAmountProblem(20_00, exact)).toBeNull();
+    expect(promoAmountProblem(100_00, exact)).toBe("exact");
+    expect(promoAmountProblem(20_10, exact)).toBe("exact");
+    expect(promoAmountProblem(19_90, exact)).toBe("exact");
+  });
+
+  test("a most deposit above the minimum takes the deposits between them", () => {
+    const range = { minDeposit: 20_00, maxDeposit: 50_00, withdrawCapMax: 0 };
+    expect(promoAmountProblem(20_00, range)).toBeNull();
+    expect(promoAmountProblem(50_00, range)).toBeNull();
+    expect(promoAmountProblem(50_10, range)).toBe("max");
+    expect(promoAmountProblem(19_90, range)).toBe("min");
+  });
+
+  test("no most deposit (0): the minimum and the fixed withdrawal most limit it, as before", () => {
+    expect(promoAmountProblem(1_000_00, { minDeposit: 20_00, maxDeposit: 0, withdrawCapMax: 0 })).toBeNull();
+    expect(promoAmountProblem(300_00, { minDeposit: 20_00, maxDeposit: 0, withdrawCapMax: 300_00 })).toBeNull();
+    expect(promoAmountProblem(300_10, { minDeposit: 20_00, maxDeposit: 0, withdrawCapMax: 300_00 })).toBe("most");
+  });
+
+  test("both a most deposit and a fixed withdrawal most: the lower of the two says why", () => {
+    expect(promoAmountProblem(60_00, { minDeposit: 20_00, maxDeposit: 100_00, withdrawCapMax: 50_00 })).toBe("most");
+    expect(promoAmountProblem(60_00, { minDeposit: 20_00, maxDeposit: 50_00, withdrawCapMax: 300_00 })).toBe("max");
+  });
+});
+
+test("a most deposit below the promotion's minimum can't be saved: no deposit could take it", () => {
+  expect(maxDepositBelowMin({ maxDeposit: 10_00, minDeposit: 20_00 })).toBe(true);
+  expect(maxDepositBelowMin({ maxDeposit: 20_00, minDeposit: 20_00 })).toBe(false);
+  expect(maxDepositBelowMin({ maxDeposit: 0, minDeposit: 20_00 })).toBe(false);
 });
 
 test("a cap never goes below the deposit credited: a bank transfer's tail above the most is the member's own money", () => {

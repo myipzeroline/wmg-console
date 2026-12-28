@@ -6,9 +6,9 @@ import { useConfirm } from "@/components/admin/confirm";
 import { useRun } from "@/components/admin/forms";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
+import { promoMisfitText } from "@/components/admin/member-adjust";
 import { creditsText } from "@/domain/confirm";
-import { depositOverMost } from "@/domain/credit-guard";
-import { depositPreview, LATE_BONUS_DAYS } from "@/domain/promo-bonus";
+import { depositPreview, LATE_BONUS_DAYS, promoAmountProblem } from "@/domain/promo-bonus";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatStamp } from "@/i18n/format";
 import { formatCredits } from "@/lib/credits";
@@ -38,9 +38,9 @@ export function LateBonus({ userId, deposit }: { userId: number; deposit: Deposi
   const d = deposit.late.find((x) => x.id === depositId) ?? null;
   const promo = deposit.promos.find((p) => p.id === promotionId) ?? null;
   const preview = d && promo ? depositPreview(d.amount, promo, d.asked) : null;
-  const belowMin = !!d && !!promo && d.asked < promo.minDeposit;
-  const aboveMost = !!d && !!promo && depositOverMost(d.asked, promo.withdrawCapMax);
-  const ready = d !== null && promo !== null && !belowMin && !aboveMost && note.trim().length >= 3;
+  // The promotion's deposit rules on what the member asked (domain/promo-bonus promoAmountProblem), as the server judges them.
+  const misfit = d && promo ? promoAmountProblem(d.asked, promo) : null;
+  const ready = d !== null && promo !== null && !misfit && note.trim().length >= 3;
   const credits = (u: number) => unit.replace("{n}", formatCredits(u));
   const item = (x: { at: number; amount: number }) => fmt(m.lateItem, { time: formatStamp(x.at).slice(5, 16), amount: credits(x.amount) });
   const clear = () => {
@@ -112,14 +112,12 @@ export function LateBonus({ userId, deposit }: { userId: number; deposit: Deposi
         {d && promo && preview && (
           // What the promotion gives this deposit; the server checks its rules again as it pays.
           <p aria-live="polite" className="tnum -mt-2 text-xs text-ink-2">
-            {belowMin
-              ? fmt(m.depositPromoMin, { min: credits(promo.minDeposit) })
-              : aboveMost
-                ? fmt(m.depositPromoMax, { max: credits(promo.withdrawCapMax) })
-                : [
-                    fmt(m.depositPreview, { bonus: credits(preview.bonus), turnover: credits(preview.turnover) }),
-                    ...(preview.cap !== null ? [fmt(m.depositCap, { cap: credits(preview.cap) })] : []),
-                  ].join(" · ")}
+            {misfit
+              ? promoMisfitText(misfit, promo, credits, m)
+              : [
+                  fmt(m.depositPreview, { bonus: credits(preview.bonus), turnover: credits(preview.turnover) }),
+                  ...(preview.cap !== null ? [fmt(m.depositCap, { cap: credits(preview.cap) })] : []),
+                ].join(" · ")}
           </p>
         )}
         <label className="flex flex-col gap-1 text-sm">

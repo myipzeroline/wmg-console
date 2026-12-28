@@ -11,9 +11,9 @@ import { awardPoints } from "./points";
 import { canPayByHand, canRefund, leftToPay } from "@/domain/withdrawals";
 import { legacyRef } from "@/domain/reference";
 import { isComeback } from "@/domain/comeback";
-import { bonusBlocked, depositOverMost, sourceOn, type GuardSettings } from "@/domain/credit-guard";
+import { bonusBlocked, sourceOn, type GuardSettings } from "@/domain/credit-guard";
 import { askedAmount } from "@/server/payments/rules";
-import { LATE_BONUS_DAYS, lateBonusProblem, noBonusNote, promoBonus, promoCap } from "@/domain/promo-bonus";
+import { LATE_BONUS_DAYS, lateBonusProblem, noBonusNote, promoAmountProblem, promoBonus, promoCap } from "@/domain/promo-bonus";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen } from "@/domain/promo-rules";
 import { queuePush } from "./push";
 import { numberRequest } from "./request-refs";
@@ -103,6 +103,8 @@ interface PromotionRow {
   /** migration 44: a fixed most withdrawn under it (stored units; 0: none), and only with a member's first deposit */
   withdraw_cap_max?: number;
   first_deposit_only?: number;
+  /** migration 45: the most a deposit may be to take it (stored units; 0: none; the same as the minimum: that amount only) */
+  max_deposit?: number;
   /** migration 35: a time of day (minutes, Bangkok), the member's birthday, or a deposit streak (domain/promo-rules) */
   window_from?: number | null;
   window_to?: number | null;
@@ -175,10 +177,17 @@ async function promotionProblem(
   const r = e.admin.promoRule;
   if (!p || !p.active) return r.closed;
   if (p.bonus_percent <= 0) return r.noBonus;
-  if (amount < p.min_deposit) return fmt(r.min, { credits: formatCredits(p.min_deposit) });
-  // A fixed withdrawal most under the deposit would cut the member's own money at withdrawal: no promotion for it.
-  const most = sourceOn(settings, "promotion") ? Number(p.withdraw_cap_max ?? 0) : 0;
-  if (depositOverMost(amount, most)) return fmt(r.max, { credits: formatCredits(most) });
+  // The deposits it takes (domain/promo-bonus promoAmountProblem): from its minimum to its most deposit (that amount
+  // only when the two are the same), and never over a fixed withdrawal most, which would cut the member's own money at
+  // withdrawal (only while the guard keeps caps for promotions).
+  const min = Number(p.min_deposit);
+  const maxDeposit = Number(p.max_deposit ?? 0);
+  const capMost = sourceOn(settings, "promotion") ? Number(p.withdraw_cap_max ?? 0) : 0;
+  const fit = promoAmountProblem(amount, { minDeposit: min, maxDeposit, withdrawCapMax: capMost });
+  if (fit === "exact") return fmt(r.exact, { credits: formatCredits(min) });
+  if (fit === "min") return fmt(r.min, { credits: formatCredits(min) });
+  if (fit === "max") return fmt(r.maxDeposit, { credits: formatCredits(maxDeposit) });
+  if (fit === "most") return fmt(r.max, { credits: formatCredits(capMost) });
   if (p.once_per_user && (await q1("SELECT 1 FROM promotion_claims WHERE user_id = ? AND promotion_id = ?", userId, promotionId))) {
     return r.used;
   }
@@ -229,6 +238,14 @@ async function promotionProblem(
  */
 export type DepositCredited = { ok: true; ref: string; held: boolean; bonus: number; noBonus: keyof typeof NO_BONUS_NOTE | "rule" | null; why: string | null };
 
+/**
+ * A deposit staff credit by hand, stopped before anything is made (staffDeposit): the guard's line would take its
+ * promotion's bonus. `credit`: what it was judged on (null: a game didn't answer); `games`: Pussy888's and 918Kiss's
+ * credit is in it (read when the main balance alone is under the line), so the form, which sees the main balance
+ * only, couldn't have said so first.
+ */
+export type NoBonusAsk = { ok: false; error: string; noBonus: { credit: number | null; games: boolean } };
+
 /** `staffQr`: staff credit the member's own QR deposit by hand (staffDeposit): an expired one may be credited too. */
 type DepositOpts = { gateway?: boolean; bank?: "late" | "staff"; staffQr?: boolean };
 
@@ -267,8 +284,9 @@ export async function approveDeposit(depositId: number, actorId: number | null, 
  * deposit is made here and credited at once by the approval's own code, with the promotion staff chose (bonus,
  * turnover, withdrawal cap, points, the receiving account's balance, reports, the member told). In one transaction
  * under the member's lock: a member under a condition gets nothing by hand (refused), and a promotion whose own rules
- * don't fit refuses it too, nothing made; credit at or above the guard's line is credited without the bonus (the
- * result says why).
+ * don't fit refuses it too, nothing made. Credit at or above the guard's line would take the promotion's bonus: nothing
+ * is made until staff say to credit it without the bonus (`noBonusOk`; NoBonusAsk says what the credit was), and then
+ * it is (the result says why).
  */
 export async function staffDeposit(
   userId: number,
@@ -282,16 +300,27 @@ export async function staffDeposit(
     notQr?: boolean;
     /** the form's own key (a uuid), kept as the new deposit's reference: the same submission twice makes one deposit */
     key?: string | null;
+    /** staff were told the guard's line takes the promotion's bonus and said to credit the deposit without it */
+    noBonusOk?: boolean;
     note: string;
     actorId: number;
     ip: string | null;
     now?: number;
   },
-): Promise<DepositCredited | Fail> {
+): Promise<DepositCredited | Fail | NoBonusAsk> {
   const e = await errorsT();
   const now = o.now ?? Date.now();
   const note = o.note.trim().slice(0, 120);
-  const work = async (guard: Guard): Promise<DepositCredited | Fail> => {
+  // The guard's line takes this promotion's bonus (bonusBlocked, as the credit below judges it): asked before anything is
+  // made, with the credit it was judged on, unless staff already said to go ahead without the bonus.
+  const lineAsk = async (guard: Guard, asked: number): Promise<NoBonusAsk | null> => {
+    if (o.promotionId === null || o.noBonusOk === true || !bonusBlocked(guard.settings, "promotion", guard.credit)) return null;
+    const p = await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", o.promotionId);
+    if (!p || promoBonus(asked, { bonusPercent: Number(p.bonus_percent), maxBonus: Number(p.max_bonus) }) <= 0) return null;
+    const games = guard.credit !== null && guard.credit !== Number(guard.row.balance);
+    return { ok: false as const, error: e.admin.staffDepositLineAsk, noBonus: { credit: guard.credit, games } };
+  };
+  const work = async (guard: Guard): Promise<DepositCredited | Fail | NoBonusAsk> => {
     // Bound only because a game could not be read: said so, rather than sending staff to lift the condition.
     if (guard.bound) return { ok: false as const, error: guard.credit === null ? e.admin.adjustGamesSilent : e.admin.adjustBound };
     const qrId = o.qrDepositId ?? null;
@@ -309,10 +338,12 @@ export async function staffDeposit(
         const asked = askedAmount(amount, x.requested_amount ?? x.amount);
         const problem = await promotionProblem(userId, o.promotionId, asked, guard.settings, { id: x.id, createdAt: Number(x.created_at) });
         if (problem) return { ok: false as const, error: problem };
+        const ask = await lineAsk(guard, asked);
+        if (ask) return ask;
       }
       await run("UPDATE deposits SET requested_amount = COALESCE(requested_amount, amount), amount = ?, promotion_id = ? WHERE id = ?", amount, o.promotionId, x.id);
       await tolerateMissingColumn(() => run("UPDATE deposits SET staff_note = ? WHERE id = ?", note, x.id), undefined);
-      await audit(o.actorId, "deposit.staff", `deposit:${x.id}`, { userId, amount, promotion: o.promotionId, qr: x.id, note }, now, o.ip);
+      await audit(o.actorId, "deposit.staff", `deposit:${x.id}`, { userId, amount, promotion: o.promotionId, qr: x.id, note, ...(o.noBonusOk ? { noBonusOk: true } : {}) }, now, o.ip);
       return creditDeposit(guard, x.id, o.actorId, now, o.ip, { staffQr: true });
     }
     // Money that may be one of the member's QR deposits must say which, or that it is none of them.
@@ -320,6 +351,8 @@ export async function staffDeposit(
     if (o.promotionId !== null) {
       const problem = await promotionProblem(userId, o.promotionId, amount, guard.settings, { id: 0, createdAt: now });
       if (problem) return { ok: false as const, error: problem };
+      const ask = await lineAsk(guard, amount);
+      if (ask) return ask;
     }
     const id = (
       await run(
@@ -335,7 +368,7 @@ export async function staffDeposit(
     ).lastId;
     // What staff typed (the bank's reference), shown on the deposits list (migration 43; left out before it).
     await tolerateMissingColumn(() => run("UPDATE deposits SET staff_note = ? WHERE id = ?", note, id), undefined);
-    await audit(o.actorId, "deposit.staff", `deposit:${id}`, { userId, amount, promotion: o.promotionId, bankAccount: o.bankAccountId, note }, now, o.ip);
+    await audit(o.actorId, "deposit.staff", `deposit:${id}`, { userId, amount, promotion: o.promotionId, bankAccount: o.bankAccountId, note, ...(o.noBonusOk ? { noBonusOk: true } : {}) }, now, o.ip);
     return creditDeposit(guard, id, o.actorId, now, o.ip, {});
   };
   try {

@@ -220,6 +220,57 @@ describe.skipIf(!hasTestDb)("a promotion judged on what the member asked, refusa
   });
 });
 
+describe.skipIf(!hasTestDb)("a promotion's most deposit, and a staff deposit at the line asked first, on MariaDB", () => {
+  beforeEach(async () => {
+    await resetDb();
+    await setSetting("guard", { ...DEFAULT_GUARD, enabled: true, threshold: 300 }, now);
+  });
+
+  /** "ฝากเงิน $2 รับ $3" taking $2 only: 50% up to 10 credits, the minimum and the most deposit both 20 credits, turnover 10 times. */
+  const twoOnly = async () =>
+    (
+      await run(
+        "INSERT INTO promotions (title, summary, details, bonus_percent, max_bonus, min_deposit, max_deposit, turnover_x, once_per_user, active, sort, created_at) VALUES ('ฝาก 2 รับ 3', 'ทดสอบ', '', 50, 1000, 2000, 2000, 10, 1, 1, 1, ?)",
+        now,
+      )
+    ).lastId;
+
+  test("by hand, any other amount with it makes nothing; the amount it takes is credited with its bonus", async () => {
+    const id = await member("0811110001");
+    const p = await twoOnly();
+    expect(await staffDeposit(id, 100_00, { promotionId: p, bankAccountId: null, note: "ABA 10", actorId: 1, ip: null, now })).toMatchObject({ ok: false });
+    expect(await q1("SELECT 1 AS x FROM deposits WHERE user_id = ?", id)).toBeUndefined();
+    expect(await staffDeposit(id, 20_00, { promotionId: p, bankAccountId: null, note: "ABA 2", actorId: 1, ip: null, now: now + 1 })).toMatchObject({ ok: true, bonus: 10_00 });
+    expect(await user(id)).toMatchObject({ balance: 30_00, turnover_required: 300_00 });
+  });
+
+  test("a member's deposit of another amount that arrives with it is credited without the bonus, noted with why", async () => {
+    const id = await member("0811110002");
+    const p = await twoOnly();
+    const d = await deposit(id, 100_00, p);
+    expect(await approveDeposit(d, null, now + 1000)).toMatchObject({ ok: true, bonus: 0, noBonus: "rule" });
+    expect((await user(id)).balance).toBe(100_00);
+  });
+
+  test("credit at the line: nothing is made until staff say to credit it without the bonus, then it is, the note saying why", async () => {
+    const id = await member("0811110003", 61_10);
+    const p = await twoOnly();
+    const asked = await staffDeposit(id, 20_00, { promotionId: p, bankAccountId: null, note: "ABA 2", actorId: 1, ip: null, now });
+    expect(asked).toMatchObject({ ok: false, noBonus: { credit: 61_10, games: false } });
+    expect(await q1("SELECT 1 AS x FROM deposits WHERE user_id = ?", id)).toBeUndefined();
+    const r = await staffDeposit(id, 20_00, { promotionId: p, bankAccountId: null, note: "ABA 2", noBonusOk: true, actorId: 1, ip: null, now: now + 1 });
+    expect(r).toMatchObject({ ok: true, bonus: 0, noBonus: "line" });
+    expect(await user(id)).toMatchObject({ balance: 81_10, turnover_required: 0, condition_source: null });
+    expect(await q1("SELECT note FROM deposits WHERE user_id = ?", id)).toEqual({ note: "ไม่ได้โบนัส: เครดิตถึงเส้นตอนยอดเข้า" });
+  });
+
+  test("under the line nothing is asked: the bonus is paid as before", async () => {
+    const id = await member("0811110004", 2_00);
+    const p = await twoOnly();
+    expect(await staffDeposit(id, 20_00, { promotionId: p, bankAccountId: null, note: "ABA 2", actorId: 1, ip: null, now })).toMatchObject({ ok: true, bonus: 10_00 });
+  });
+});
+
 
 
 describe.skipIf(!hasTestDb)("a closed bank deposit gives its held amount back, on MariaDB", () => {

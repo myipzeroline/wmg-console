@@ -1112,6 +1112,13 @@ export const MIGRATIONS: Migration[] = [
       "ALTER TABLE promotions ADD COLUMN IF NOT EXISTS first_deposit_only TINYINT NOT NULL DEFAULT 0",
     ],
   },
+  {
+    // A promotion's most deposit (stored units; 0: none): with it the same as the minimum, the promotion takes that
+    // amount only (a "ฝาก $2 รับ $3"; domain/promo-bonus promoAmountProblem).
+    version: 45,
+    name: "promotions: a most deposit",
+    statements: ["ALTER TABLE promotions ADD COLUMN IF NOT EXISTS max_deposit BIGINT NOT NULL DEFAULT 0"],
+  },
 ];
 
 /** Every table this app creates, children first (tests truncate and drop in this order). */
