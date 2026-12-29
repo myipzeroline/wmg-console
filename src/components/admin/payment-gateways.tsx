@@ -10,7 +10,7 @@ import { fmt } from "@/i18n/format";
 import type { AnyActionResult } from "@/lib/action";
 import type { GatewayView } from "@/server/data/payments";
 import type { GatewayChannel } from "@/server/payments/channels";
-import { ChannelFields, type SiteAccount } from "@/components/admin/gateway-channels";
+import { ChannelFields, siteOff, type SiteAccount } from "@/components/admin/gateway-channels";
 import { archiveGatewayAction, checkGatewayAction, renewGatewayTokenAction, saveGatewayAction, setGatewayLogoAction } from "@/server/actions/admin";
 
 const box = "h-10 rounded-control border border-line-strong bg-surface px-3";
@@ -105,7 +105,8 @@ export function GatewayForm({
                       ? channels
                           .map((c) => {
                             const site = siteAccounts.find((a) => a.id === c.bankAccountId);
-                            return `${c.label || c.bank}${c.show ? "" : ` (${p.channels.hidden})`} → ${site ? site.accountNo : p.channels.notLinked}`;
+                            const hidden = !c.show ? p.channels.hidden : siteOff(c, siteAccounts) ? p.channels.siteOff : null;
+                            return `${c.label || c.bank}${hidden ? ` (${hidden})` : ""} → ${site ? site.accountNo : p.channels.notLinked}`;
                           })
                           .join(" · ")
                       : p.channels.empty,

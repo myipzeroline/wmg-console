@@ -74,11 +74,18 @@ export function applyChannelChoices(
   return { ok: true, value: next };
 }
 
-/** The banks members can pick, in the order staff see them, each with its accounts shown and ready. */
-export function memberChannels(channels: GatewayChannel[]): { bank: string; accountIds: string[] }[] {
-  const out: { bank: string; accountIds: string[] }[] = [];
+/** A bank members can pick, with its accounts that may take the payment. */
+export type MemberChannel = { bank: string; accountIds: string[] };
+
+/**
+ * The banks members can pick, in the order staff see them, each with its accounts shown and ready. An account linked
+ * to a site bank account is offered only while that account is in use (`siteAccountsOn`): staff switching it off, or
+ * removing it, on the bank accounts page hides it from members, as that page says; one not linked goes by its flags.
+ */
+export function memberChannels(channels: GatewayChannel[], siteAccountsOn: readonly number[]): MemberChannel[] {
+  const out: MemberChannel[] = [];
   for (const c of channels) {
-    if (!c.show || !c.ready) continue;
+    if (!c.show || !c.ready || (c.bankAccountId !== null && !siteAccountsOn.includes(c.bankAccountId))) continue;
     const at = out.find((x) => x.bank === c.bank);
     if (at) at.accountIds.push(c.accountId);
     else out.push({ bank: c.bank, accountIds: [c.accountId] });

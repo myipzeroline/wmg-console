@@ -36,11 +36,17 @@ describe("a gateway's deposit channels (abateleg: its ABA and Woori accounts)", 
   });
 
   test("members choose a bank among the accounts shown and ready", () => {
-    expect(memberChannels([aba, woori, { ...aba, accountId: "4" }])).toEqual([
+    expect(memberChannels([aba, woori, { ...aba, accountId: "4" }], [3])).toEqual([
       { bank: "ABA", accountIds: ["1", "4"] },
       { bank: "WOORI", accountIds: ["2"] },
     ]);
-    expect(memberChannels([{ ...aba, ready: false }, { ...woori, show: false }])).toEqual([]);
+    expect(memberChannels([{ ...aba, ready: false }, { ...woori, show: false }], [3])).toEqual([]);
+  });
+
+  test("an account paying into a site bank account switched off (or removed) is not offered; one not linked still is", () => {
+    expect(memberChannels([aba, woori], [])).toEqual([{ bank: "WOORI", accountIds: ["2"] }]);
+    expect(memberChannels([aba, { ...aba, accountId: "4", bankAccountId: 5 }], [5])).toEqual([{ bank: "ABA", accountIds: ["4"] }]);
+    expect(memberChannels([aba], [7])).toEqual([]);
   });
 
   test("the site bank account a payment went into", () => {

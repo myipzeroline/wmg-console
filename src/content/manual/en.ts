@@ -476,7 +476,7 @@ export const manual: Manual = {
           id: "banks",
           href: "/banks",
           title: "Site bank accounts",
-          what: "The site's accounts staff pay withdrawals from, and the site's balances. Members deposit by zerogatepayKH's KHQR only, so these accounts are never shown to members to transfer to. Balances move by themselves when a withdrawal is recorded as paid.",
+          what: "The site's accounts staff pay withdrawals from, and the site's balances. Members deposit by zerogatepayKH's KHQR only, so these accounts are never shown to members to transfer to. Balances move by themselves when a withdrawal is recorded as paid. Switch off an account zerogatepayKH pays into and members no longer see that bank when they deposit, until it is switched back on.",
           steps: [
             "Compare the balances with the banking apps regularly.",
             "If a balance needs correcting (a bank fee, or deposits zerogatepayKH took into the ABA / Woori account), press “Adjust” and always give a reason.",
@@ -500,7 +500,7 @@ export const manual: Manual = {
             "Put the callback link (https://wmg8.net/api/payments/abateleg/payin/…) into zerogatepayKH's console as the webhook URL, then press “Test connection”: it shows the shop and the accounts ready to receive.",
             "Switch it on, then try a small deposit from a test member.",
             "In the add or edit form, press “Fetch accounts from zerogatepayKH” to see the shop's ABA and Woori accounts, and tick the ones “Shown to members”: members pick the bank they pay into when they deposit.",
-            "For each account, pick the site bank account the money lands in (add the shop's ABA / Woori accounts on Site bank accounts first; with several, pick the right one), then save: that account's balance goes up by itself each time a deposit through it is credited. Whether an account is ready updates by itself every 5 minutes.",
+            "For each account, pick the site bank account the money lands in (add the shop's ABA / Woori accounts on Site bank accounts first; with several, pick the right one), then save: that account's balance goes up by itself each time a deposit through it is credited. Whether an account is ready updates by itself every 5 minutes. If that site account is switched off, members don't see this one: the card says “hidden: site account off”.",
           ],
           careful: ["It takes real money as soon as it is on.", "If zerogatepayKH's staff undo a wrong match (payment.unlinked), a deposit already credited must be checked and taken back by hand on the member's page."],
         },

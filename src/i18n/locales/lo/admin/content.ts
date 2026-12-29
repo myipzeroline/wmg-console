@@ -1173,6 +1173,7 @@ export const content: typeof th = {
       notReady: "ຍັງບໍ່ພ້ອມ",
       show: "ສະແດງໃຫ້ສະມາຊິກ",
       hidden: "ເຊື່ອງ",
+      siteOff: "ເຊື່ອງ: ບັນຊີເວັບປິດໃຊ້",
       paysInto: "ເງິນເຂົ້າບັນຊີທະນາຄານຂອງເວັບ",
       pick: "ເລືອກບັນຊີ",
       noSiteAccount: "ຍັງບໍ່ມີບັນຊີທະນາຄານນີ້ໃນເວັບ",

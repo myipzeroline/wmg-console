@@ -1175,6 +1175,7 @@ export const content: typeof th = {
       notReady: "Not ready",
       show: "Shown to members",
       hidden: "hidden",
+      siteOff: "hidden: site account off",
       paysInto: "Pays into site account",
       pick: "Pick an account",
       noSiteAccount: "No site account at this bank yet",

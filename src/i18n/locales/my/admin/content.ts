@@ -1174,6 +1174,7 @@ export const content: typeof th = {
       notReady: "အသင့်မဖြစ်",
       show: "အဖွဲ့ဝင်များကို ပြ",
       hidden: "ဖျောက်ထား",
+      siteOff: "ဖျောက်ထား- ဆိုက်အကောင့် မသုံး",
       paysInto: "ဆိုက်ဘဏ်အကောင့်သို့ ငွေဝင်",
       pick: "အကောင့် ရွေးပါ",
       noSiteAccount: "ဤဘဏ်၏ ဆိုက်အကောင့် မရှိသေး",

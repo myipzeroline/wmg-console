@@ -12,10 +12,13 @@ import { bankName } from "@/i18n/labels";
 import { previewGatewayChannelsAction } from "@/server/actions/admin";
 import { siteBankCode, type GatewayChannel } from "@/server/payments/channels";
 
-/** A site bank account a channel can pay into (Site bank accounts page). */
-export type SiteAccount = { id: number; bankCode: string; accountNo: string; accountName: string; kind: string };
+/** A site bank account a channel can pay into (Site bank accounts page); active: switched on there. */
+export type SiteAccount = { id: number; bankCode: string; accountNo: string; accountName: string; kind: string; active: boolean };
 
 const account = (a: SiteAccount) => `${a.accountNo.replace(/(\d{3})(?=\d)/g, "$1 ")} · ${a.accountName}`;
+
+/** It pays into a site bank account switched off or removed, so members don't see it (payments/channels memberChannels). */
+export const siteOff = (x: GatewayChannel, siteAccounts: SiteAccount[]) => x.bankAccountId !== null && !siteAccounts.find((a) => a.id === x.bankAccountId)?.active;
 
 /**
  * In the gateway form, for a provider with several accounts of its own (abateleg: the shop's ABA and Woori
@@ -111,7 +114,7 @@ export function ChannelFields({
                     <option value="">{options.length ? c.pick : c.noSiteAccount}</option>
                     {options.map((a) => (
                       <option key={a.id} value={String(a.id)}>
-                        {account(a)}
+                        {a.active ? account(a) : `${account(a)} (${t.admin.content.banks.inactive})`}
                       </option>
                     ))}
                   </select>
@@ -150,7 +153,7 @@ export function ChannelList({ channels, siteAccounts }: { channels: GatewayChann
                 <BankLogo code={code} size={20} className="rounded-[6px]" />
                 <span className="font-medium">{x.label || bankName(code, t)}</span>
                 {!x.ready && <Badge tone="warning">{c.notReady}</Badge>}
-                {!x.show && <Badge tone="outline">{c.hidden}</Badge>}
+                {!x.show ? <Badge tone="outline">{c.hidden}</Badge> : siteOff(x, siteAccounts) && <Badge tone="outline">{c.siteOff}</Badge>}
                 <span className="text-ink-3">→</span>
                 {site ? <span className="tnum text-ink-2">{account(site)}</span> : <span className="text-warning">{c.notLinked}</span>}
               </li>

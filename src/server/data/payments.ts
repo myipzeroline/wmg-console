@@ -145,12 +145,13 @@ export async function getPaymentsPage() {
     };
   });
   // The site bank accounts a channel can pay into (their balance follows the deposits credited through it); this
-  // page's viewers (banks.view) see them on the bank accounts page too.
+  // page's viewers (banks.view) see them on the bank accounts page too. One switched off there hides the channels
+  // paying into it from members (payments/channels memberChannels).
   const siteAccounts = (
-    await q<{ id: number; bank_code: string; account_no: string; account_name: string; kind: string }>(
-      "SELECT id, bank_code, account_no, account_name, kind FROM bank_accounts WHERE archived_at IS NULL ORDER BY sort, id",
+    await q<{ id: number; bank_code: string; account_no: string; account_name: string; kind: string; active: number }>(
+      "SELECT id, bank_code, account_no, account_name, kind, active FROM bank_accounts WHERE archived_at IS NULL ORDER BY sort, id",
     )
-  ).map((a) => ({ id: Number(a.id), bankCode: a.bank_code, accountNo: a.account_no, accountName: a.account_name, kind: a.kind }));
+  ).map((a) => ({ id: Number(a.id), bankCode: a.bank_code, accountNo: a.account_no, accountName: a.account_name, kind: a.kind, active: Number(a.active) === 1 }));
   const fullPhone = can(viewer, "members.contact");
   // Before migration 17 there is neither the table nor the deposit columns.
   const recent = await tolerateMissingTable(
