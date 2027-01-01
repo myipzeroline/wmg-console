@@ -75,7 +75,7 @@ export function RefCell({ refText, m, children }: { refText: string; m: Words; c
 export function KeyLine({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-ink-2">
-      <span className="rounded-[6px] border border-line bg-surface px-1.5 text-[0.6875rem] leading-[1.125rem] font-medium text-ink-3">{label}</span>
+      <span className="rounded-[6px] border border-line bg-surface px-1.5 text-[0.75rem] leading-[1.125rem] font-medium text-ink-3">{label}</span>
       {children}
     </span>
   );
@@ -168,7 +168,7 @@ export function AccountCell({
       <span className="min-w-0">
         <span className="flex items-center gap-1.5 whitespace-nowrap">
           <span className="font-medium text-ink">{holder || "-"}</span>
-          {bank && <span className="rounded-[6px] bg-panel px-1.5 text-[0.6875rem] leading-[1.125rem] font-semibold tracking-wide text-ink-2">{bank}</span>}
+          {bank && <span className="rounded-[6px] bg-panel px-1.5 text-[0.75rem] leading-[1.125rem] font-semibold tracking-wide text-ink-2">{bank}</span>}
         </span>
         {account && (
           <span className="flex items-center text-xs whitespace-nowrap text-ink-3">
@@ -237,7 +237,7 @@ export function Figures({ rows }: { rows: { label: string; value: ReactNode; str
     <dl className="ml-auto grid w-max grid-cols-[auto_auto] items-baseline gap-x-3 gap-y-1">
       {rows.map((r) => (
         <div key={r.label} className="contents">
-          <dt className="text-right text-[0.6875rem] font-medium tracking-wide whitespace-nowrap text-ink-3 uppercase">{r.label}</dt>
+          <dt className="text-right text-[0.75rem] font-medium tracking-wide whitespace-nowrap text-ink-3 uppercase">{r.label}</dt>
           <dd className={r.strong ? "tnum text-right font-semibold whitespace-nowrap text-ink" : "tnum text-right whitespace-nowrap text-ink-2"}>{r.value}</dd>
         </div>
       ))}
@@ -252,7 +252,7 @@ export function Figures({ rows }: { rows: { label: string; value: ReactNode; str
  */
 export function Times({ rows }: { rows: { label: string; title: string; at: number | null }[] }) {
   return (
-    <dl className="grid w-max grid-cols-[auto_auto] items-baseline gap-x-1.5 gap-y-1 text-[0.8125rem] text-ink-2">
+    <dl className="grid w-max grid-cols-[auto_auto] items-baseline gap-x-1.5 gap-y-1 text-[0.875rem] text-ink-2">
       {rows
         .filter((r) => r.at !== null)
         .map((r) => (

@@ -262,7 +262,7 @@ export function StaffAlerts() {
       >
         {prefs.sound ? <Bell className="size-5" aria-hidden="true" /> : <BellOff className="size-5" aria-hidden="true" />}
         {waiting > 0 && (
-          <span className="tnum absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-gold px-1 text-center text-[11px] leading-5 font-semibold text-ink">
+          <span className="tnum absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-gold px-1 text-center text-[12px] leading-5 font-semibold text-ink">
             {waiting > 99 ? "99+" : waiting}
           </span>
         )}

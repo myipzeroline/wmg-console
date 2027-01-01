@@ -31,7 +31,7 @@ export function MemberEditList({ edits, lang, t: d }: { edits: MemberEdit[]; lan
           {e.fields.length > 0 && (
             <ul className="mt-1.5 flex flex-col gap-1">
               {e.fields.map((f) => (
-                <li key={f.field} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 text-[0.8125rem]">
+                <li key={f.field} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 text-[0.875rem]">
                   <span className="text-ink-3">{mb.editFields[f.field]}</span>
                   <span className="tnum min-w-0 break-words">
                     <span className="text-ink-3 line-through">{(f.field === "bank_code" ? bankName(f.before, d) : f.before) || "-"}</span>

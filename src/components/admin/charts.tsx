@@ -175,11 +175,11 @@ export function ColumnChart({
           {/* y axis */}
           <div className="relative" style={{ height }} aria-hidden="true">
             {ticks.map((t) => (
-              <span key={t} className="tnum absolute right-0 -translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-ink-3" style={{ top: `${y(t)}%` }}>
+              <span key={t} className="tnum absolute right-0 -translate-y-1/2 text-[12px] leading-none whitespace-nowrap text-ink-3" style={{ top: `${y(t)}%` }}>
                 {compact(t, kind)}
               </span>
             ))}
-            <span className="invisible text-[11px] whitespace-nowrap">{compact(ticks.reduce((a, b) => (String(compact(b, kind)).length > String(compact(a, kind)).length ? b : a)), kind)}</span>
+            <span className="invisible text-[12px] whitespace-nowrap">{compact(ticks.reduce((a, b) => (String(compact(b, kind)).length > String(compact(a, kind)).length ? b : a)), kind)}</span>
           </div>
 
           {/* plot */}
@@ -218,7 +218,7 @@ export function ColumnChart({
                           style={up ? { top: `${y(v)}%`, height: `${zero - y(v)}%` } : { top: `${zero}%`, height: `${y(v) - zero}%` }}
                         />
                         {peak === i && (
-                          <span className="tnum pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-full pb-0.5 text-[11px] font-medium whitespace-nowrap text-ink-2" style={{ top: `${y(v)}%` }}>
+                          <span className="tnum pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-full pb-0.5 text-[12px] font-medium whitespace-nowrap text-ink-2" style={{ top: `${y(v)}%` }}>
                             {compact(v, kind)}
                           </span>
                         )}
@@ -257,7 +257,7 @@ export function ColumnChart({
           <div />
           <div className="flex pt-1.5" aria-hidden="true">
             {rows.map((r, i) => (
-              <span key={r.label} className="flex-1 truncate text-center text-[11px] text-ink-3">
+              <span key={r.label} className="flex-1 truncate text-center text-[12px] text-ink-3">
                 {i % labelEvery === 0 || i === n - 1 ? r.label : ""}
               </span>
             ))}

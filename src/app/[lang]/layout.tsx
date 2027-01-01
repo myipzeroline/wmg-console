@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Thai, Noto_Sans_Khmer, Noto_Sans_Lao, Noto_Sans_Myanmar } from "next/font/google";
+import { Noto_Sans_Khmer, Noto_Sans_Lao, Noto_Sans_Myanmar, Source_Sans_3 } from "next/font/google";
 import { notFound } from "next/navigation";
 import { lang as rootLang } from "next/root-params";
 import { ArtDefs } from "@/components/art/defs";
@@ -13,10 +13,11 @@ import { getBranding } from "@/server/branding";
 import { getThemeId } from "@/server/theme";
 import "../globals.css";
 
-const plex = IBM_Plex_Sans_Thai({
-  variable: "--font-plex",
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
+// Latin letters and digits, as the old back office drew them (a variable font: every weight in one file). Thai is
+// not downloaded: each computer draws it in its own Thai font (globals.css --font-sans).
+const latin = Source_Sans_3({
+  variable: "--font-latin",
+  subsets: ["latin"],
   display: "swap",
 });
 // Script fonts for Lao, Burmese, and Khmer. Each page only applies (and downloads) its own.
@@ -73,7 +74,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   // Client Components get the shared namespaces; the back-office pages and the sign-in page add their own.
   const clientDict = { common: t.common, ledger: t.ledger, site: t.site };
   return (
-    <html lang={LOCALE_META[lang].htmlLang} className={`${plex.variable} ${SCRIPT_FONT[lang] ?? ""} antialiased`} style={adminThemeVars(theme)}>
+    <html lang={LOCALE_META[lang].htmlLang} className={`${latin.variable} ${SCRIPT_FONT[lang] ?? ""} antialiased`} style={adminThemeVars(theme)}>
       <body className="bg-canvas text-ink">
         <ArtDefs />
         <I18nProvider lang={lang} t={clientDict}>

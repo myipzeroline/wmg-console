@@ -20,7 +20,7 @@ export function Th({ children, align = "left", className }: { children?: ReactNo
     <th
       scope="col"
       className={cn(
-        "sticky top-0 border-b border-line bg-panel px-3 py-3 text-[0.8125rem] font-medium whitespace-nowrap text-ink-3",
+        "sticky top-0 border-b border-line bg-panel px-3 py-3 text-[0.875rem] font-medium whitespace-nowrap text-ink-3",
         align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left",
         className,
       )}

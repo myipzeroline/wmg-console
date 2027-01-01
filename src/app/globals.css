@@ -52,16 +52,21 @@
   --color-viz-grid: #e1e0d9;
   --color-viz-axis: #c3c2b7;
 
-  /* Latin, digits, and Thai come from Plex; Lao, Burmese, and Khmer glyphs fall through to the
-     locale's Noto font (--font-script, set on <html> only for that language). */
-  --font-sans: var(--font-plex), var(--font-script, "IBM Plex Sans Thai"), system-ui, sans-serif;
+  /* Latin and digits come from Source Sans 3, as in the old back office staff found easy to read. Thai is never
+     downloaded: each computer draws it in its own Thai font, made for its screen (Windows Leelawadee UI, as the
+     old back office looked; Mac Sukhumvit Set; then Noto Sans Thai, Tahoma). Lao, Burmese, and Khmer glyphs come
+     from the locale's Noto font (--font-script, set on <html> only for that language), ahead of Leelawadee UI,
+     which draws Lao too. Every var() keeps a fallback: one without voids the whole list when it is missing. */
+  --font-sans: var(--font-latin, "Source Sans 3"), var(--font-script, "Leelawadee UI"), "Leelawadee UI", "Leelawadee", "Sukhumvit Set", "Noto Sans Thai", "Noto Sans Thai UI", Tahoma, system-ui, sans-serif;
 
-  /* Fixed rem scale, ratio ~1.2 */
-  --text-xs: 0.75rem;
+  /* Fixed rem scale, ratio ~1.2. Source Sans 3 draws about 6% smaller than a font like Plex at one size, so the
+     small steps sit one px up (13, 15, 17px): figures in tables read as large as before, the menu as the old back
+     office's. Headings keep their size. */
+  --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
-  --text-sm: 0.875rem;
+  --text-sm: 0.9375rem;
   --text-sm--line-height: 1.55;
-  --text-base: 1rem;
+  --text-base: 1.0625rem;
   --text-base--line-height: 1.65;
   --text-lg: 1.1875rem;
   --text-lg--line-height: 1.5;

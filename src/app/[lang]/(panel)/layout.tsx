@@ -114,7 +114,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/[lang]">) 
       <ConfirmProvider>
         <LiveCountsProvider>
         <SessionWatch />
-        <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
+        {/* 260px: the menu's 15px labels (Khmer ones the longest) fit as they did at 14px in 244px. */}
+        <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className="sticky top-0 hidden h-dvh flex-col bg-side text-white lg:flex">
             <Link href="/" className="flex h-16 shrink-0 items-center gap-2.5 px-5">
               <BrandMark />

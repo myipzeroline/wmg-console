@@ -204,7 +204,7 @@ export function FlowChart({
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-viz-grid)" strokeWidth="1" />
-                <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tnum fill-ink-3 text-[11px]">
+                <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tnum fill-ink-3 text-[12px]">
                   {formatCompactBaht(t)}
                 </text>
               </g>
@@ -217,7 +217,7 @@ export function FlowChart({
                   x={x(i)}
                   y={H - 8}
                   textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
-                  className="tnum fill-ink-3 text-[11px]"
+                  className="tnum fill-ink-3 text-[12px]"
                 >
                   {p.label}
                 </text>
