@@ -18,10 +18,14 @@ export const TRANSFER_GAME_NAME: Readonly<Record<TransferGameId, string>> = { pu
 /** Each game's report in the back office: /reports/pussy888 and /reports/918kiss, one game each. */
 export const TRANSFER_REPORT_SLUG: Readonly<Record<TransferGameId, string>> = { pussy888: "pussy888", kiss918: "918kiss" };
 
-/** Where members get each game's app: an Android download and the iPhone way in (often a web version). */
+/**
+ * Where members get each game: an Android download, the iPhone way in (a download page, or the web version), and
+ * the web version itself, played in the phone's browser and offered to every phone ("เล่นผ่านเว็บ").
+ */
 export interface TransferLinks {
   android: string;
   ios: string;
+  web: string;
 }
 
 /**
@@ -39,10 +43,10 @@ export const LOW_CREDIT_MAX = unitsOfDollars(1_000_000);
 export type TransferGamesSetting = Record<TransferGameId, TransferGameSetting>;
 
 export const DEFAULT_TRANSFER_GAMES: TransferGamesSetting = {
-  // pussymobi's: the game's download page, and its web version for iPhones (played in Safari).
-  pussy888: { shown: true, android: "https://download.pussy888.com/", ios: "https://pussy888.mobi/", lowCredit: 10_000_00 },
-  // The owner's: one page for both, that offers each phone its own download.
-  kiss918: { shown: true, android: "https://m.thai918kiss.com/", ios: "https://m.thai918kiss.com/", lowCredit: 10_000_00 },
+  // pussymobi's: the game's download page, and its web version (played in the browser, for iPhones too).
+  pussy888: { shown: true, android: "https://download.pussy888.com/", ios: "https://pussy888.mobi/", web: "https://pussy888.mobi/", lowCredit: 10_000_00 },
+  // The owner's: one page for both, that offers each phone its own download; the web version at 918h5game.com.
+  kiss918: { shown: true, android: "https://m.thai918kiss.com/", ios: "https://m.thai918kiss.com/", web: "https://918h5game.com/", lowCredit: 10_000_00 },
 };
 
 /** The games' logos, as both sites keep them in public/brand. */
@@ -78,6 +82,7 @@ export function readTransferGames(v: unknown): TransferGamesSetting {
       shown: typeof s.shown === "boolean" ? s.shown : DEFAULT_TRANSFER_GAMES[id].shown,
       android: pick("android"),
       ios: pick("ios"),
+      web: pick("web"),
       lowCredit: typeof low === "number" && Number.isSafeInteger(low) && low >= 0 && low <= LOW_CREDIT_MAX ? low : DEFAULT_TRANSFER_GAMES[id].lowCredit,
     };
   }

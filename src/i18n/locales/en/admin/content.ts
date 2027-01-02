@@ -616,6 +616,8 @@ export const content: typeof th = {
     android: "Android app download link",
     ios: "iPhone link",
     linkHint: "If one link works for both, put it in both boxes. Either may be left empty.",
+    web: "Web play link (every phone)",
+    webHint: "The game's page that plays right in the browser. Members on every phone see a “Play on the web” button. May be left empty.",
     save: "Save",
     reportLink: "See the {game} report",
     lowLine: "Alert below {amount}",

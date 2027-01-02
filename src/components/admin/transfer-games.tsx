@@ -45,7 +45,7 @@ export function TransferLogo({ product, className }: { product: TransferGameId; 
 
 /* ---------- the page's settings and checks ---------- */
 
-/** Whether members see the game, and where they download its app. */
+/** Whether members see the game, where they download its app, and where they play it on the web. */
 export function TransferGameSettings({ product, name, setting }: { product: TransferGameId; name: string; setting: TransferGameSetting }) {
   const tg = useI18n().t.admin.content.transferGames;
   const ask = useConfirm();
@@ -53,8 +53,9 @@ export function TransferGameSettings({ product, name, setting }: { product: Tran
   const [shown, setShown] = useState(setting.shown);
   const [android, setAndroid] = useState(setting.android);
   const [ios, setIos] = useState(setting.ios);
+  const [web, setWeb] = useState(setting.web);
   const [low, setLow] = useState(String(Math.round(dollarsOfUnits(setting.lowCredit))));
-  const changed = shown !== setting.shown || android.trim() !== setting.android || ios.trim() !== setting.ios || unitsOfDollars(Number(low || 0)) !== setting.lowCredit;
+  const changed = shown !== setting.shown || android.trim() !== setting.android || ios.trim() !== setting.ios || web.trim() !== setting.web || unitsOfDollars(Number(low || 0)) !== setting.lowCredit;
   return (
     <form
       className="flex flex-col gap-3"
@@ -66,7 +67,7 @@ export function TransferGameSettings({ product, name, setting }: { product: Tran
           const answer = await ask({ title: fmt(tg.hideConfirm, { game: name }), tone: "danger", note: tg.showHint, confirmLabel: tg.hide });
           if (!answer.ok) return;
         }
-        run(() => saveTransferGameAction(product, { shown, android, ios, lowCredit: Number(low || 0) }));
+        run(() => saveTransferGameAction(product, { shown, android, ios, web, lowCredit: Number(low || 0) }));
       }}
     >
       <div className="flex items-center justify-between gap-3">
@@ -111,6 +112,18 @@ export function TransferGameSettings({ product, name, setting }: { product: Tran
         />
       </label>
       <p className="text-xs text-ink-3">{tg.linkHint}</p>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="text-xs text-ink-3">{tg.web}</span>
+        <input
+          value={web}
+          onChange={(e) => setWeb(e.target.value)}
+          inputMode="url"
+          placeholder="https://"
+          maxLength={300}
+          className={`${box} h-11 font-mono text-sm`}
+        />
+        <span className="text-xs text-ink-3">{tg.webHint}</span>
+      </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-ink-3">{tg.lowCredit}</span>
         <input

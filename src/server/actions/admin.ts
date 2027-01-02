@@ -2102,21 +2102,24 @@ export async function gameReplayAction(userId: number, txnId: number): Promise<A
 }
 
 /** Show a game on the member site or take it off, where members download its app, and the agent's low-credit line (whole baht). */
-export async function saveTransferGameAction(product: string, input: { shown: boolean; android: string; ios: string; lowCredit: number }): Promise<ActionResult> {
+export async function saveTransferGameAction(product: string, input: { shown: boolean; android: string; ios: string; web: string; lowCredit: number }): Promise<ActionResult> {
   const g = await gate("games.manage");
   if ("refusal" in g) return g.refusal;
   if (!isTransferGameId(product)) return { ok: false, error: g.e.generic.invalid };
   const game = PRODUCT_NAME[product];
   const android = String(input?.android ?? "").trim();
   const ios = String(input?.ios ?? "").trim();
+  const web = String(input?.web ?? "").trim();
   const lowBaht = Number(input?.lowCredit);
   if (!Number.isSafeInteger(lowBaht) || lowBaht < 0 || unitsOfDollars(lowBaht) > LOW_CREDIT_MAX)
     return { ok: false, error: fmt(g.e.transfer.lowCredit, { max: formatBaht(LOW_CREDIT_MAX, { decimals: "auto" }) }), fieldErrors: { lowCredit: g.e.transfer.lowCredit } };
-  const next: TransferGameSetting = { shown: input?.shown === true, android: cleanLink(android), ios: cleanLink(ios), lowCredit: unitsOfDollars(lowBaht) };
-  if ((android && !next.android) || (ios && !next.ios)) return { ok: false, error: g.e.transfer.link, fieldErrors: { ...(android && !next.android ? { android: g.e.transfer.link } : {}), ...(ios && !next.ios ? { ios: g.e.transfer.link } : {}) } };
+  const next: TransferGameSetting = { shown: input?.shown === true, android: cleanLink(android), ios: cleanLink(ios), web: cleanLink(web), lowCredit: unitsOfDollars(lowBaht) };
+  // A link typed that is not an http(s) address is refused on its own box (an empty box is allowed).
+  const bad = { ...(android && !next.android ? { android: g.e.transfer.link } : {}), ...(ios && !next.ios ? { ios: g.e.transfer.link } : {}), ...(web && !next.web ? { web: g.e.transfer.link } : {}) };
+  if (Object.keys(bad).length > 0) return { ok: false, error: g.e.transfer.link, fieldErrors: bad };
   const all = readTransferGames((await getSettings()).transferGames);
   const before = all[product];
-  if (before.shown === next.shown && before.android === next.android && before.ios === next.ios && before.lowCredit === next.lowCredit) return done(g.e.transfer.unchanged);
+  if (before.shown === next.shown && before.android === next.android && before.ios === next.ios && before.web === next.web && before.lowCredit === next.lowCredit) return done(g.e.transfer.unchanged);
   await setSetting("transferGames", { ...all, [product]: next });
   const diff = changes({ ...before }, { ...next });
   await audit(g.viewer.id, "transfer.settings", `transfer:${product}`, diff, Date.now(), g.ip);
